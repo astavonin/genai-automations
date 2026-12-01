@@ -56,7 +56,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=116
+EXPECTED_TESTS=117
 
 PASS=0
 FAIL=0
@@ -242,6 +242,26 @@ elif [ "$arch_class_labels" = "$checklist_class_labels" ] && [ "$arch_class_labe
 else
     fail "the class label set agrees across architecture, review-checklist, and testing tables" \
          "architecture=$(printf '%s' "$arch_class_labels" | tr '\n' ' ') checklist=$(printf '%s' "$checklist_class_labels" | tr '\n' ' ') testing=$(printf '%s' "$testing_class_labels" | tr '\n' ' ')"
+fi
+
+echo "== Assertion Correctness heading and its mutation-discipline bullet both survive =="
+
+# extract-section anchors on the literal heading, level marker included, so a demoted or
+# renamed heading reds here as a missing anchor — distinct from the bullet surviving the
+# file but drifting out of this section, which a whole-file grep cannot tell apart.
+t_ac_raw=$(extract-section "$TESTING_CLASS" '### Assertion Correctness (mandatory)' 2>&1)
+t_ac_status=$?
+if [ "$t_ac_status" -ne 0 ]; then
+    t_ac_bad="testing/SKILL.md heading '### Assertion Correctness (mandatory)' unresolvable (extract-section exit $t_ac_status): $t_ac_raw"
+elif ! printf '%s\n' "$t_ac_raw" | $GREP -qF 'Whoever adds or widens an assertion runs its mutation'; then
+    t_ac_bad="testing/SKILL.md mutation-discipline bullet lead-in not found inside the Assertion Correctness section body"
+else
+    t_ac_bad=""
+fi
+if [ -z "$t_ac_bad" ]; then
+    pass "the Assertion Correctness (mandatory) heading and its mutation-discipline bullet both survive"
+else
+    fail "the Assertion Correctness (mandatory) heading and its mutation-discipline bullet both survive" "$t_ac_bad"
 fi
 
 echo "== Command roster =="
