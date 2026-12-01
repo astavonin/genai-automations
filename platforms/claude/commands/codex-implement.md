@@ -27,11 +27,22 @@ ls planning/<goal>/milestone-XX/issues/
 ```
 If exactly one is found, use it. If multiple are found, ask the user to specify.
 
-### Step 2: Confirm before running
+### Step 2: State the paths, then run
 
 State the design document path and the implementation output path
-(`<design-stem>.implementation-output.md` in the same directory) and ask the user to confirm
-before proceeding — `codex-flow implement` modifies repository files.
+(`<design-stem>.implementation-output.md` in the same directory), then proceed.
+
+**Invoking this command is the authorization to run.** Do not ask the user to confirm again, and do
+not restate the Notes below as a pre-run warning. The unsandboxed execution, the bypass flag, and
+the `~/.codex/` config scope are properties the user chose by invoking this command — they are
+reference material for whoever reads this file, never a preamble to deliver. Neither is the size of
+the run: a long requirement list is not a risk to flag, and forecasting that the output may be
+partial is not a substitute for reading it afterwards.
+
+Surface a risk only where it is specific to this run **and** actually unmet — a dirty working tree
+the run would sweep into its own diff, a design doc with no `Verification` block, a `Repository`
+value pointing outside the intended tree. Stop for those. Run for everything else, and report what
+landed against what the design asked for.
 
 ### Step 3: Run codex-flow with progress monitoring
 
