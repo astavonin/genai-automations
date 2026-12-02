@@ -1,0 +1,622 @@
+# Sanitized reference configuration. Merge into ~/.kimi-code/config.toml; do not overwrite live OAuth state.
+default_model = "kimi-code/k3.1-pro"
+default_permission_mode = "auto"
+extra_skill_dirs = ["~/.codex/skills"]
+
+[thinking]
+enabled = true
+effort = "high"
+
+[providers."managed:kimi-code"]
+type = "kimi"
+api_key = ""
+base_url = "https://api.kimi.ai/coding/v1"
+
+[models."kimi-code/kimi-for-coding"]
+provider = "managed:kimi-code"
+model = "kimi-for-coding"
+max_context_size = 1048576
+capabilities = [ "thinking", "always_thinking", "image_in", "video_in", "tool_use", "dynamically_loaded_tools" ]
+display_name = "K2.8 Preview"
+support_efforts = [ "low", "high", "max" ]
+default_effort = "max"
+
+[models."kimi-code/kimi-for-coding-highspeed"]
+provider = "managed:kimi-code"
+model = "kimi-for-coding-highspeed"
+max_context_size = 262144
+capabilities = [ "thinking", "always_thinking", "image_in", "video_in", "tool_use" ]
+display_name = "K2.7 Code Highspeed"
+
+[models."kimi-code/k3"]
+provider = "managed:kimi-code"
+model = "k3"
+max_context_size = 1048576
+capabilities = [ "thinking", "always_thinking", "image_in", "video_in", "tool_use", "dynamically_loaded_tools" ]
+display_name = "K3"
+support_efforts = [ "low", "high", "max" ]
+default_effort = "high"
+
+[models."kimi-code/k3-256k"]
+provider = "managed:kimi-code"
+model = "k3-256k"
+max_context_size = 262144
+capabilities = [ "thinking", "always_thinking", "image_in", "tool_use", "dynamically_loaded_tools" ]
+display_name = "K3-256k"
+support_efforts = [ "low", "high", "max" ]
+default_effort = "high"
+
+[models."kimi-code/k3.1-pro"]
+provider = "managed:kimi-code"
+model = "k3.1-pro"
+max_context_size = 1048576
+capabilities = [ "thinking", "always_thinking", "image_in", "video_in", "tool_use", "dynamically_loaded_tools" ]
+display_name = "K3.1 Pro"
+support_efforts = [ "low", "high", "max" ]
+default_effort = "high"
+
+[models."kimi-code/k3.1-pro-highspeed"]
+provider = "managed:kimi-code"
+model = "k3.1-pro-highspeed"
+max_context_size = 1048576
+capabilities = [ "thinking", "always_thinking", "image_in", "video_in", "tool_use", "dynamically_loaded_tools" ]
+display_name = "K3.1 Pro Highspeed 2x Usage Cost"
+support_efforts = [ "low", "high", "max" ]
+default_effort = "high"
+
+[services.moonshot_search]
+base_url = "https://api.kimi.ai/coding/v1/search"
+api_key = ""
+
+[services.moonshot_fetch]
+base_url = "https://api.kimi.ai/coding/v1/fetch"
+api_key = ""
+
+# Broad interactive development approvals mirrored from Claude and Codex.
+[[permission.rules]]
+decision = "allow"
+pattern = "Read"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Grep"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Glob"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Edit"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Write"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "WebSearch"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "FetchURL"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Skill"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "TodoList"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(.venv/bin/*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(make*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(projctl*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(git*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(python*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(open*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(sed*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(awk*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(grep*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(rg*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(find*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(nl*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(cat*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ls*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pwd*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(echo*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(head*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(tail*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(wc*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(sort*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(uniq*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(jq*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(yq*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(codex*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(kimi-flow*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(agent-flow*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(doc-metrics*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(spec-verify*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(extract-section*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(timeout*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(script*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(docker*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(env*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(go*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(staticcheck*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(golangci-lint*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(cargo*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(rustc*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(rustfmt*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(cmake*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ctest*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ninja*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(clang-format*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(clang-tidy*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(cppcheck*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(curl*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(gh*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(sqlite3*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(mkdir*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(rm*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(cp*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(mv*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(touch*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ln*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(chmod*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(tr*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(cut*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(tee*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(xargs*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(printf*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(diff*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(column*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(which*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(basename*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(dirname*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(realpath*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(less*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ps*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(kill*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pkill*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(tar*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(date*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(df*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(du*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(bash*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(sh*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(zsh*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(dash*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(xdg-open*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(tree*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(file*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(readelf*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(xxd*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(strace*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(lsof*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ip*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pgrep*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(dpkg*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(journalctl*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(systemctl status*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(systemctl show*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(systemctl cat*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ffprobe*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ffmpeg*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(shellcheck*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(shfmt*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(bats*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(shellspec*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(yamllint*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pip*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(rsync*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ssh-keyscan*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(gitlab-runner --version*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(gitlab-runner exec*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(~/.local/bin/projctl*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(~/.claude/scripts/codex-pipe*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(adb*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(fastboot*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(aapt*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(apksigner*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(zipalign*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(avdmanager*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(emulator*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(sdkmanager*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(./sync-configs.sh*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(./dev.sh*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(test*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(stat*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(source*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(uv*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pylint*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(flake8*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(mypy*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pyright*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(ruff*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(black*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(pytest*)"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash(sudo v4l2-ctl*)"

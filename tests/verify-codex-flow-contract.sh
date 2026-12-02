@@ -16,7 +16,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RUNNER="$ROOT/tools/codex-flow/codex_flow/runner.py"
+RUNNER="$ROOT/tools/agent-flow/agent_flow/backends/codex/runner.py"
 README="$ROOT/tools/codex-flow/README.md"
 PROTOCOL="$ROOT/platforms/claude/skills/domains/quality-attributes/references/consensus-review-protocol.md"
 FIX_LOOP_ROUND="$ROOT/platforms/claude/skills/workflows/fix-loop-round/SKILL.md"

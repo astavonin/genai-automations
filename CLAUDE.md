@@ -1,6 +1,6 @@
 # GenAI Automations — Config Backup Repo
 
-Config backup repo for Claude/Codex platforms.
+Config backup repo for Claude, Codex, and Kimi platforms.
 
 ## Workflow Roles
 
@@ -8,8 +8,9 @@ This repo backs a combined Claude + Codex workflow.
 
 - **Claude** is the primary workflow orchestrator for research, investigation, planning, design, and checkpoint coordination. The Claude config also retains implementation, review, verification, and utility commands, including wrappers that delegate implementation and review to Codex through `codex-flow`.
 - **Codex** is the narrower implementation and review partner. The tracked Codex config focuses on architecture/design documentation, implementation support for C++, Python, Go, Rust, and Shell, testing/code-quality guidance, and architecture/design review. Code review is integrated from the Claude side through Codex review-request workflows.
+- **Kimi** is a third implementation and independent review partner through `agent-flow` / `kimi-flow`. Interactive Kimi also has coder, reviewer, and DevOps profiles plus broad development permissions.
 
-The practical operating split is: use Claude for research/investigation and workflow planning; use Codex for repository edits, implementation follow-through, and independent review when delegated through `codex-flow`.
+The practical operating split is: use Claude for research/investigation and workflow planning; use Codex and Kimi for repository edits, implementation follow-through, and independent review when delegated through `agent-flow`.
 
 ## Repository Structure
 
@@ -30,31 +31,36 @@ Backup of AI platform configurations:
   - `rules/` - Command allow rules
   - `skills/` - Architecture/review skills plus C++, Python, Go, Rust, Shell, Zig guidance
   - `templates/` - Input templates for `codex-flow` (implementation-input.md, review-input.md)
+- **`kimi/`** - Sanitized Kimi config backup and interactive profiles (subset of `~/.kimi-code/`)
+  - `AGENTS.md` - Implementation/review scope and workflow boundaries
+  - `agents/*.md` - Coder, reviewer, and DevOps profiles
+  - `config.toml.example` - Sanitized model and broad permission reference; merge manually, never overwrite live OAuth state
 
 ### `tools/`
 Python packages that support the workflow.
 
-- **`codex-flow/`** — runs Codex implementation and review jobs from a request document. Installed separately; `pytest tests/` from that directory.
+- **`agent-flow/`** — shared engine with Codex, Kimi, and Claude implementation/review backends. Installed separately; publishes `agent-flow`, `codex-flow`, `kimi-flow`, and `claude-flow`; `pytest tests/` from that directory. `tools/codex-flow` is a compatibility symlink and `codex_flow` imports remain supported throughout 0.1.x.
 - **`docgate/`** — publishes three commands: `doc-metrics` (per-section prose-word, defensive-register, design-field, and test-identifier metrics for Markdown), `spec-verify` (re-runs an appendix spec's §5 verification rows and checks its §2↔§5 claim graph), and `extract-section` (prints the body of the section one ATX heading opens in one Markdown file; exits 1 — never a silent empty print at exit 0 — on a missing anchor). `pip install -e ./tools/docgate`; `pytest tests/` from that directory. `tests/verify-config-consistency.sh` hard-requires `extract-section` on `PATH`: it exits 1 immediately if the console script is missing, rather than silently skipping the assertions that depend on it. It also hard-requires `shellcheck` on `PATH`, for the same reason — its `fix-mr.md` shell-text assertions pipe extracted blocks to `shellcheck -s bash`.
 
-**Which Codex config governs which path — this distinction matters, and it differs per mode.** The authority is `codex_flow/runner.py` (see the `sandbox == "danger-full-access"` branch): review mode passes `--ignore-user-config --ignore-rules`, implementation mode does not.
+**Which Codex config governs which path — this distinction matters, and it differs per mode.** The authority is `agent_flow/backends/codex/runner.py` (available through the `codex_flow` compatibility import; see the `sandbox == "danger-full-access"` branch): review mode passes `--ignore-user-config --ignore-rules`, implementation mode does not.
 
 | Path | Sandbox | Governed by |
 |------|---------|-------------|
 | Interactive Codex sessions | — | `platforms/codex/` → `~/.codex/` |
-| `codex-flow review` | `read-only` + `--ignore-user-config --ignore-rules` | **bundled resources only** — `tools/codex-flow/codex_flow/resources/` plus the request document. Nothing in `~/.codex/` reaches it. |
+| `codex-flow review` | `read-only` + `--ignore-user-config --ignore-rules` | **bundled resources only** — `tools/agent-flow/agent_flow/resources/` plus the request document. Nothing in `~/.codex/` reaches it. |
 | `codex-flow implement` | `danger-full-access` (no ignore flags) | bundled resources **and** `~/.codex/` config and rules |
 
-The consequence: a behavioural rule that must reach a **review** has to live in the bundled resources or the request document — editing only `platforms/codex/` leaves review runs unchanged, silently, since nothing errors. Requests are validated by `codex_flow/markdown_parser.py`, so a required request section must be added to **both** review-request templates (`skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md` and `skills/workflows/article-review/CODEX-REQUEST-TEMPLATE.md`) or the command using the un-updated one fails to launch Codex.
+The consequence: a behavioural rule that must reach a **review** has to live in the bundled resources or the request document — editing only `platforms/codex/` leaves review runs unchanged, silently, since nothing errors. Requests are validated by `agent_flow/markdown_parser.py`, so a required request section must be added to **both** review-request templates (`skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md` and `skills/workflows/article-review/CODEX-REQUEST-TEMPLATE.md`) or the command using the un-updated one fails to launch Codex.
 
 ### `sync-configs.sh`
-Two-way sync utility for platform configurations between this repo and `~/.claude/` / `~/.codex/`.
+Two-way sync utility for platform configurations between this repo and `~/.claude/`, `~/.codex/`, and `~/.kimi-code/`. Kimi sync excludes live provider config, OAuth, MCP, sessions, credentials, and logs.
 
 ```bash
 ./sync-configs.sh sync              # Backup all configs (home → repo)
 ./sync-configs.sh sync --dry-run    # Preview what would be backed up
 ./sync-configs.sh install           # Restore configs (repo → home, interactive)
 ./sync-configs.sh install --force   # Restore without confirmation prompts
+./sync-configs.sh sync --kimi      # Back up Kimi instructions and agent profiles only
 ```
 
 ### `planning/`

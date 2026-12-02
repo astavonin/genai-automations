@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # Two-way sync for GenAI platform configurations
-# Usage: ./sync-configs.sh [sync|install] [--dry-run] [--claude] [--codex]
+# Usage: ./sync-configs.sh [sync|install] [--dry-run] [--claude] [--codex] [--kimi]
 
 set -euo pipefail
 
@@ -19,6 +19,8 @@ MODE="sync"  # sync (home → repo) or install (repo → home)
 DRY_RUN=false
 SYNC_CLAUDE=true
 SYNC_CODEX=true
+SYNC_KIMI=true
+PLATFORM_SELECTED=false
 FORCE=false
 
 # Parse command line arguments
@@ -37,11 +39,33 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --claude)
-            SYNC_CODEX=false
+            if [[ "$PLATFORM_SELECTED" == false ]]; then
+                SYNC_CLAUDE=false
+                SYNC_CODEX=false
+                SYNC_KIMI=false
+                PLATFORM_SELECTED=true
+            fi
+            SYNC_CLAUDE=true
             shift
             ;;
         --codex)
-            SYNC_CLAUDE=false
+            if [[ "$PLATFORM_SELECTED" == false ]]; then
+                SYNC_CLAUDE=false
+                SYNC_CODEX=false
+                SYNC_KIMI=false
+                PLATFORM_SELECTED=true
+            fi
+            SYNC_CODEX=true
+            shift
+            ;;
+        --kimi)
+            if [[ "$PLATFORM_SELECTED" == false ]]; then
+                SYNC_CLAUDE=false
+                SYNC_CODEX=false
+                SYNC_KIMI=false
+                PLATFORM_SELECTED=true
+            fi
+            SYNC_KIMI=true
             shift
             ;;
         -h|--help)
@@ -54,16 +78,19 @@ MODES:
   sync         Backup configurations from home directory to repository (default)
                ~/.claude → platforms/claude/
                ~/.codex → platforms/codex/
+               ~/.kimi-code → platforms/kimi/
 
   install      Restore configurations from repository to home directory
                platforms/claude/ → ~/.claude
                platforms/codex/ → ~/.codex
+               platforms/kimi/ → ~/.kimi-code
 
 OPTIONS:
   --dry-run    Show what would be synced without making changes
   --force, -f  Skip confirmation prompts (use with caution in install mode)
-  --claude     Only process Claude configurations
-  --codex      Only process Codex configurations
+  --claude     Only process selected platforms (combinable)
+  --codex      Only process selected platforms (combinable)
+  --kimi       Only process selected platforms (combinable)
   -h, --help   Show this help message
 
 EXAMPLES:
@@ -361,6 +388,41 @@ main() {
             "${codex_includes[@]}" \
             --excludes \
             "${codex_excludes[@]}"; then
+            exit_code=1
+        fi
+        echo ""
+    fi
+
+    # Process Kimi configurations. Live provider config, OAuth, MCP, sessions, and logs are never backed up.
+    if [[ "$SYNC_KIMI" == true ]]; then
+        local kimi_includes=(
+            'AGENTS.md'
+            'agents/'
+            'agents/**'
+            'skills/'
+            'skills/**'
+            'scripts/'
+            'scripts/**'
+        )
+        local kimi_excludes=(
+            'config.toml'
+            'config.toml.*.bak'
+            'mcp.json'
+            'tui.toml'
+            'credentials/'
+            'sessions/'
+            'logs/'
+            'locks/'
+            'updates/'
+            'user-history/'
+            'bin/'
+        )
+        if ! sync_platform "Kimi" \
+            "$HOME/.kimi-code" \
+            "$SCRIPT_DIR/platforms/kimi" \
+            "${kimi_includes[@]}" \
+            --excludes \
+            "${kimi_excludes[@]}"; then
             exit_code=1
         fi
         echo ""

@@ -1,0 +1,1 @@
+"""Packaged Kimi headless resources."""

@@ -1,0 +1,202 @@
+"""Kimi wire decoding, output naming, and CLI tests."""
+
+from __future__ import annotations
+
+from collections import deque
+from pathlib import Path
+
+import argparse
+
+import pytest
+
+from agent_flow import cli as generic_cli
+from agent_flow import evidence as shared_evidence
+from agent_flow.backends.claude import cli as claude_cli
+from agent_flow.backends.kimi import cli, runner
+from agent_flow.contracts import ReviewRequest
+from agent_flow.progress import ProgressConfig
+
+
+class _Reporter:
+    def emit(self, *args, **kwargs):
+        return {}
+
+
+@pytest.mark.parametrize("calls", [None, False, pytest.param("absent", id="absent")])
+def test_decoder_accepts_documented_no_tool_call_values(calls) -> None:
+    event = {"role": "assistant", "content": "{}"}
+    if calls != "absent":
+        event["tool_calls"] = calls
+    encoded = __import__("json").dumps(event).encode()
+    assert runner._process_line(encoded, _Reporter(), deque(), None) == "{}"
+
+
+@pytest.mark.parametrize("calls", [[], {}, 0, 0.0, "", "false", True, [1], {"id": 1}])
+def test_decoder_rejects_every_other_tool_call_value(calls) -> None:
+    event = {"role": "assistant", "content": "{}", "tool_calls": calls}
+    encoded = __import__("json").dumps(event).encode()
+    assert runner._process_line(encoded, _Reporter(), deque(), "previous") == "previous"
+
+
+def test_decoder_uses_last_eligible_response_and_ignores_session_hint() -> None:
+    diagnostics = deque()
+    candidate = None
+    for event in (
+        {"role": "assistant", "content": "first"},
+        {"role": "assistant", "content": "tool", "tool_calls": []},
+        {"role": "assistant", "content": "second", "tool_calls": None},
+        {"type": "session.resume_hint", "session_id": "id"},
+    ):
+        candidate = runner._process_line(
+            __import__("json").dumps(event).encode(), _Reporter(), diagnostics, candidate
+        )
+    assert candidate == "second"
+
+
+def test_decoder_records_plain_diagnostics_and_tool_progress() -> None:
+    diagnostics = deque()
+    runner._process_line(b"plain failure", _Reporter(), diagnostics, None)
+    runner._process_line(b'{"tool_name":"Read"}', _Reporter(), diagnostics, None)
+    runner._process_line(b'{"error":{"message":"capacity"}}', _Reporter(), diagnostics, None)
+    assert list(diagnostics) == ["plain failure", "capacity"]
+
+
+def _request(path: Path) -> ReviewRequest:
+    return ReviewRequest(
+        request_path=path,
+        repository=path.parent,
+        branch=None,
+        review_scope="working-tree",
+        output_file="planning/codex-review.md",
+        date=None,
+        requirements=[],
+        constraints=[],
+        evidence="",
+        review_focus=[],
+        raw_markdown="",
+    )
+
+
+def test_kimi_review_output_names_never_share_codex_default(tmp_path: Path) -> None:
+    request = _request(tmp_path / "request.md")
+    assert runner.default_review_output(request).name == "kimi-review.md"
+    request = ReviewRequest(**{**request.__dict__, "output_file": "planning/review.md"})
+    assert runner.default_review_output(request).name == "review.kimi.md"
+
+
+def test_output_override_enforces_repository_containment(tmp_path: Path) -> None:
+    assert (
+        runner.resolve_output_override(tmp_path, "planning/out.md")
+        == (tmp_path / "planning" / "out.md").resolve()
+    )
+    with pytest.raises(Exception, match="under repository"):
+        runner.resolve_output_override(tmp_path, "../outside.md")
+
+
+def test_kimi_cli_passes_runtime_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = tmp_path / "request.md"
+    output = tmp_path / "output.md"
+    seen = {}
+
+    def fake_run(path, config, output_path, model, total, idle):
+        seen.update(
+            path=path, config=config, output=output_path, model=model, total=total, idle=idle
+        )
+        return output
+
+    monkeypatch.setattr(cli, "run_review", fake_run)
+    monkeypatch.setattr(
+        cli,
+        "parse_review_request",
+        lambda path: type("Request", (), {"repository": tmp_path})(),
+    )
+    result = cli.main(
+        [
+            "review",
+            "--progress",
+            "json",
+            "--no-progress-log",
+            "--output",
+            "review.md",
+            "--model",
+            "alias",
+            "--total-timeout",
+            "10",
+            "--idle-timeout",
+            "2",
+            str(request),
+        ]
+    )
+    assert result == 0
+    assert seen["output"] == (tmp_path / "review.md").resolve()
+    assert seen["model"] == "alias"
+    assert seen["total"] == 10
+    assert seen["idle"] == 2
+    assert isinstance(seen["config"], ProgressConfig)
+    assert capsys.readouterr().out == f"{output}\n"
+
+
+def test_kimi_cli_login_and_progress_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "login", lambda: 0)
+    assert cli.main(["login"]) == 0
+    monkeypatch.setattr(cli, "resolve_progress_dir", lambda path: tmp_path)
+    assert cli.main(["progress-dir", "request.md"]) == 0
+    assert capsys.readouterr().out == f"{tmp_path}\n"
+
+
+def test_generic_cli_forwards_backend_help(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["kimi", "--help"])
+    assert exit_info.value.code == 0
+    assert "kimi-flow" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("parser", [cli._positive, claude_cli._positive])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_timeout_parsers_reject_non_finite_values(parser, value: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        parser(value)
+
+
+def test_missing_git_has_controlled_evidence_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+    with pytest.raises(Exception, match="git evidence command failed to start"):
+        shared_evidence._run_git(tmp_path, ["status"])
+
+
+def test_login_dependency_failure_uses_cli_error_boundary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("AGENT_FLOW_KIMI_HOME", str(home))
+    monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["login"])
+    assert exit_info.value.code == 1
+    error = capsys.readouterr().err
+    assert "kimi-flow: kimi login failed to start" in error
+    assert "Traceback" not in error
+
+
+def test_login_rejects_non_table_workspace_without_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text('workspace = "invalid"\n', encoding="utf-8")
+    monkeypatch.setenv("AGENT_FLOW_KIMI_HOME", str(home))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["login"])
+    assert exit_info.value.code == 1
+    error = capsys.readouterr().err
+    assert "kimi-flow: Dedicated Kimi workspace config must be a table." in error
+    assert "Traceback" not in error

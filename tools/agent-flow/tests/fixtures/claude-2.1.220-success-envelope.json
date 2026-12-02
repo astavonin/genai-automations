@@ -1,0 +1,15 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "result": "{\"status\":\"ok\"}",
+  "structured_output": {
+    "status": "ok"
+  },
+  "capture": {
+    "claude_version": "2.1.220",
+    "source": "real provider-backed structured-output request",
+    "sanitized": true,
+    "fallback_fixture": "derived by removing structured_output; not a separate live capture"
+  }
+}

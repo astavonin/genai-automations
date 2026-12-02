@@ -1513,7 +1513,7 @@ CHECKLIST="$CLAUDE/skills/domains/quality-attributes/references/review-checklist
 VERIFY_DOC="$CLAUDE/commands/verify.md"
 # F14: arrays, not space-joined strings — a path containing whitespace would silently word-split
 # wrong under the old form, and every consumer below already needs `"${T1_ROOTS[@]}"` quoting.
-T1_ROOTS=("$ROOT/platforms" "$ROOT/tools/codex-flow/codex_flow/resources")
+T1_ROOTS=("$ROOT/platforms" "$ROOT/tools/agent-flow/agent_flow/resources")
 
 # Declared here, not inside T7's guarded branch below: the Premise Question and Step G blocks
 # (near the end of this file) dereference this unconditionally under `set -u`, so a scalar
@@ -1534,11 +1534,13 @@ echo "== T1: the eight struck trigger-6 literals occur nowhere under the config 
 # reads "absent" over a corpus that was never searched. Assert the roots resolve to directories
 # and that the scan actually walked a non-zero number of files before trusting the negative result.
 t1_bad=""
+n_t1_scanned=0
 for r in "${T1_ROOTS[@]}"; do
     [ -d "$r" ] || t1_bad="${t1_bad}root '$r' is not a directory — the corpus scan would run over nothing; "
+    root_count=$(find -L "$r" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
+    [ "$root_count" -gt 0 ] || t1_bad="${t1_bad}0 Markdown files found under '$r' — that root's corpus scan ran over nothing; "
+    n_t1_scanned=$((n_t1_scanned + root_count))
 done
-n_t1_scanned=$(find "${T1_ROOTS[@]}" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
-[ "$n_t1_scanned" -gt 0 ] || t1_bad="${t1_bad}0 Markdown files found under the config roots — the corpus scan ran over nothing; "
 
 # F11: the pass message names how many literals were checked, counted from the list itself
 # rather than hand-copied, so the two cannot drift apart.

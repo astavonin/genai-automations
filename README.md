@@ -1,8 +1,8 @@
 # GenAI Automations
 
-Config backup repo for Claude Code and Codex AI platform configurations.
+Config backup repo for Claude Code, Codex, and Kimi platform configurations.
 
-Claude is the primary workflow orchestrator — research, investigation, design, planning, and checkpoint coordination. Codex is the implementation and review partner, focused on repository edits, implementation follow-through, and independent review when delegated through `codex-flow`.
+Claude is the primary workflow orchestrator — research, investigation, design, planning, and checkpoint coordination. Codex and Kimi are implementation and independent review partners through `agent-flow`.
 
 ---
 
@@ -114,7 +114,7 @@ The pre-commit hook blocks `/home/*/work/` paths in all staged `platforms/` file
 
 ## Platform Configurations
 
-Backup of AI platform configurations that live in `~/.claude/` and `~/.codex/`.
+Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and `~/.kimi-code/`.
 
 ### Claude (`platforms/claude/`)
 
@@ -158,6 +158,22 @@ Backup of AI platform configurations that live in `~/.claude/` and `~/.codex/`.
 
 Codex is invoked from Claude via `/codex-implement` and `/codex-review`, which use `codex-flow` with the templates above.
 
+### Kimi (`platforms/kimi/`)
+
+| Path | Contents |
+|------|----------|
+| `AGENTS.md` | Implementation and independent review scope and workflow boundaries |
+| `agents/` | Coder, reviewer, and DevOps profiles |
+| `config.toml.example` | Sanitized model, `auto` permission mode, and broad Claude/Codex command approvals |
+
+Kimi's live provider configuration, OAuth, MCP, sessions, credentials, and logs are excluded from backup. Merge `config.toml.example` manually rather than overwriting live OAuth state.
+
+### Agent Flow (`tools/agent-flow/`)
+
+`agent-flow` provides shared request parsing, workflow guidance, structured output, progress, repository checks, and atomic artifacts for Codex, Kimi, and Claude. It publishes `agent-flow`, `codex-flow`, `kimi-flow`, and `claude-flow`; `tools/codex-flow` is a compatibility symlink and legacy `codex_flow` imports remain supported throughout 0.1.x.
+
+Run `kimi-flow login` once to authenticate the isolated headless Kimi home. Kimi review uses a read-only tool profile and staged evidence. Article factual-accuracy reviews are explicitly unsupported.
+
 ### Sync Script (`sync-configs.sh`)
 
 ```bash
@@ -165,5 +181,6 @@ Codex is invoked from Claude via `/codex-implement` and `/codex-review`, which u
 ./sync-configs.sh sync --dry-run    # Preview what would be backed up
 ./sync-configs.sh install           # Restore configs (repo → home, interactive)
 ./sync-configs.sh install --force   # Restore without confirmation prompts
+./sync-configs.sh sync --kimi       # Back up only Kimi instructions and agent profiles
 ```
 
