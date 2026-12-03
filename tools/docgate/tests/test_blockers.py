@@ -26,6 +26,15 @@ def test_no_argument_blocks() -> None:
     assert "no file given" in result.output
 
 
+@pytest.mark.parametrize("option", ["--help", "-h"])
+def test_help_prints_usage_without_opening_a_file(option: str) -> None:
+    result = run(option)
+
+    assert result.code == 0
+    assert result.stdout == f"{cli._USAGE}\n"
+    assert result.stderr == ""
+
+
 def test_a_placeholder_left_in_a_path_blocks() -> None:
     # An unsubstituted template would otherwise report "not a file" and read as a
     # missing document rather than as a caller that never filled its template in.

@@ -77,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
     if not arguments:
         print(f"BLOCKER: no file given — {_USAGE}", file=sys.stderr)
         return 1
+    if len(arguments) == 1 and arguments[0] in ("--help", "-h"):
+        print(_USAGE)
+        return 0
 
     paths: list[Path] = []
     for argument in arguments:
