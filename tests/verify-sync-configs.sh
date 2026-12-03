@@ -95,6 +95,9 @@ done
 install_output="$(HOME="$FAKE_HOME" zsh "$ROOT/sync-configs.sh" install --dry-run --kimi 2>&1)"
 assert_status "Kimi install dry-run exits successfully" "$?"
 assert_contains "Kimi install includes agents" "$install_output" "agents/coder.md"
+assert_contains "Kimi install includes coding guidance" "$install_output" "CODING.md"
+assert_contains "Kimi install includes review protocol" "$install_output" "REVIEW-PROTOCOL.md"
+assert_contains "Kimi install includes regression guidance" "$install_output" "skills/workflows/regression-test/SKILL.md"
 for protected in config.toml mcp.json credentials/token.json sessions/session.json logs/agent.log; do
     assert_omits "Kimi install excludes $protected" "$install_output" "$protected"
 done
@@ -106,6 +109,13 @@ if cmp -s "$ROOT/platforms/kimi/agents/coder.md" "$FAKE_HOME/.kimi-code/agents/c
 else
     fail "real install copies the allowed agent file"
 fi
+for required in CODING.md REVIEW-PROTOCOL.md skills/workflows/regression-test/SKILL.md skills/domains/testing/SKILL.md; do
+    if cmp -s "$ROOT/platforms/kimi/$required" "$FAKE_HOME/.kimi-code/$required"; then
+        pass "real install copies $required"
+    else
+        fail "real install copies $required"
+    fi
+done
 for protected in config.toml mcp.json credentials/token.json sessions/session.json logs/agent.log; do
     if [ -f "$FAKE_HOME/.kimi-code/$protected" ]; then
         pass "real install preserves $protected"

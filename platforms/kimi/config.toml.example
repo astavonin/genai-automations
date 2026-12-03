@@ -1,7 +1,7 @@
 # Sanitized reference configuration. Merge into ~/.kimi-code/config.toml; do not overwrite live OAuth state.
 default_model = "kimi-code/k3.1-pro"
-default_permission_mode = "auto"
-extra_skill_dirs = ["~/.codex/skills"]
+default_permission_mode = "yolo"
+extra_skill_dirs = ["~/.kimi-code/skills"]
 
 [thinking]
 enabled = true

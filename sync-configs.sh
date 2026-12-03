@@ -397,6 +397,8 @@ main() {
     if [[ "$SYNC_KIMI" == true ]]; then
         local kimi_includes=(
             'AGENTS.md'
+            'CODING.md'
+            'REVIEW-PROTOCOL.md'
             'agents/'
             'agents/**'
             'skills/'
