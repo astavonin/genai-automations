@@ -8,13 +8,12 @@ from pathlib import Path
 from typing import cast
 
 from ...exceptions import AgentFlowError
-from ...markdown_parser import parse_implementation_request, parse_review_request
+from ...markdown_parser import parse_review_request
 from ...progress import PROGRESS_MODES, ProgressConfig, ProgressMode
 from .runner import (
     login,
     resolve_output_override,
     resolve_progress_dir,
-    run_implementation,
     run_review,
 )
 
@@ -22,11 +21,13 @@ from .runner import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kimi-flow",
-        description="Run Kimi implementation and review workflows from Markdown requests.",
+        description="Run Kimi review workflows from Markdown requests.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+    # Review only. Implementation goes to Codex; Kimi is an independent review
+    # voice, and an implement subcommand here would run with Bash/Write/Edit
+    # against the user's own Kimi home.
     for command, help_text in (
-        ("implement", "Run an implementation workflow from a design document."),
         ("review", "Run a review workflow from a review request."),
     ):
         child = subparsers.add_parser(command, help=help_text)
@@ -44,7 +45,7 @@ def _add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--output", help="Repository-relative output override.")
     parser.add_argument("--model")
     parser.add_argument("--total-timeout", type=_positive, default=3600.0)
-    parser.add_argument("--idle-timeout", type=_positive, default=300.0)
+    parser.add_argument("--idle-timeout", type=_positive, default=None)
 
 
 def _positive(value: str) -> float:
@@ -74,22 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         namespace="kimi-flow",
     )
     try:
-        if args.command == "implement":
-            implementation_request = parse_implementation_request(args.request)
-            output = (
-                resolve_output_override(implementation_request.repository, args.output)
-                if args.output
-                else None
-            )
-            destination = run_implementation(
-                implementation_request,
-                config,
-                output,
-                args.model,
-                args.total_timeout,
-                args.idle_timeout,
-            )
-        else:
+        if True:
             review_request = parse_review_request(args.request)
             output = (
                 resolve_output_override(review_request.repository, args.output)

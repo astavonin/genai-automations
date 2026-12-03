@@ -16,18 +16,17 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, NoReturn
 
-from ...contracts import ImplementationRequest, ReviewRequest
+from ...contracts import ReviewRequest
 from ...exceptions import WorkflowViolationError
 from ...invocation import PreparedInvocation
-from ...markdown_parser import parse_implementation_request, parse_review_request
+from ...markdown_parser import parse_review_request
 from ...output_paths import resolve_output_override
 from ...progress import ProgressConfig, ProgressReporter
 from ...processes import terminate_process_group
-from ...prompting import build_implementation_prompt, build_review_prompt
-from ...workflow import run_implementation as _run_implementation
+from ...prompting import build_review_prompt
 from ...workflow import run_review as _run_review
 from ...workflow import resolve_progress_dir as _resolve_progress_dir
-from .environment import prepare_environment, resolve_kimi_home
+from .environment import prepare_environment, resolve_kimi_binary, resolve_kimi_home
 from .evidence import evidence_prompt, prepare_review_evidence
 
 MAX_DIAGNOSTIC_LINES = 20
@@ -40,7 +39,6 @@ __all__ = [
     "login",
     "resolve_output_override",
     "resolve_progress_dir",
-    "run_implementation",
     "run_review",
 ]
 
@@ -54,7 +52,7 @@ class KimiBackend:
         self,
         model: str | None = None,
         total_timeout: float = 3600,
-        idle_timeout: float = 300,
+        idle_timeout: float | None = None,
         shutdown_grace: float = 5,
         state_home: Path | None = None,
     ) -> None:
@@ -65,15 +63,13 @@ class KimiBackend:
         self.home = resolve_kimi_home()
         self.state_home = state_home
 
-    def prepare_implementation(self, request: ImplementationRequest) -> PreparedInvocation:
-        prompt = build_implementation_prompt(request, "kimi-flow")
-        return self._prepare(request.repository, "implement", prompt)
-
     def prepare_review(self, request: ReviewRequest) -> PreparedInvocation:
         run_directory = Path(tempfile.mkdtemp(prefix="kimi-flow-"))
         try:
             plan = prepare_review_evidence(request, run_directory)
-            prompt = "\n\n".join([build_review_prompt(request, "kimi-flow"), evidence_prompt(plan)])
+            prompt = "\n\n".join(
+                [build_review_prompt(request, "kimi-flow"), evidence_prompt(plan)]
+            )
             return self._prepare(
                 request.repository,
                 "review",
@@ -103,7 +99,10 @@ class KimiBackend:
             if manifest_path is None:
                 manifest_path = run_directory / "evidence-manifest.json"
                 manifest_path.write_text(
-                    json.dumps({"mode": mode, "repository": str(repository), "entries": []}) + "\n",
+                    json.dumps(
+                        {"mode": mode, "repository": str(repository), "entries": []}
+                    )
+                    + "\n",
                     encoding="utf-8",
                 )
             profile = run_directory / "agent.md"
@@ -114,7 +113,7 @@ class KimiBackend:
                 "Return only the final JSON object required by that task."
             )
             argv = [
-                "kimi",
+                resolve_kimi_binary(),
                 "--prompt",
                 bootstrap,
                 "--output-format",
@@ -192,13 +191,19 @@ class KimiBackend:
                     f"kimi failed with exit code {process.returncode}{detail}"
                 )
             if candidate is None:
-                raise WorkflowViolationError("kimi completed without producing a final response.")
+                raise WorkflowViolationError(
+                    "kimi completed without producing a final response."
+                )
             try:
                 result = json.loads(candidate)
             except json.JSONDecodeError as error:
-                raise WorkflowViolationError("kimi returned invalid JSON output.") from error
+                raise WorkflowViolationError(
+                    "kimi returned invalid JSON output."
+                ) from error
             if not isinstance(result, dict):
-                raise WorkflowViolationError("kimi returned a non-object JSON response.")
+                raise WorkflowViolationError(
+                    "kimi returned a non-object JSON response."
+                )
             return result
         finally:
             _terminate(
@@ -208,39 +213,24 @@ class KimiBackend:
             )
 
 
-def run_implementation(
-    request_path: Path | ImplementationRequest,
-    progress_config: ProgressConfig | None = None,
-    output_path: Path | None = None,
-    model: str | None = None,
-    total_timeout: float = 3600,
-    idle_timeout: float = 300,
-) -> Path:
-    request = (
-        parse_implementation_request(request_path)
-        if isinstance(request_path, Path)
-        else request_path
-    )
-    destination = output_path or request.request_path.with_name(
-        f"{request.request_path.stem}.kimi-implementation-output.md"
-    )
-    config = progress_config or ProgressConfig(namespace="kimi-flow")
-    backend = KimiBackend(model, total_timeout, idle_timeout, state_home=config.state_home)
-    return _run_implementation(request, backend, config, destination)
-
-
 def run_review(
     request_path: Path | ReviewRequest,
     progress_config: ProgressConfig | None = None,
     output_path: Path | None = None,
     model: str | None = None,
     total_timeout: float = 3600,
-    idle_timeout: float = 300,
+    idle_timeout: float | None = None,
 ) -> Path:
-    request = parse_review_request(request_path) if isinstance(request_path, Path) else request_path
+    request = (
+        parse_review_request(request_path)
+        if isinstance(request_path, Path)
+        else request_path
+    )
     destination = output_path or default_review_output(request)
     config = progress_config or ProgressConfig(namespace="kimi-flow")
-    backend = KimiBackend(model, total_timeout, idle_timeout, state_home=config.state_home)
+    backend = KimiBackend(
+        model, total_timeout, idle_timeout, state_home=config.state_home
+    )
     return _run_review(request, backend, destination, config)
 
 
@@ -262,7 +252,7 @@ def login() -> int:
     home = resolve_kimi_home()
     home.mkdir(parents=True, exist_ok=True)
     cwd = home.parent
-    argv = ["kimi", "login"]
+    argv = [resolve_kimi_binary(), "login"]
     environment = prepare_environment(home, "login", argv, cwd, None)
     try:
         return subprocess.run(argv, cwd=cwd, env=environment, check=False).returncode
@@ -272,7 +262,7 @@ def login() -> int:
 
 def _copy_resources(mode: str, profile: Path, skills: Path) -> None:
     root = resources.files("agent_flow.backends.kimi.resources")
-    profile_name = "implementer.md" if mode == "implement" else "reviewer.md"
+    profile_name = "reviewer.md"
     with resources.as_file(root.joinpath("agents", profile_name)) as source:
         shutil.copyfile(source, profile)
     with resources.as_file(root.joinpath("skills")) as source:
@@ -283,7 +273,7 @@ def _stream_process(
     process: subprocess.Popen,
     reporter: ProgressReporter,
     total_timeout: float,
-    idle_timeout: float,
+    idle_timeout: float | None,
     shutdown_grace: float,
 ) -> tuple[str | None, list[str]]:
     started = time.monotonic()
@@ -298,12 +288,22 @@ def _stream_process(
     while True:
         now = time.monotonic()
         total_remaining = total_timeout - (now - started)
-        idle_remaining = idle_timeout - (now - last_activity)
+        # Idle enforcement is opt-in. Kimi streams, so activity is detectable in
+        # principle, but `thinking` runs before the first stream event: with
+        # effort = "high" a real review is silent well past any useful idle
+        # value, and a 300s default killed a healthy review of a 19KB design
+        # doc. total_timeout is the bound that holds.
+        if idle_timeout is None:
+            idle_remaining = total_remaining
+        else:
+            idle_remaining = idle_timeout - (now - last_activity)
         if total_remaining <= 0:
             _deadline_failure(process, reporter, "total", total_timeout, shutdown_grace)
-        if idle_remaining <= 0:
+        if idle_timeout is not None and idle_remaining <= 0:
             _deadline_failure(process, reporter, "idle", idle_timeout, shutdown_grace)
-        ready, _, _ = select.select([descriptor], [], [], min(total_remaining, idle_remaining))
+        ready, _, _ = select.select(
+            [descriptor], [], [], min(total_remaining, idle_remaining)
+        )
         if not ready:
             continue
         chunk = os.read(descriptor, 65536)
@@ -421,7 +421,9 @@ def _deadline_failure(
     raise WorkflowViolationError(message)
 
 
-def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = False) -> None:
+def _terminate(
+    process: subprocess.Popen, grace: float, primary_failed: bool = False
+) -> None:
     try:
         terminate_process_group(process, grace)
     except Exception as cleanup_error:
@@ -429,4 +431,6 @@ def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = F
             raise WorkflowViolationError(
                 f"kimi process cleanup failed: {cleanup_error}"
             ) from cleanup_error
-        print(f"kimi-flow: process cleanup also failed: {cleanup_error}", file=sys.stderr)
+        print(
+            f"kimi-flow: process cleanup also failed: {cleanup_error}", file=sys.stderr
+        )

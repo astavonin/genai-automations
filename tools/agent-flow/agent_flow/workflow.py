@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import json
+
 from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
 from .artifacts import publish_text
 from .contracts import ImplementationRequest, ReviewRequest
-from .exceptions import ValidationError
+from .exceptions import ValidationError, WorkflowViolationError
 from .invocation import PreparedInvocation
-from .markdown_parser import parse_implementation_request, parse_review_request, request_title
-from .output import render_implementation_output, render_review_output, validate_response
+from .markdown_parser import (
+    parse_implementation_request,
+    parse_review_request,
+    request_title,
+)
+from .output import (
+    render_implementation_output,
+    render_review_output,
+    validate_response,
+)
 from .progress import ProgressConfig, ProgressReporter, repository_state_dir
 from .repository import (
     ReviewLease,
@@ -27,7 +37,9 @@ class Backend(Protocol):
     display_name: str
     exec_phase: str
 
-    def prepare_implementation(self, request: ImplementationRequest) -> PreparedInvocation: ...
+    def prepare_implementation(
+        self, request: ImplementationRequest
+    ) -> PreparedInvocation: ...
 
     def prepare_review(self, request: ReviewRequest) -> PreparedInvocation: ...
 
@@ -37,6 +49,71 @@ class Backend(Protocol):
         reporter: ProgressReporter,
         on_started: Callable[[], None] | None = None,
     ) -> dict: ...
+
+
+MAX_RESPONSE_ATTEMPTS = 2
+
+
+def _invoke_validated(
+    backend: Backend,
+    prepared: PreparedInvocation,
+    reporter: ProgressReporter,
+    on_started: Callable[[], None],
+    mode: str,
+) -> dict:
+    """Invoke the backend and validate its response, retrying once on schema failure.
+
+    Only the Claude backend gets schema enforcement from its own CLI
+    (``--json-schema``). ``kimi`` has no equivalent flag, so there the schema is
+    advisory and one dropped field fails the whole run: a smoke test lost a
+    review to ``requirement_coverage[0] is missing required field 'notes'``. One
+    retry costs one invocation and turns an intermittent omission into a
+    recoverable one.
+
+    The rejected payload is retained either way. Without it a schema failure
+    reports only the first missing field name, which cannot distinguish model
+    drift from a schema that is too strict.
+    """
+    for attempt in range(1, MAX_RESPONSE_ATTEMPTS + 1):
+        raw = backend.invoke(prepared, reporter, on_started=on_started)
+        try:
+            return validate_response(mode, raw)
+        except WorkflowViolationError as error:
+            record = _retain_rejected_payload(reporter, mode, attempt, raw, error)
+            final = attempt == MAX_RESPONSE_ATTEMPTS
+            reporter.emit(
+                backend.exec_phase,
+                "failed" if final else "running",
+                f"{backend.display_name} response failed schema validation "
+                f"(attempt {attempt}/{MAX_RESPONSE_ATTEMPTS}): {error}",
+                rejected_payload=str(record),
+            )
+            if final:
+                raise WorkflowViolationError(
+                    f"{backend.display_name} response failed schema validation after "
+                    f"{MAX_RESPONSE_ATTEMPTS} attempts: {error} "
+                    f"Rejected payload retained at {record}."
+                ) from error
+    raise AssertionError("unreachable")
+
+
+def _retain_rejected_payload(
+    reporter: ProgressReporter,
+    mode: str,
+    attempt: int,
+    raw: object,
+    error: Exception,
+) -> Path:
+    directory = repository_state_dir(
+        reporter.repository, reporter.state_home, reporter.namespace
+    )
+    record = directory / f"{reporter.run_id}-rejected-{mode}-{attempt}.json"
+    try:
+        payload = json.dumps(raw, indent=2, default=str)
+    except (TypeError, ValueError):
+        payload = repr(raw)
+    publish_text(record, f"// schema rejection: {error}\n{payload}\n")
+    return record
 
 
 def run_implementation(
@@ -58,7 +135,9 @@ def run_implementation(
         prepared = backend.prepare_implementation(request)
         with prepared:
             reporter.emit(
-                backend.exec_phase, "started", f"Starting {backend.display_name} implementation"
+                backend.exec_phase,
+                "started",
+                f"Starting {backend.display_name} implementation",
             )
             result = backend.invoke(prepared, reporter)
             result = validate_response("implement", result)
@@ -76,7 +155,9 @@ def run_implementation(
             "Wrote implementation output",
             output_file=str(destination.resolve()),
         )
-        reporter.emit("workflow_complete", "succeeded", "Implementation workflow completed")
+        reporter.emit(
+            "workflow_complete", "succeeded", "Implementation workflow completed"
+        )
         return destination
     except Exception:
         reporter.emit("workflow_failed", "failed", "Implementation workflow failed")
@@ -89,7 +170,11 @@ def run_review(
     output_path: Path,
     progress_config: ProgressConfig | None = None,
 ) -> Path:
-    request = parse_review_request(request_path) if isinstance(request_path, Path) else request_path
+    request = (
+        parse_review_request(request_path)
+        if isinstance(request_path, Path)
+        else request_path
+    )
     config = progress_config or ProgressConfig(namespace=backend.name)
     reporter = ProgressReporter("review", request.repository, config)
     try:
@@ -98,21 +183,28 @@ def run_review(
         with ReviewLease(request.repository, output_path, config.state_home) as lease:
             reporter.emit("repository_snapshot", "running", "Snapshotting repository")
             before = snapshot_repository(request.repository)
-            reporter.emit("repository_snapshot", "succeeded", "Repository snapshot captured")
+            reporter.emit(
+                "repository_snapshot", "succeeded", "Repository snapshot captured"
+            )
             prepared = backend.prepare_review(request)
             with prepared:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 reporter.emit(
-                    backend.exec_phase, "started", f"Starting {backend.display_name} review"
+                    backend.exec_phase,
+                    "started",
+                    f"Starting {backend.display_name} review",
                 )
-                result = backend.invoke(
+                result = _invoke_validated(
+                    backend,
                     prepared,
                     reporter,
-                    on_started=lambda: output_path.unlink(missing_ok=True),
+                    lambda: output_path.unlink(missing_ok=True),
+                    "review",
                 )
-                result = validate_response("review", result)
                 reporter.emit(
-                    backend.exec_phase, "succeeded", f"{backend.display_name} review completed"
+                    backend.exec_phase,
+                    "succeeded",
+                    f"{backend.display_name} review completed",
                 )
             after_agent = snapshot_repository(request.repository)
             reporter.emit("output_write", "running", "Writing review output")

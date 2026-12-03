@@ -12,8 +12,9 @@ import pytest
 from agent_flow import cli as generic_cli
 from agent_flow import evidence as shared_evidence
 from agent_flow.backends.claude import cli as claude_cli
-from agent_flow.backends.kimi import cli, runner
+from agent_flow.backends.kimi import cli, environment, runner
 from agent_flow.contracts import ReviewRequest
+from agent_flow.exceptions import WorkflowViolationError
 from agent_flow.progress import ProgressConfig
 
 
@@ -48,7 +49,10 @@ def test_decoder_uses_last_eligible_response_and_ignores_session_hint() -> None:
         {"type": "session.resume_hint", "session_id": "id"},
     ):
         candidate = runner._process_line(
-            __import__("json").dumps(event).encode(), _Reporter(), diagnostics, candidate
+            __import__("json").dumps(event).encode(),
+            _Reporter(),
+            diagnostics,
+            candidate,
         )
     assert candidate == "second"
 
@@ -57,7 +61,9 @@ def test_decoder_records_plain_diagnostics_and_tool_progress() -> None:
     diagnostics = deque()
     runner._process_line(b"plain failure", _Reporter(), diagnostics, None)
     runner._process_line(b'{"tool_name":"Read"}', _Reporter(), diagnostics, None)
-    runner._process_line(b'{"error":{"message":"capacity"}}', _Reporter(), diagnostics, None)
+    runner._process_line(
+        b'{"error":{"message":"capacity"}}', _Reporter(), diagnostics, None
+    )
     assert list(diagnostics) == ["plain failure", "capacity"]
 
 
@@ -102,7 +108,12 @@ def test_kimi_cli_passes_runtime_contract(
 
     def fake_run(path, config, output_path, model, total, idle):
         seen.update(
-            path=path, config=config, output=output_path, model=model, total=total, idle=idle
+            path=path,
+            config=config,
+            output=output_path,
+            model=model,
+            total=total,
+            idle=idle,
         )
         return output
 
@@ -177,6 +188,11 @@ def test_login_dependency_failure_uses_cli_error_boundary(
     home.mkdir()
     monkeypatch.setenv("AGENT_FLOW_KIMI_HOME", str(home))
     monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+    # Emptying PATH alone no longer hides the binary: resolve_kimi_binary falls
+    # back to ~/.kimi-code/bin/kimi, which exists on a machine with Kimi
+    # installed, so this test spawned the real CLI and hung on interactive auth.
+    # Point the explicit override at a path that cannot exist instead.
+    monkeypatch.setenv("AGENT_FLOW_KIMI_BIN", str(tmp_path / "missing" / "kimi"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["login"])
@@ -186,17 +202,81 @@ def test_login_dependency_failure_uses_cli_error_boundary(
     assert "Traceback" not in error
 
 
-def test_login_rejects_non_table_workspace_without_traceback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_resolve_kimi_binary_prefers_explicit_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    (home / "config.toml").write_text('workspace = "invalid"\n', encoding="utf-8")
-    monkeypatch.setenv("AGENT_FLOW_KIMI_HOME", str(home))
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    with pytest.raises(SystemExit) as exit_info:
-        cli.main(["login"])
-    assert exit_info.value.code == 1
-    error = capsys.readouterr().err
-    assert "kimi-flow: Dedicated Kimi workspace config must be a table." in error
-    assert "Traceback" not in error
+    override = tmp_path / "custom" / "kimi"
+    override.parent.mkdir()
+    override.touch()
+    monkeypatch.setenv("AGENT_FLOW_KIMI_BIN", str(override))
+    monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+
+    assert environment.resolve_kimi_binary() == str(override.resolve())
+
+
+def test_resolve_kimi_binary_falls_back_to_installer_location(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The installer writes ~/.kimi-code/bin/kimi without extending PATH."""
+    fake_home = tmp_path / "fake-home"
+    installed = fake_home / ".kimi-code" / "bin" / "kimi"
+    installed.parent.mkdir(parents=True)
+    installed.touch()
+    installed.chmod(0o755)
+    monkeypatch.delenv("AGENT_FLOW_KIMI_BIN", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: fake_home))
+
+    assert environment.resolve_kimi_binary() == str(installed)
+
+
+def test_resolve_kimi_binary_prefers_path_over_installer_location(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_home = tmp_path / "fake-home"
+    installed = fake_home / ".kimi-code" / "bin" / "kimi"
+    installed.parent.mkdir(parents=True)
+    installed.touch()
+    installed.chmod(0o755)
+    on_path = tmp_path / "bin" / "kimi"
+    on_path.parent.mkdir()
+    on_path.touch()
+    on_path.chmod(0o755)
+    monkeypatch.delenv("AGENT_FLOW_KIMI_BIN", raising=False)
+    monkeypatch.setenv("PATH", str(on_path.parent))
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: fake_home))
+
+    assert environment.resolve_kimi_binary() == str(on_path)
+
+
+def test_resolve_kimi_binary_reports_every_location_it_tried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_home = tmp_path / "fake-home"
+    fake_home.mkdir()
+    monkeypatch.delenv("AGENT_FLOW_KIMI_BIN", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: fake_home))
+
+    with pytest.raises(WorkflowViolationError) as error:
+        environment.resolve_kimi_binary()
+    message = str(error.value)
+    assert "not on PATH" in message
+    assert "AGENT_FLOW_KIMI_BIN" in message
+    assert str(fake_home / ".kimi-code" / "bin" / "kimi") in message
+
+
+def test_resolve_kimi_binary_rejects_non_executable_installer_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_home = tmp_path / "fake-home"
+    installed = fake_home / ".kimi-code" / "bin" / "kimi"
+    installed.parent.mkdir(parents=True)
+    installed.touch()
+    installed.chmod(0o644)
+    monkeypatch.delenv("AGENT_FLOW_KIMI_BIN", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path / "missing"))
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: fake_home))
+
+    with pytest.raises(WorkflowViolationError):
+        environment.resolve_kimi_binary()

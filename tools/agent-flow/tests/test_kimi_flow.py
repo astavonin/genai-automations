@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from agent_flow.backends.kimi.runner import run_implementation, run_review
+from agent_flow.backends.kimi import cli as kimi_cli
+from agent_flow.backends.kimi.runner import run_review
 from agent_flow.exceptions import ValidationError, WorkflowViolationError
 from agent_flow.progress import ProgressConfig
 
@@ -103,49 +104,13 @@ print(json.dumps({"type": "session.resume_hint", "session_id": "fake"}), flush=T
     binary.chmod(binary.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("AGENT_FLOW_KIMI_HOME", str(home))
     monkeypatch.setenv("PATH", f"{binary.parent}{os.pathsep}{os.environ['PATH']}")
+    # Pinned explicitly as well as on PATH: conftest blocks the real binary by
+    # setting AGENT_FLOW_KIMI_BIN, and that override wins over PATH.
+    monkeypatch.setenv("AGENT_FLOW_KIMI_BIN", str(binary))
     monkeypatch.setenv("KIMI_CODE_HOME", str(tmp_path / "hostile-interactive-home"))
     monkeypatch.setenv("KIMI_CODE_TRUST_WORKSPACE", "1")
     monkeypatch.setenv("KIMI_MODEL_NAME", "hostile-model")
     return home
-
-
-def _implementation_request(tmp_path: Path) -> Path:
-    repository = tmp_path / "repo"
-    repository.mkdir(exist_ok=True)
-    (repository / "src").mkdir(exist_ok=True)
-    (repository / "tests").mkdir(exist_ok=True)
-    marker = "context payload must remain in the repository"
-    (repository / "src/current.py").write_text(f"# {marker}\n", encoding="utf-8")
-    request = tmp_path / "design.md"
-    request.write_text(
-        f"""
-# Design — Kimi implementation
-
-## 3. Implementation Context
-
-**Repository:** `{repository}`
-
-**Functional Requirements:**
-- Preserve behavior
-
-**Non-Functional Requirements:**
-- Keep scope small
-
-**Constraints:**
-- None
-
-**Verification:**
-```bash
-pytest
-```
-
-**Context Files:**
-- src/current.py
-- tests
-""".strip(),
-        encoding="utf-8",
-    )
-    return request
 
 
 def _review_request(
@@ -155,7 +120,9 @@ def _review_request(
     repository.mkdir(exist_ok=True)
     bundle = tmp_path / "external-scratch" / "bundle.txt"
     bundle.parent.mkdir(exist_ok=True)
-    bundle.write_text("===== review-pack: src/current.py =====\nprint('ok')\n", encoding="utf-8")
+    bundle.write_text(
+        "===== review-pack: src/current.py =====\nprint('ok')\n", encoding="utf-8"
+    )
     request = tmp_path / "review.md"
     request.write_text(
         f"""
@@ -195,28 +162,6 @@ pytest
         encoding="utf-8",
     )
     return request
-
-
-def test_implementation_runs_real_cli_contract(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = _install_fake_kimi(tmp_path, monkeypatch)
-    request = _implementation_request(tmp_path)
-
-    output = run_implementation(request, ProgressConfig(mode="quiet", namespace="kimi-flow"))
-
-    assert output.name == "design.kimi-implementation-output.md"
-    assert "**Final Status:** `SUCCESS`" in output.read_text(encoding="utf-8")
-    log = json.loads((home / "fake-log.json").read_text(encoding="utf-8"))
-    assert log["cwd"] == str((tmp_path / "repo").resolve())
-    assert "--add-dir" in log["argv"]
-    assert "context payload must remain in the repository" not in log["prompt"]
-    assert "src/current.py" in log["prompt"]
-    assert "KIMI_MODEL_NAME" not in log["environment_keys"]
-    assert "KIMI_CODE_TRUST_WORKSPACE" not in log["environment_keys"]
-    for tool in ("Read", "Grep", "Glob", "Bash", "Write", "Edit"):
-        assert f"  - {tool}\n" in log["agent_profile"]
-    assert "subagents: []" in log["agent_profile"]
 
 
 def test_review_stages_external_bundle_and_uses_distinct_default(
@@ -271,7 +216,9 @@ def test_idle_timeout_removes_stale_output_and_reaps(
     with pytest.raises(WorkflowViolationError, match="idle timeout"):
         run_review(
             request,
-            ProgressConfig(mode="json", log_enabled=False, stream=stream, namespace="kimi-flow"),
+            ProgressConfig(
+                mode="json", log_enabled=False, stream=stream, namespace="kimi-flow"
+            ),
             idle_timeout=0.1,
         )
 
@@ -320,3 +267,18 @@ def test_unbounded_record_is_terminated_without_artifact(
         run_review(request, ProgressConfig(mode="quiet", namespace="kimi-flow"))
 
     assert not (tmp_path / "repo" / "planning" / "kimi-review.md").exists()
+
+
+def test_kimi_cli_has_no_implement_subcommand(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Implementation goes to Codex.
+
+    An implement path here would run with Bash/Write/Edit against the user's own
+    Kimi home, which is the one place the reviewer profile's read-only tool set
+    does not protect.
+    """
+    with pytest.raises(SystemExit) as exit_info:
+        kimi_cli.main(["implement", "design.md"])
+    assert exit_info.value.code == 2
+    assert "invalid choice: 'implement'" in capsys.readouterr().err

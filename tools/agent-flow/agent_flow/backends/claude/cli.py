@@ -31,7 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
         child.add_argument("--output")
         child.add_argument("--model")
         child.add_argument("--total-timeout", type=_positive, default=3600.0)
-        child.add_argument("--idle-timeout", type=_positive, default=300.0)
+        child.add_argument("--idle-timeout", type=_positive, default=None)
         child.add_argument("request", type=Path)
     progress = subparsers.add_parser("progress-dir")
     progress.add_argument("request", type=Path)

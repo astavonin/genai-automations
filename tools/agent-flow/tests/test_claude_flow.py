@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from agent_flow.backends.claude import cli as claude_cli
+from agent_flow.backends.claude import runner as claude_runner
 from agent_flow.backends.claude.runner import _decode_response, run_implementation, run_review
 from agent_flow.exceptions import WorkflowViolationError
 from agent_flow.progress import ProgressConfig
@@ -365,3 +366,40 @@ def test_real_claude_envelope_fixture_decodes_structured_output_and_result() -> 
     assert _decode_response(json.dumps(fixture), "") == {"status": "ok"}
     fallback = {key: value for key, value in fixture.items() if key != "structured_output"}
     assert _decode_response(json.dumps(fallback), "") == {"status": "ok"}
+
+
+def test_idle_timeout_is_off_by_default_because_json_output_has_no_activity_signal() -> None:
+    """A claude review emits one JSON object at the end.
+
+    Activity is measured from captured stdout/stderr growth, which stays at zero
+    until the process exits, so an enforced idle timeout kills every review that
+    runs longer than it. Regression: a 300s default killed a healthy review of
+    planning/genai-automations/wfctl/design.md at exactly 300s.
+    """
+    assert claude_runner.ClaudeBackend().idle_timeout is None
+    assert claude_runner.ClaudeBackend(idle_timeout=120).idle_timeout == 120
+
+
+def test_claude_cli_leaves_idle_timeout_unset_unless_requested(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen = {}
+
+    def fake_run(path, config, output_path, model, total, idle):
+        seen.update(total=total, idle=idle)
+        return tmp_path / "out.md"
+
+    monkeypatch.setattr(claude_cli, "run_review", fake_run)
+    monkeypatch.setattr(
+        claude_cli,
+        "parse_review_request",
+        lambda path: type("Request", (), {"repository": tmp_path})(),
+    )
+    assert claude_cli.main(["review", str(tmp_path / "request.md")]) == 0
+    assert seen["idle"] is None
+    assert seen["total"] == 3600.0
+
+    assert (
+        claude_cli.main(["review", "--idle-timeout", "45", str(tmp_path / "request.md")]) == 0
+    )
+    assert seen["idle"] == 45.0

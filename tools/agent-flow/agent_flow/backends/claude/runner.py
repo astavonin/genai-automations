@@ -36,7 +36,7 @@ class ClaudeBackend:
         self,
         model: str | None = None,
         total_timeout: float = 3600,
-        idle_timeout: float = 300,
+        idle_timeout: float | None = None,
         shutdown_grace: float = 5,
     ) -> None:
         self.model = model
@@ -44,7 +44,9 @@ class ClaudeBackend:
         self.idle_timeout = idle_timeout
         self.shutdown_grace = shutdown_grace
 
-    def prepare_implementation(self, request: ImplementationRequest) -> PreparedInvocation:
+    def prepare_implementation(
+        self, request: ImplementationRequest
+    ) -> PreparedInvocation:
         return PreparedInvocation.transient(
             "implement",
             request.repository,
@@ -103,7 +105,10 @@ class ClaudeBackend:
             stdout_path = Path(temporary) / "stdout.json"
             stderr_path = Path(temporary) / "stderr.txt"
             try:
-                with stdout_path.open("wb") as stdout_file, stderr_path.open("wb") as stderr_file:
+                with (
+                    stdout_path.open("wb") as stdout_file,
+                    stderr_path.open("wb") as stderr_file,
+                ):
                     process = subprocess.Popen(
                         argv,
                         cwd=prepared.repository,
@@ -133,7 +138,9 @@ class ClaudeBackend:
                             primary_failed=sys.exc_info()[0] is not None,
                         )
             except OSError as error:
-                raise WorkflowViolationError(f"claude failed to start: {error}") from error
+                raise WorkflowViolationError(
+                    f"claude failed to start: {error}"
+                ) from error
         return response
 
     def _drive_process(
@@ -158,7 +165,17 @@ class ClaudeBackend:
             now = time.monotonic()
             if now - started >= self.total_timeout:
                 _deadline_failure(reporter, "total", self.total_timeout)
-            if now - last_activity >= self.idle_timeout:
+            # Idle enforcement is opt-in for this backend, not merely tuned down.
+            # Activity is detected from stdout/stderr file growth, but claude runs
+            # with --output-format json and emits a single object at the end, so the
+            # captured size stays at zero for the whole run. A default idle timeout
+            # therefore kills every review longer than it, regardless of progress.
+            # total_timeout is the real bound; raising this number does not help,
+            # because there is no signal to measure.
+            if (
+                self.idle_timeout is not None
+                and now - last_activity >= self.idle_timeout
+            ):
                 _deadline_failure(reporter, "idle", self.idle_timeout)
             current_size = stdout_path.stat().st_size + stderr_path.stat().st_size
             if current_size > MAX_CAPTURE_BYTES:
@@ -170,7 +187,9 @@ class ClaudeBackend:
                 last_activity = now
             time.sleep(0.05)
         if writer_errors:
-            raise WorkflowViolationError(f"claude prompt delivery failed: {writer_errors[0]}")
+            raise WorkflowViolationError(
+                f"claude prompt delivery failed: {writer_errors[0]}"
+            )
 
 
 def _write_prompt(stream: Any, prompt: str, errors: list[OSError]) -> None:
@@ -184,7 +203,9 @@ def _write_prompt(stream: Any, prompt: str, errors: list[OSError]) -> None:
         errors.append(error)
 
 
-def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = False) -> None:
+def _terminate(
+    process: subprocess.Popen, grace: float, primary_failed: bool = False
+) -> None:
     try:
         terminate_process_group(process, grace)
     except Exception as cleanup_error:
@@ -192,7 +213,10 @@ def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = F
             raise WorkflowViolationError(
                 f"claude process cleanup failed: {cleanup_error}"
             ) from cleanup_error
-        print(f"claude-flow: process cleanup also failed: {cleanup_error}", file=sys.stderr)
+        print(
+            f"claude-flow: process cleanup also failed: {cleanup_error}",
+            file=sys.stderr,
+        )
 
 
 def _deadline_failure(reporter: ProgressReporter, kind: str, timeout: float) -> None:
@@ -231,7 +255,9 @@ def _decode_response(stdout: str, stderr: str) -> dict[str, Any]:
         return structured
     result = envelope.get("result")
     if not isinstance(result, str):
-        raise WorkflowViolationError("claude completed without producing a final response.")
+        raise WorkflowViolationError(
+            "claude completed without producing a final response."
+        )
     try:
         parsed = json.loads(result)
     except json.JSONDecodeError as error:
@@ -247,7 +273,7 @@ def run_implementation(
     output_path: Path | None = None,
     model: str | None = None,
     total_timeout: float = 3600,
-    idle_timeout: float = 300,
+    idle_timeout: float | None = None,
 ) -> Path:
     request = (
         parse_implementation_request(request_path)
@@ -272,9 +298,13 @@ def run_review(
     output_path: Path | None = None,
     model: str | None = None,
     total_timeout: float = 3600,
-    idle_timeout: float = 300,
+    idle_timeout: float | None = None,
 ) -> Path:
-    request = parse_review_request(request_path) if isinstance(request_path, Path) else request_path
+    request = (
+        parse_review_request(request_path)
+        if isinstance(request_path, Path)
+        else request_path
+    )
     destination = output_path or default_review_output(request)
     config = progress_config or ProgressConfig(namespace="claude-flow")
     return _run_review(
