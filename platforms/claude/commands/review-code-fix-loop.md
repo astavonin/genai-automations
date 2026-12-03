@@ -72,6 +72,14 @@ Invoke **coder agent** with:
   - **Do not self-serve a waiver.** If you judge that a category holds, including category 6, flag the finding instead of fixing it: this command surfaces it and the user decides outside the loop. Every recorded waiver carries `## Waiver`'s full requirements — the category, the user's approval under the approval test there, and a compensating control.
   - **The discharge governs the test, not the ledger.** A defect you reproduced by running the code is an observed failure under item 3 and owes its entry whatever shape its fix takes; a finding never reproduced owes none and lives in the fix response alone.
 
+- **The subtraction mandate and the deletion report:**
+
+  ```
+  Read ~/.claude/skills/workflows/fix-pass/SKILL.md
+  ```
+
+  Pass both of its instructions to the coder verbatim. Its reach-first row for code is the one that applies, and **no net-size target accompanies them here** — the test requirements above mean a Critical or High fix legitimately grows the diff. The per-finding report already asks which sites a fix touched; the mandate reads that same evidence the other way.
+
 `tests/verify-config-consistency.sh` checks that this step carries the discharge wording above and no longer carries the trigger-6 bullet or the old absolute test mandate.
 
 **If the coder agent flags any finding as unaddressable:** surface it to the user immediately and wait for a decision before proceeding to `exit_to` — do not silently continue into the next review pass.

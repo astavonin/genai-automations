@@ -276,7 +276,13 @@ Collect all findings that require reverification once Steps B–E complete (and 
 - Single-agent Claude findings **not** covered by the direct-inclusion exceptions in Step B
 - Codex-only findings from Step E
 
-If the set is empty, skip Step G entirely.
+**Then gate the set by severity. Only Critical and High findings enter Step G.** A Medium or Low single-source finding is not adjudicated: record it under `## Unadjudicated Single-Source Findings` in the report, with its severity, location, and the channel that raised it. It is neither included as a confirmed finding nor discarded — it is deferred, which is what that section means, and a fix loop's own Protocol Deviation copies it into `dropped-findings.md` from there.
+
+If the gated set is empty, skip Step G entirely.
+
+**Why the gate.** Step G costs two full-context Opus agents per finding and the set is uncapped, so it has been the largest single cost in a review — 12 to 20 agents where the rest of the protocol spends 5. Medium and Low dominate that volume while carrying the least consequence if wrong in either direction: a deferred Medium costs a later round at worst, where a deferred Critical could ship a defect. Critical and High keep the full 2-of-2 adversarial bar unchanged, so the severities that justify the mechanism still get it.
+
+What this gives up, stated so it is a choice: a real Medium raised by one channel now reaches the report unadjudicated rather than confirmed, and the reader decides. That is strictly more information than the alternative this gate replaces — under default-to-refute, the same finding was discarded with no record at all.
 
 **Why adversarial:** A permissive Step G would combine three permissive choices — a neutral "is this a real issue?" framing, a narrow excerpt around the location, and 1-of-2 approval — and together they would let plausible-sounding findings survive. This step tightens all three at once: skeptical framing, full context, and 2-of-2 CONFIRMED with default-to-refute. The tradeoff is explicit — a higher false-negative rate in exchange for a lower false-positive rate. That trade is only acceptable because the direct-inclusion exceptions in Step B keep **enumerable facts** out of Step G entirely; a finding that is decidably true by inspection must never face a default-to-refute filter.
 

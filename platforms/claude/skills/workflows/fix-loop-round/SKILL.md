@@ -12,7 +12,9 @@ metadata:
 
 A **round** is one review pass of a fix-loop invocation. The initial review at a loop's Step 1 is round 0 and carries no `iteration`; this fragment is read at Step 3, before every later round, so the pass it runs at `iteration = N` is round N. It increments the counter, runs the review pass, and branches on the result — the one procedure `review-code-fix-loop.md`, `review-design-fix-loop.md`, and `review-article-fix-loop.md` all read here instead of stating three times.
 
-**Iteration cap:** `3`
+**Iteration cap:** `2`
+
+Two re-review rounds, then the cap-pause hands the decision to a human. A third round is reachable only by the user answering the `Another round:` line below — never by the loop deciding for itself. The cap was `3`; the round that moved it measured a loop on this repo running thirteen non-converging rounds, and a fix pass producing five of the next round's findings, both recorded under `planning/genai-automations/`.
 
 ## The Round
 
@@ -34,6 +36,14 @@ Position 3 takes the first matching row:
 Two things about this table are load-bearing. Position 1 is `iteration`'s only increment site — a caller that keeps its own increment line in Step 3 counts a round twice and fires the cap a cycle early. The two `not APPROVED` cap rows read `at or above the cap`, not `equal to it` — an overshooting counter would otherwise run one round past the pause.
 
 **Take the below-cap row in the turn that reaches it.** A below-cap round continues the loop, so the route back through Step 2 into the next round is not an exit: ending the turn with the next round announced leaves the loop stopped below its own cap, with no `### Cap-pause` block, no `### Stall stop` block, and no report.
+
+## Round Scope
+
+**Round 0 grades the whole subject. Every later round grades the preceding fix pass and nothing else** — the diff that pass produced, and the findings it was told to resolve. For each of those findings the round returns resolved or not-resolved; it does not re-derive the full finding set.
+
+The scope widens on evidence, not on suspicion. Step 2's per-finding report states whether a fix **touched a symbol, heading, or config value read at more than one site** — every site that report names is in scope, because that is the fix-induced breakage a scoped round would otherwise miss. A new Critical or High inside the scope is raised and fixed like any other: catching fix-induced breakage is what the round is for.
+
+What this stops is the loop's documented failure mode. An unscoped later round re-grades the text the previous pass added against the full checklist, and eight quality attributes applied to new material always return something — so the loop's fixed point becomes the cap rather than a clean subject. Findings outside the scope are not dropped; they are simply not this round's business, and round 0 of the next invocation grades them.
 
 ## The Cap-Pause Block
 

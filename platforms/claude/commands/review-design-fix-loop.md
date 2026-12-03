@@ -95,9 +95,13 @@ Invoke **architecture-research-planner agent** with:
 - The full list of findings selected above
 - **Report per finding, so the caller can choose its exit:** whether the fix changed a heading, requirement ID, or contract read by **more than one section**, and whether it **added** a subsection, option, or mechanism rather than removing text. Branch 2's decision to skip the re-review reads this and nothing else.
 - Instruction: apply all fixes to `design.md` in one pass; stay at the architectural level; validate any Mermaid diagrams that are added or modified; do not insert RESOLVED markers or finding IDs into the design doc; do NOT add new items to `## 8. Open Questions` — if something cannot be resolved architecturally while applying fixes, flag it as an unaddressable finding instead; flag explicitly any finding that cannot be addressed; do not modify the `**Revision:**` or `**Status:**` header fields — these are managed by the command outside the agent invocation
-- **Instruction — resolve by subtraction where subtraction is the honest fix:** rewriting or deleting text is a valid way to resolve a finding, not a lesser one. Reach for it first when the finding reports ambiguity, contradiction, redundancy, or an unsupported claim — the cause is usually text that should not be there, and adding a clarification on top leaves the original problem in place with a caveat attached. Add text when the finding reports a genuine gap; remove or rewrite it when the finding reports that existing text is wrong, unclear, or duplicated. Before deleting a section, check for inbound cross-references and update them in the same pass — an orphaned reference trips `/verify-docs` on the next step.
+- **The subtraction mandate and the deletion report:**
 
-  This is not licence to skip a finding: every selected finding must still be resolved or explicitly flagged unaddressable. It changes *how* you may resolve it, not *whether*. Without it every confirmed finding becomes an append, and the document only ever grows.
+  ```
+  Read ~/.claude/skills/workflows/fix-pass/SKILL.md
+  ```
+
+  Pass both of its instructions to the agent verbatim. Its reach-first row for a design doc is the one that applies; the orphaned reference it warns about is what trips `/verify-docs` on the next step.
 
 - **Instruction — this command does not grow the document by default.** The unit is one invocation of the fix loop, not one Step 2 pass and not one finding: Step 3 re-enters Step 2 on every CHANGES REQUESTED, and a per-pass budget would forbid a legitimate addition in the third pass even when the first two removed more than it adds. Take one measurement before the first Step 2 and one after the last, and target a total no higher than the one you started from:
 
@@ -109,7 +113,7 @@ Invoke **architecture-research-planner agent** with:
 
   The exception is a genuine gap: a finding reporting missing information is resolved by adding it, and that pass legitimately grows. Name the finding IDs that justified the growth in your response. What this rule blocks is the other case — resolving an ambiguity or a contradiction by appending a clarification, where the words are added and the defect stays. If the total grew and no finding reported a gap, find the append and replace it with a rewrite before you finish.
 
-  **Also report any deletion not attributable to a finding.** A flat total plus a required addition means something else was cut, and this instruction is what creates the pressure to cut it. List what you removed and which finding asked for it; if nothing asked, say so. Deleting load-bearing prose to fund an addition is the failure mode this rule introduces, and no other check in the loop can see it — the re-review checks the findings, `/verify-docs` checks form and length, and neither knows what the document used to say.
+  A flat total plus a required addition means something else was cut, and this instruction is what creates the pressure to cut it — which is why `fix-pass` requires every unattributed deletion reported.
 
 **After the agent completes, set `design_modified = true`.**
 

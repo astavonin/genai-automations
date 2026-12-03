@@ -63,6 +63,16 @@ Single-agent Claude findings and Codex-only findings that survived Step G advers
 
 The `[Reverified]` prefix at the start of the description is required so downstream consumers (MR YAML posting, code review report readers, GitLab comment readers who see the finding stripped from its section) can distinguish reverified findings from consensus findings without relying on section membership. Section membership alone is not sufficient because the MR YAML output flattens all findings into a single list.
 
+## Unadjudicated Single-Source Findings
+
+Single-source findings the Step G severity gate deferred — every Medium and Low raised by one channel alone. Include even if 0 — write "None." Emitted by every review type that runs Step G.
+
+- **U1** [severity] [Unadjudicated] [channel] Description...
+
+These are **not** findings of this review. They carry no verdict, do not count toward the totals in `## Findings` and `## Reverified Findings`, and never block an assessment — a deferred Medium is not an open Medium under `## Assessment Criteria`, which reads adjudicated findings only. The `[Unadjudicated]` prefix is required for the same flattening reason as `[Reverified]`, and the channel name is required because a reader deciding whether to act on one needs to know whether it came from the simplicity channel, a primary reviewer, or Codex.
+
+A fix loop copies this section into `<issue-folder>/dropped-findings.md` under its existing Protocol Deviation. Standalone reviews leave it in the report, which is its only home.
+
 ## Simplicity Findings
 
 <!-- Code reviews only, where the invoking command charters the frame-free simplicity channel. Include even if 0 — write "None." Omit the section entirely where the command charters no channel, and set the header field to `n/a`. -->

@@ -76,6 +76,13 @@ Invoke **writer (opus)** with:
 - The full list of findings selected above
 - **Report per finding, so the caller can choose its exit:** whether the fix **rewrote a claim's evidence rather than its wording**, and whether it **moved or added a code citation**. Branch 3's decision to run the re-review reads this and nothing else; without it the caller has no evidence and defaults to skipping, and the citation drift `SCOPES.md` Scope 1.1 exists to catch never escalates.
 - Instruction: apply all fixes to `draft.md` in one pass; preserve all source annotations in either form — GitHub permalinks and legacy `<!-- file: path:L10-L25 -->` comments — and all `<!-- TODO[ID] -->` markers — do not remove or reformat them; fix prose, code accuracy, completeness, and consistency issues as stated in each finding; do not add new `<!-- TODO[ID] -->` markers unless a finding explicitly requires it; flag explicitly any finding that cannot be addressed; do not make changes beyond the scope of the listed findings
+- **The subtraction mandate and the deletion report:**
+
+  ```
+  Read ~/.claude/skills/workflows/fix-pass/SKILL.md
+  ```
+
+  Pass both of its instructions to the writer verbatim. Its reach-first row for article prose is the one that applies. Deleting a passage that carries a source annotation deletes the annotation with it — that is an attributable deletion and must be named as one, since `SCOPES.md` Scope 1.1 grades the citations that remain and cannot see one that left.
 
 **If the writer flags any finding as unaddressable:** delete the snapshot, run the review-planning-update fragment (which includes push):
 ```bash
