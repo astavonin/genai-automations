@@ -19,7 +19,6 @@
 | C++ | gcov, lcov |
 | Python | coverage.py (`pytest --cov`) |
 | Go | `go test -cover` |
-| Rust | cargo-tarpaulin |
 
 ## Test-Driven Development (TDD)
 
@@ -55,7 +54,6 @@ See `integration-testing.md` for: isolation strategies, testcontainers quickstar
 | C++ | Google Benchmark |
 | Python | pytest-benchmark |
 | Go | `go test -bench` |
-| Rust | criterion |
 
 ## Anti-Patterns to Avoid
 

@@ -1,4 +1,29 @@
 #!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+# MIXED SUITE — read the failure before trusting or dismissing it.
+#
+# Most of this file asserts that config Markdown still contains particular
+# sentences. 510 of the repo's 865 GREP calls are presence checks of that kind,
+# and the suites' own comments record the limit: "not a guarantee", "loses to
+# synonyms by construction", "nobody reads green as proof". Those pins exist
+# because one rule is written at many prose sites and nothing else detects
+# drift; as each subject moves into executable contract data or a tool with
+# unit tests, its pins here should be deleted with it.
+#
+# BUT THIS FILE IS NOT UNIFORMLY ADVISORY. It also carries real gates —
+# pointer resolution (does a `Read` target exist and is it non-empty), tool
+# presence on PATH, cross-file numeric agreement, and shell-syntax checks via
+# shellcheck. Those catch live defects, and an earlier blanket "HISTORICAL"
+# banner here wrongly made them dismissible.
+#
+# Triage a failure by what it asserts, not by which file it is in:
+#   - a pinned sentence changed, and the subject was replaced on purpose  -> expected
+#   - a pointer resolves nowhere, a tool is missing, numbers disagree,
+#     or shell text fails shellcheck                                      -> real defect
+#
+# Green is still not evidence that behaviour is correct.
+# Do not add prose pins. New rules go in the owning tool's suite.
+# ─────────────────────────────────────────────────────────────────────────────
 # verify-workflow-safety.sh — gate-primitive regression tests for the workflow-safety milestone.
 #
 # Exercises the disk-checkable gate conditions defined in design §12.1 without invoking

@@ -86,33 +86,6 @@ func complexLegacyCode() {
 hash := md5.New()
 ```
 
-### Rust (clippy)
-
-```rust
-#[allow(clippy::rule_name)]  // explanation
-fn function() {
-    // ...
-}
-
-// For single item:
-#[allow(clippy::cast_lossless)]  // Explicit cast for API boundary
-let x = value as u32;
-```
-
-**Examples:**
-```rust
-#[allow(clippy::too_many_arguments)]  // Mirrors C API signature
-pub fn legacy_api(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) {
-    // ...
-}
-
-#[allow(clippy::unwrap_used)]  // Test code only, panic acceptable
-#[cfg(test)]
-fn test_helper() {
-    let value = parse("123").unwrap();
-}
-```
-
 ### JavaScript/TypeScript (ESLint)
 
 ```javascript
@@ -168,16 +141,6 @@ import * as legacy from 'legacy-lib';
 # type: ignore  # Mypy doesn't understand this
 ```
 
-**Good:**
-```rust
-#[allow(clippy::match_wild_err_arm)]  // Error type is opaque third-party, no useful info
-```
-
-**Bad:**
-```rust
-#[allow(clippy::match_wild_err_arm)]  // Match is fine
-```
-
 ## When Suppressions Are Acceptable
 
 1. **Hardware/Low-level:** Unavoidable casts, volatile access
@@ -203,9 +166,6 @@ grep -r "NOLINTNEXTLINE\|NOLINT" .
 
 # Find all Python suppressions
 grep -r "noqa\|type: ignore\|pylint: disable" .
-
-# Find Rust suppressions
-grep -r "#\[allow" .
 ```
 
 Review each to ensure:

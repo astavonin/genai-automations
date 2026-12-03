@@ -10,7 +10,7 @@ to a previous implementation. Scope is the fix only, not surrounding unchanged c
 
 ## Agents
 
-**3 × reviewer (opus)** — run in parallel per consensus protocol
+**2 × reviewer (opus)** — run in parallel per the protocol; with Codex below this is the three-agent cap
 **1 × reviewer (opus)** — test-coverage agent (Step F), mandatory: the observed-failure regression gate applies to every fix review
 
 ## Setup
@@ -91,7 +91,7 @@ Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
 (`test_coverage = yes`)
 
 **Step A (single message):** Launch simultaneously:
-- 3 × reviewer (opus) Agent calls with:
+- 2 × reviewer (opus) Agent calls with:
   - The fix diff (scoped per Step 1)
   - The problem statement (from Step 2)
   - Interface files and design doc (pre-read above)

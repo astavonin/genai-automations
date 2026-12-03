@@ -71,7 +71,7 @@ Two rules on top of the table. Demanding rigor the class does not warrant is its
 - [ ] Edge cases identified
 - [ ] Resource management approach clear
 - [ ] Thread safety considered (if applicable)
-- [ ] Error handling level justified — for each error path, can the failure be prevented by an earlier check or a different API call? If not, is catching at this abstraction level correct, or does the error contain context a higher layer needs? Applies to all languages: C++ exceptions/error codes, Go error returns, Rust Result conversions, Python exceptions.
+- [ ] Error handling level justified — for each error path, can the failure be prevented by an earlier check or a different API call? If not, is catching at this abstraction level correct, or does the error contain context a higher layer needs? Applies to all languages: C++ exceptions/error codes, Go error returns Result conversions, Python exceptions.
 - [ ] **Commit ordering:** For every operation sequence that writes persistent state (disk/params write, irreversible resource allocation, state transition), confirm all fallible preconditions (factory gate, permission check, validation) run before the commit. A design where validate-after-commit is the intended flow requires an explicit rollback path — flag if neither condition holds.
 
 #### Security
@@ -106,7 +106,7 @@ Two rules on top of the table. Demanding rigor the class does not warrant is its
 ### Implementation Quality
 - [ ] Follows approved design
 - [ ] Code passes build
-- [ ] Follows C++ Core Guidelines / PEP 8 / Rust API Guidelines
+- [ ] Follows C++ Core Guidelines / PEP 8 / Effective Go
 - [ ] Formatting applied (clang-format, etc.)
 - [ ] No compiler warnings
 
@@ -165,42 +165,6 @@ Two rules on top of the table. Demanding rigor the class does not warrant is its
 - [ ] No undefined behavior
 - [ ] Error handling level correct — for each catch/except/error-return/Result conversion site: (1) could this failure be prevented by an earlier check or a different API? (2) does catching here discard context (error type, message, chain) that a higher layer needs for recovery or reporting? Flag handling that answers yes to either as a design concern. Applies across all languages.
 - [ ] **Irreversible-before-check scan:** For every code path where a persistent side effect (disk/params write, state transition, resource allocation, DB record, externally visible side effect) precedes a conditional check (factory call, validation gate, permission check): verify the side effect is either reversible if the check fails, or that the check is provably infallible before the commit. A commit-then-reject ordering where the side effect cannot be unwound is a crash-loop, replay-loop, or resource-leak pre-condition — flag as Critical.
-
-**Rust — Borrow Checker Effectiveness (applies to all Rust reviews):**
-- [ ] **No expensive resource recreated per call** — check hot paths (loops, per-frame, per-request) for patterns where a stream, connection, buffer, or file handle is created and immediately dropped. This is the primary symptom of a missing scoped guard. Flag as `High` if the recreation defeats a streaming/pooling architecture.
-- [ ] **Self-referential struct need is addressed idiomatically** — when a struct must hold both an owner and something that borrows from it, verify the solution follows the preference order: scoped guard (`T<'a>`) → typestate → split ownership → `ouroboros`/`self_cell` → `unsafe + Pin`. Flag any jump to `unsafe` or external crate without evidence that scoped guard was evaluated.
-- [ ] **Scoped guard pattern used for exclusive scoped resources** — resources with a clear "active / inactive" lifecycle (streams, locks, transactions) should use a guard type that borrows the session/owner (`fn activate(&mut self) -> Guard<'_>`). This makes lifecycle visible in the type system and prevents double-activation or use-after-stop at compile time.
-- [ ] **No lifetime erasure via `transmute`** — `std::mem::transmute::<T<'a>, T<'static>>` is only safe when the owner is `Pin`-ned and demonstrably outlives the borrower. Requires an explicit `// SAFETY:` comment stating the invariant. Flag as `Critical` if no safety comment or if the owner is not pinned.
-- [ ] **`unsafe` blocks have a documented invariant** — every `unsafe` block must have a `// SAFETY:` comment explaining why it is sound. Flag as `Critical` if missing.
-- [ ] **Borrow checker friction treated as a design signal** — if the implementation works around the borrow checker (via `unsafe`, transmute, or an external self-referential crate) without evidence that idiomatic alternatives were evaluated, flag as `Medium` and ask for the tradeoff analysis. The goal is working *with* the borrow checker, not routing around it.
-
-- [ ] **Variable initialization uses `{}` for user-defined types and smart pointers** — `TypeName var(...)` can be parsed as a function declaration (most vexing parse); use `TypeName var{...}` instead. Exception: standard library containers (`std::string`, `std::vector`, etc.) with fill/range constructors must use `()` because `{}` routes through `initializer_list` and changes semantics.
-- [ ] **`[[nodiscard]]` on every non-void function whose return value the caller must act on** — applies to: error-indicating `bool` returns, status/result enums, factory/query functions where the only purpose is the return value. Ignoring these silently skips error handling. Trampolines and callbacks registered with external frameworks are exempt (the framework consumes the return).
-- [ ] **`[[nodiscard]]` on virtual functions: annotate every site** — the attribute does not propagate from base to overrides. Check the base declaration, every `override` in derived classes, and every test fake or mock implementing the interface.
-- [ ] **Python async generators:** `yield` is not used inside an async function subject to a `TaskGroup` or cancel scope (`asyncio.timeout()`, AnyIO cancel scopes); a timeout expiring after a `yield` delivers `CancelledError` to the outer task where it cannot be caught.
-- [ ] **Zig error unions:** Error unions are handled via `try`, `catch`, or an explicit branch — not discarded (`_ = fallible()` is a compile error); `switch` on an error value covers all members of the named error set exhaustively.
-- [ ] **Zig safety model:** `@setRuntimeSafety(false)` blocks are justified and scoped to verified hot paths; safe build modes (Debug, ReleaseSafe) still contain undetectable undefined behavior — do not assume safety checks catch all bugs.
-- [ ] **Zig async:** `async`/`await` is not used (regressed in Zig 0.11 with the self-hosted compiler; remains unavailable in 0.12, 0.13, and 0.14).
-- [ ] **Zig allocator discipline:** every allocating function takes an explicit `std.mem.Allocator` parameter; container types use `Unmanaged` variants (`ArrayListUnmanaged`, `HashMapUnmanaged`) in 0.14.0+; allocator choice matches build mode (`DebugAllocator` for Debug/ReleaseSafe, `SmpAllocator` for ReleaseFast multithreaded, `ArenaAllocator` for batch lifetimes).
-- [ ] **Zig package integrity:** `build.zig.zon` dependency entries include both `url` and `hash`; `zig fetch --save` was used for new dependencies; hash values were not manually edited.
-- [ ] **Zig test infrastructure:** tests return `!void`; heap-allocating tests use `std.testing.allocator`; OOM paths are covered via `std.testing.checkAllAllocationFailures` where applicable.
-- [ ] **C++ typed error semantics** — recoverable I/O, network, and external API failures use project-native `std::expected`, `Result`, `StatusOr`, or status-enum patterns. Programmatic control flow does not parse diagnostic strings.
-- [ ] **C++ exception boundaries** — exceptions are caught and converted at destructors, C callbacks, C ABI boundaries, thread entry points, and cleanup paths.
-
-#### Security
-- [ ] Inputs validated and sanitized
-- [ ] No SQL/command/XSS injection vulnerabilities
-- [ ] Secrets not hardcoded
-- [ ] Authentication/authorization correct
-- [ ] Dependencies from trusted sources
-- [ ] Input guard completeness — for every allowlist/blocklist/range check, enumerate all distinct categories of unsafe input (not just the tested ones); verify each category has a corresponding negative test. A guard that blocks `"` but not `\` or `;` is incomplete even if a test exists.
-
-#### Observability
-- [ ] Key operations logged
-- [ ] Metrics available
-- [ ] Traceable across boundaries
-- [ ] Performance can be monitored
-- [ ] Metrics are sufficient for capacity planning — forecasting resource headroom is a distinct check from observing current performance
 
 ### Test Quality Pass (mandatory — runs after quality-attribute scan)
 
@@ -290,7 +254,7 @@ For every field, member, constant, or parameter **introduced or modified** by th
 - Written-but-never-read symbol with no planned future consumer: **High** — delete or document the intent explicitly.
 - Parameter that is always immediately discarded (`del param` / `_ = param`): flag only if the API contract implies the caller should be able to influence behavior via that parameter.
 
-This pass is language-agnostic: applies to C++ struct members, Go struct fields, Rust struct fields, Python dataclass fields, and named constants in any language.
+This pass is language-agnostic: applies to C++ struct members, Go struct fields struct fields, Python dataclass fields, and named constants in any language.
 
 **Reporting:** Cite each dead symbol with its definition site and a grep showing zero production read-sites.
 
@@ -324,8 +288,6 @@ This pass is language-agnostic: applies to C++ struct members, Go struct fields,
 ### Static Analysis
 - [ ] clang-tidy passes (C++)
 - [ ] Ruff and mypy/pyright pass (Python); Ruff alone does not detect type errors
-- [ ] clippy passes (Rust)
-- [ ] `zig fmt` and `zig build test` pass on all supported targets (Zig)
 - [ ] No linter warnings
 
 ### Integration

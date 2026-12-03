@@ -32,7 +32,7 @@ how to confirm it, and severity.
 
 ## Agents
 
-**3 × reviewer (opus)** — focused, in parallel
+**2 × reviewer (opus)** — focused, in parallel; with Codex below this is the protocol's three-agent cap
 **1 × codex-flow** — Scopes 1 and 2 cross-check, background
 
 Focus assignments:

@@ -29,14 +29,6 @@ def calculate_backoff(attempt: int) -> float:
     return min(300, (2 ** attempt) + random.uniform(0, 1))
 ```
 
-### TODOs
-```rust
-// TODO(issue-123): Refactor to use async/await when tokio 1.0 stable
-fn process_sync() {
-    // ...
-}
-```
-
 ### Unit Test Cases
 ```go
 func TestUserLogin(t *testing.T) {
@@ -157,15 +149,6 @@ def function(arg: str) -> int:
 
 // Package documentation goes before package declaration
 package main
-```
-
-### Rust
-```rust
-// Single-line comments
-/// Documentation comments for public APIs (shows in rustdoc)
-//! Module-level documentation
-
-/* Multi-line comments less common */
 ```
 
 ## Summary

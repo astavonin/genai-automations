@@ -34,7 +34,6 @@ Do not mock:
 | C++ | Google Mock, FakeIt |
 | Python | `unittest.mock`, `pytest-mock` |
 | Go | `testify/mock`, `gomock` |
-| Rust | `mockall`, `mockito` |
 
 ## Examples
 
@@ -75,26 +74,3 @@ func TestRegistrationSendsEmail(t *testing.T) {
 }
 ```
 
-### Rust (mockall)
-
-```rust
-#[cfg(test)]
-use mockall::{automock, predicate::*};
-
-#[automock]
-trait EmailService {
-    fn send(&self, to: &str, subject: &str) -> Result<(), Error>;
-}
-
-#[test]
-fn registration_sends_email() {
-    let mut mock = MockEmailService::new();
-    mock.expect_send()
-        .with(eq("alice@example.com"), eq("Welcome"))
-        .times(1)
-        .returning(|_, _| Ok(()));
-
-    let svc = UserService::new(mock);
-    svc.register("alice@example.com").unwrap();
-}
-```

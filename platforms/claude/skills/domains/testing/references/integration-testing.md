@@ -34,12 +34,6 @@ def test_user_creation_persists_to_db(): ...
 ```
 Run with: `pytest -m integration`
 
-**Rust** — separate `tests/` directory (integration tests):
-```
-src/
-tests/
-  integration_test.rs   # cargo test --test integration_test
-```
 
 **C++** — separate CMake target or test suite name prefix:
 ```cmake

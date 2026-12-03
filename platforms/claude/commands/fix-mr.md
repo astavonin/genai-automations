@@ -11,7 +11,7 @@ Design: `planning/genai-automations/fix-mr/step-1-adjudication/design.md` (Steps
 
 ## Agents
 
-**Explore** — dispatched three times per adjudicated thread (Lens A — conformance, Lens B — reachability, Lens C — text), Step 3 below. **This is the one site in this file that declares the literal.** Every later reference in this file points back to "the lens type declared here" rather than retyping the name — an unresolved `subagent_type` silently falls back to a general-purpose agent holding every tool, which is the exposure a second, drifting declaration would reopen.
+**Explore** — dispatched **exactly three times per run**, once per lens (Lens A — conformance, Lens B — reachability, Lens C — text), each lens adjudicating every selected thread in one pass, Step 3 below. Never once per thread: that scales agents with threads, which the protocol's Agent cap forbids. **This is the one site in this file that declares the literal.** Every later reference in this file points back to "the lens type declared here" rather than retyping the name — an unresolved `subagent_type` silently falls back to a general-purpose agent holding every tool, which is the exposure a second, drifting declaration would reopen.
 
 No agent is dispatched right of the gate — Step 5 fixes each approved thread directly in the session that read the gate's message.
 
@@ -32,7 +32,11 @@ Resolve `<issue-folder>` in Step 1, before the batch file is opened — the ledg
 
 ## Conventions
 
-**Quoting.** Every free-text scalar this command emits — the batch file's, and from Step 6 on the two posting YAMLs' alike — a scalar carrying text that did not originate in this file, is collapsed to one line and single-quoted, whatever wrote it: the claim and every note `body` (first written in Step 2a), the drafted reply (Step 3e), each lens's reason (Step 3), each `preconditions` entry (Step 3d), and `fix_adds` and `scope_decision` (first written in Step 3e, the gate appending to `scope_decision` rather than replacing it). `branch_movement` takes the same quoted-entry form as a list, or the bare token `unavailable` when the derivation itself failed — an empty list and `unavailable` never stand in for each other. Structural scalars stay bare — `skip`, `resolvable`, `approved`, and `observed_failure` are booleans or null; `verdict`, `thread_action`, `disposition`, `test_answer`, and `end_state` are one of a small fixed vocabulary or null; `ordinal` and `line` are integers — since quoting `false` or `null` turns it into a truthy string, and `approved` is what the gate reads to decide whether a row was approved. Single-quoted YAML: wrap the value in `'...'` and double every embedded `'` as `''` — no other character is escaped, so a literal `\t` or `\n` sequence passes through unprocessed instead of being turned into a real control character, which is what double-quoted YAML does. Step 3e's transform strips backticks and line breaks but not colons, so this rule is what still yields a parsable document from a value carrying a colon, a leading `-`, an embedded `"`, or an unbalanced `'`, with no line reading as a key of its own. Step 2a, Step 3d, Step 3e, Step 4c, and Step 6a each point back here rather than restating it.
+**Quoting.** Every free-text scalar this command emits — the batch file's, and from Step 6 on the two posting YAMLs' alike — a scalar carrying text that did not originate in this file, is collapsed to one line and single-quoted, whatever wrote it: the claim and every note `body` (Step 1a's emitter, not this command — see below), the drafted reply (Step 3e), each lens's reason (Step 3), each `preconditions` entry (Step 3d), and `fix_adds` and `scope_decision` (first written in Step 3e, the gate appending to `scope_decision` rather than replacing it).
+
+**Two writers, one rule.** The batch file's own payload fields — the claim, every note `body`, and the envelope — are serialized by `projctl`'s `formatters/fix_mr_batch.py`, which this rule is the specification for and whose tests assert it against adversarial reviewer text; Step 2a moves that document into place without rewriting it, so nothing here is applied by hand to those fields. Every field this command writes *into* that document after it lands — the reply, each lens's reason, each precondition, `fix_adds`, `scope_decision`, `branch_movement` — and every scalar in Step 6's two posting YAMLs, which this command still composes itself, are quoted here, by hand, under the rule below. A value that passes through both writers is quoted once: re-quoting an already-quoted scalar doubles its quotes into the text. `branch_movement` takes the same quoted-entry form as a list, or the bare token `unavailable` when the derivation itself failed — an empty list and `unavailable` never stand in for each other. Structural scalars stay bare — `skip`, `resolvable`, `approved`, and `observed_failure` are booleans or null; `verdict`, `thread_action`, `disposition`, `test_answer`, and `end_state` are one of a small fixed vocabulary or null; `ordinal` is an integer, and `line` is an integer or the empty string `''` for a general note carrying no diff position (Step 2a's `<n or empty>`) — since quoting `false` or `null` turns it into a truthy string, and `approved` is what the gate reads to decide whether a row was approved. Single-quoted YAML: wrap the value in `'...'` and double every embedded `'` as `''` — no other character is escaped, so a literal `\t` or `\n` sequence passes through unprocessed instead of being turned into a real control character, which is what double-quoted YAML does. Step 3e's transform strips backticks and line breaks but not colons, so this rule is what still yields a parsable document from a value carrying a colon, a leading `-`, an embedded `"`, or an unbalanced `'`, with no line reading as a key of its own. Step 1a, Step 2a, Step 3d, Step 3e, Step 4c, and Step 6a each point back here rather than restating it.
+
+One further reason the emitter owns the batch's payload fields: a collapsed claim routinely runs past a thousand characters, and a serializer at a default line width folds it back across lines — at which point a fragment line reading `verdict: real` parses as a key of the row rather than as reviewer text. That is a property of the emitter's settings, asserted by its own tests, and not something a reader of this file can verify by eye.
 
 **Local documents.** `planning/` is gitignored, so every design document, analysis, review report and ledger this command reads exists on this machine only. A reply posts to a third party's merge request under the operator's identity, and a reader there can resolve **none** of it — not the path, not a section number, not a finding ID. Nothing this command posts may cite one.
 
@@ -55,9 +59,11 @@ Two things that look like citations and are not, so this rule does not over-appl
 
 ### Step 1: Preconditions
 
-**1a. One load.** `projctl load mr '<mr_number>' --comments --json`. This is the adjudication half's only read of MR state; Step 1's ownership check and Step 2's thread selection both read this same payload rather than issuing a second call, which would open a window in which the MR changes between two reads. Step 6's two `projctl load mr` calls are a different read: each observes state this run has itself just changed, not a second look at what this load already captured.
+**1a. One load.** `projctl load mr '<mr_number>' --comments --format fix-mr-batch`, redirected to a scratchpad path — **not** yet to the batch's own path, which is not known until 1d resolves `<issue-folder>` and must not be written over until 1e has set any prior batch aside. This is the adjudication half's only read of MR state; 1b's floor, 1c's ownership check, 1d's title parse and Step 2's thread selection all read this one emitted document rather than issuing a second call, which would open a window in which the MR changes between two reads. Step 6's two `projctl load mr` calls are a different read: each observes state this run has itself just changed, not a second look at what this load already captured.
 
-The load call is also where the GitLab-only refusal fires: `--json`'s `viewer` field comes from a GraphQL `currentUser` lookup that hard-errors on a `null` result (a GitHub remote, or any non-GitLab host) rather than degrading to an empty value. If the load errors for any reason, stop before any agent runs and before any file is written — report the error as given.
+The emitted document **is** the batch — every field 1b and 1c check, one row per thread with its `ordinal`, and every decision key seeded `null`. `projctl`'s `formatters/fix_mr_batch.py` owns its serialization, including the collapsing and single-quoting Conventions → Quoting describes: this command no longer transcribes the batch out of a JSON payload, so a quoting rule stated here is a rule the emitter is asserted against, not one to apply by hand. Step 2a moves the file into place; nothing between here and there rewrites it.
+
+The load call is also where the GitLab-only refusal fires: the `viewer` field comes from a GraphQL `currentUser` lookup that hard-errors on a `null` result (a GitHub remote, or any non-GitLab host) rather than degrading to an empty value, and `--format` carries the same GitLab-and-`load mr --comments`-only scoping as `--json`. If the load errors for any reason, stop before any agent runs and before any file is written — report the error as given.
 
 **1b. The consumer floor.** Refuse the run — do not adjudicate, do not write the batch — naming the first key that fails this check. Two separate requirements, not one: every key must be **present** at every level, but only a narrow subset must also be **non-empty** — the fields §5.5's ownership conjuncts compare, plus every note's `created_at`. An empty `skip_reason` on a non-skipped thread, an empty `file_path`/`line` on a general note, or an empty `claim` where every note is the viewer's are all ordinary payloads, not floor failures.
 
@@ -150,10 +156,18 @@ A failed rename aborts here, before any lens or any dispatch — the rename is t
 
 ### Step 2: Select Threads
 
-**2a. Open the batch.** Write `<issue-folder>/fix-mr-MR<mr_number>-batch.yaml` with one row per thread the Step 1 load returned — skipped threads included, since the skipped census is part of what Step 4 presents. Each row opens with everything it will ever take from the payload and nothing it doesn't yet have:
+**2a. Open the batch.** Move Step 1a's emitted document to `<issue-folder>/fix-mr-MR<mr_number>-batch.yaml` — 1e has already set any prior batch aside, so the destination is free. Do not rewrite, reformat or re-derive it: `projctl load mr --format fix-mr-batch` produced it, it already carries one row per thread the load returned — skipped threads included, since the skipped census is part of what Step 4 presents — and each row already opens with everything it will ever take from the payload and nothing it doesn't yet have.
+
+The schema below is what the emitter produces, reproduced here because every later step in this file reads these keys by name. It is `projctl`'s `formatters/fix_mr_batch.py` → `DECISION_FIELDS` that is authoritative for the null-seeded set; if the two ever disagree, the emitter is what ran, and the disagreement is the bug:
 
 ```yaml
 mr_number: <mr_number>
+source_project_id: <n>
+target_project_id: <n>
+viewer: '<username>'
+author_username: '<username>'
+web_url: '<url>'
+title: '<title>'
 source_branch: '<source_branch>'
 target_branch: '<target_branch>'
 
@@ -188,7 +202,7 @@ threads:
     end_state: null               # this half's own key — Step 5 and Step 6's seven states; the gate's three (skipped, rejected, unactionable) are read from skip/verdict/approved instead
 ```
 
-A failed write here aborts before any dispatch, the same way a failed rename does in 1e.
+A failed move here aborts before any dispatch, the same way a failed rename does in 1e.
 
 **2b. Split.** The `skip` / `skip_reason` fields arrive already decided — `projctl`'s fold computes them, this command does not re-derive the predicate. A row with `skip: true` takes no lens dispatch and is carried straight to Step 4's skipped list with its reason. Every other row proceeds to Step 3, one at a time or batched, adjudication order does not matter. If every row is `skip: true` — or the load returned no threads at all — there is nothing for Step 3 to adjudicate and nothing approvable for Step 4 to gate: report the skipped census and stop before Step 3.
 
@@ -196,9 +210,9 @@ A failed write here aborts before any dispatch, the same way a failed rename doe
 
 ### Step 3: Quorum
 
-Each of the three lenses is one dispatch of the agent type declared in the Agent block above, over one evidence bundle. A quorum sharing one bundle measures the bundle rather than the claim — differentiation is load-bearing, not a nicety.
+Each of the three lenses is **one** dispatch of the agent type declared in the Agent block above, over its own evidence bundle, and that dispatch adjudicates **every** selected thread — a lens returns one verdict per thread, keyed by `ordinal`, in a single response. Three agents per run, whatever the thread count: a twenty-thread MR costs three agents here, not sixty. A quorum sharing one bundle measures the bundle rather than the claim — differentiation is load-bearing, not a nicety.
 
-**3a. Evidence, per lens — the decision record below, the merge-base derivation and Lens A's diff all run once per run, before any thread's quorum is dispatched, not once per thread.**
+**3a. Evidence, per lens — the decision record below, the merge-base derivation and Lens A's diff all run once per run, before the three lenses are dispatched.**
 
 | Lens | Holds, and no other lens does | Denied | Authority |
 |---|---|---|---|
@@ -316,10 +330,14 @@ An ordinary invocation resolves no issue number (Step 1d's override is the commo
 
 Lens B reuses the wiring instruction and the locator-table block exactly as `review-mr.md` → Step 3b already assembles them, under the same three-line header (query verbatim, `--related` flag state, `N of M shown`). **Do not redeclare a row count here** — `PRIOR_CONTEXT_ROWS` is `research.md`'s and Step 3b's shared constant; a third declaring site would join the mirror without joining the test that checks it.
 
-**3b. Pre-dispatch size bound — declared once, here.** Lens A's measurement and production below run once per run, alongside Step 3a's fetch and merge-base — Lens A's diff does not vary by thread. Lens B's ticket body and locator table are likewise fixed for the run.
+**3b. Pre-dispatch size bound — declared once, here.** Lens A's measurement and production below run once per run, alongside Step 3a's fetch and merge-base — Lens A's diff does not vary by thread.
+
+**With per-run dispatch the bound is summed across every selected thread, not checked per thread.** One prompt now carries every thread's claim, note bodies and locator rows, so what was a per-thread term is a term multiplied by the thread count. Measure the assembled whole against `BUNDLE_BYTE_BOUND`.
+
+**Where the assembled prompt exceeds the bound, split that lens into the fewest byte-sized batches that fit, and report the batch count.** This is the one place a stage may exceed three agents, and it is bounded by bytes rather than by item count — three lenses over two batches is six dispatches, never one per thread. Report it so a run that needed batching is visible rather than looking like an uncapped fan-out. Lens B's ticket body and locator table are likewise fixed for the run.
 
 ```
-BUNDLE_BYTE_BOUND = 300000    # UTF-8 bytes; hand-maintained against the harness's context budget
+BUNDLE_BYTE_BOUND = 600000    # UTF-8 bytes; hand-maintained against the harness's context budget
 PROMPT_FRAME_BYTES = 5000     # UTF-8 bytes; fixed allowance for the prompt frame, applied to every measurement regardless of scope
 ```
 
@@ -368,7 +386,16 @@ Ahead of every third-party fragment container below, each lens prompt carries it
 
 Every third-party fragment the prompt carries — the claim, note bodies, Lens B's ticket body and locator-table rows, any inline bundle member — sits inside one labelled container naming what it is and where it came from, fenced with a fence longer than any backtick run the fragment holds so the fragment cannot close its own container early. No heading, key, or instruction in the prompt is built out of fragment text. A file member the prompt only names (a path) is read by the lens itself and is not subject to this — the closed-bundle clause above governs it instead.
 
-**3d. Answer contract.** The prompt requires a fixed leading label carrying exactly one of the **four claim values** — `real`, `by-design`, `refuted`, `no claim` — followed by a `Reason:` line. Parse only that leading label; a claim value appearing later in the reason text is not a vote. A `real` or `by-design` label additionally requires a `Decision:` line naming the section and clause it relies on — for `real`, `## 3. Implementation Context`, whichever clause states the requirement or constraint the change breaks; for `by-design`, whichever member of the record built by Step 3a's block states the sanction. Where no decision record resolved this run at all, the citation requirement does not apply to `real` and an uncited `real` label is an ordinary vote, but `by-design` is barred outright and any `by-design` label resolves to `failed`. Where a record resolved but the specific member a label must cite is itself missing or empty from that record's own label — present even though other sections resolved — the citation requirement likewise does not apply and the label is an ordinary vote. Where the member did resolve, a `real` or `by-design` label carrying no `Decision:` line, or one naming no section or no clause, resolves to `failed`.
+**3d. Answer contract.** A lens is dispatched once and adjudicates every selected thread, so its response carries **one labelled answer per thread, keyed by `ordinal`** — not a single answer for the dispatch. Each block is a fixed leading label carrying exactly one of the **four claim values** — `real`, `by-design`, `refuted`, `no claim` — followed by a `Reason:` line, in the form:
+
+```
+ordinal: 3
+real
+Reason: <one line>
+```
+
+**Completeness is checked per dispatch.** A lens must answer every ordinal it was given. A missing ordinal is `undecided` **for that lens on that thread** — it is not a failed dispatch, and it does not discard the lens's other answers. A dispatch answering no ordinal at all, or only ordinals it was not given, is a failed dispatch and is retried once under the rule below.
+ Parse only that leading label; a claim value appearing later in the reason text is not a vote. A `real` or `by-design` label additionally requires a `Decision:` line naming the section and clause it relies on — for `real`, `## 3. Implementation Context`, whichever clause states the requirement or constraint the change breaks; for `by-design`, whichever member of the record built by Step 3a's block states the sanction. Where no decision record resolved this run at all, the citation requirement does not apply to `real` and an uncited `real` label is an ordinary vote, but `by-design` is barred outright and any `by-design` label resolves to `failed`. Where a record resolved but the specific member a label must cite is itself missing or empty from that record's own label — present even though other sections resolved — the citation requirement likewise does not apply and the label is an ordinary vote. Where the member did resolve, a `real` or `by-design` label carrying no `Decision:` line, or one naming no section or no clause, resolves to `failed`.
 
 A response with no label at all, an empty label, a label naming two values, a label naming any token outside the four — including `abstained` or `failed` themselves — a dispatch that itself errors, an uncited `real` or `by-design` label whose cited member resolved, or a `by-design` label on a run resolving no record at all, all resolve to `failed`: the type mandates no report shape, so a labelless response is the ordinary form of `failed`, not an exception. The reason recorded for a `failed` verdict names which of those six classes fired, distinguishing the last two by which condition fired — the errored-dispatch class carries the harness's own error text as its reason — the way 3a and 3b each name their own reason. `abstained` and `failed` are recorded outcomes, never labels a lens may return: `abstained` is set by 3b before dispatch, and `failed` is what a non-conforming, uncited, or errored answer resolves to. There is no timeout arm: no per-dispatch deadline exists in this harness, and the operator's only lever ends the whole run, not one lens.
 

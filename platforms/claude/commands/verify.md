@@ -27,18 +27,16 @@ Read ~/.claude/skills/domains/testing/SKILL.md
       - Python: `black`, `autopep8`, `yapf`
       - C++: `clang-format`
       - Go: `gofmt`
-      - Rust: `rustfmt`
    c. If neither linters nor formatters found:
       - **STOP** and explicitly ask user how to proceed
       - Provide options: install linters, skip linting, use basic syntax check
       - **DO NOT** proceed to tests without user decision
-   d. **Prefer the comment rules where the repo already configures them.** Step 9 measures the ratio; these catch the classes a ratio cannot see. Where the repo's own linter config already carries the linter, prefer `ruff`'s `D` rules (declarations documented) and `ERA001` (commented-out code) for Python, `revive`'s `exported` rule for Go, and `missing_docs` for Rust, and report which of them the repo leaves off. This command ships no linter configuration into the repo under verification and does not add one.
+   d. **Prefer the comment rules where the repo already configures them.** Step 9 measures the ratio; these catch the classes a ratio cannot see. Where the repo's own linter config already carries the linter, prefer `ruff`'s `D` rules (declarations documented) and `ERA001` (commented-out code) for Python, `revive`'s `exported` rule for Go, and report which of them the repo leaves off. This command ships no linter configuration into the repo under verification and does not add one.
 
    **Language-Specific Linters:**
    - Python: `pylint`, `flake8`, `mypy` (type checking)
    - C++: `clang-tidy`, `cppcheck` (via project build system, e.g. `./dev.sh lint --cpp`)
    - Go: `golangci-lint`, `go vet`
-   - Rust: `clippy`
    - Shell: `shellcheck`
 
    **CRITICAL:**

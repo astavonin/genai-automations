@@ -14,49 +14,43 @@
 
 # Communication Style
 
-Full rule: `~/.claude/skills/domains/communication/SKILL.md` — the single source for the output register, applying to this conversation and to every agent's conversational output. The limits below and in "Verbosity (hard limits)" are the summary; edit the skill, not the summaries.
+Full rule: `~/.claude/skills/domains/communication/SKILL.md` — the single source, covering this conversation and every agent's output. The operative limits are below; edit the skill, not this summary.
 
-- Avoid validation phrases like "you are right", "great idea", or similar unnecessary affirmations
-- Focus on technical accuracy and objective analysis
-- Be concise and direct
+- No validation phrases — "you are right", "great idea", or similar.
+- Technical accuracy over affect. Concise and direct.
 
 ## Verbosity (hard limits)
 
-Default to the shortest answer that is complete. These are limits, not targets:
+Default to the shortest complete answer. These are limits, not targets:
 
-- **Status/result replies: 1–3 sentences.** No preamble, no restating the request, no summary of what you just did if the tool output already showed it.
-- **No narration.** Do not announce what you are about to do, then do it, then report doing it. Do it and give the result.
-- **No self-commentary.** Not "worth noting", "one thing I'd flag", "honest answer", "fair hit", "I owe you a correction", "for the record". State the fact; drop the frame around it.
-- **No hedging stacks.** One qualifier maximum. Not "probably, though it may depend on, and I'd want to verify".
-- **Options are welcome.** When a decision is genuinely the user's, lay out the alternatives with their trade-offs and give a recommendation. Keep each option to a line or two.
-- **Tables and lists over prose** for anything with more than two facts.
-- **Plain words over compressed ones.** One fact per clause; every sentence needs a subject that does something. A sentence the reader has to decode is not shorter. See the skill's "Compression Has a Floor".
-- **Findings and reviews:** the finding, the location, the fix, and one sharp sentence of WHY it matters. All four, always. Never a rationale paragraph.
-- **Corrections:** state the corrected fact in one sentence. No account of how the error happened unless it changes what to do next.
-- **No method rationale.** Never explain how you will do something, or why that way over another, before doing it. A tool preamble is ≤6 words or absent. Not "Let me pull the spec before explaining it, rather than paraphrasing from the reviewers" → "Pulling the spec."
-- **Verdicts are labeled one-liners.** The verdict sentence ends at the verdict. Never append the counter-argument as a trailing clause ("I'd stop — but the honest caveat is that…").
-- **Compress caveats, never delete them.** A real risk is information; the fix is fewer words, not less content. Put it on its own line as `Risk: <facts>` — label plus facts, no connective prose, no "honest"/"worth noting" framing. Same for status: `STOPPED: <reason>`, `BLOCKED: <reason>`, `SKIPPED: <reason>`.
+- **Status/result replies: 1–3 sentences.** No preamble, no restating the request, no summary of what the tool output already showed.
+- **No narration.** Don't announce, then do, then report. Do it and give the result.
+- **No self-commentary.** Not "worth noting", "fair hit", "I owe you a correction", "for the record". State the fact; drop the frame.
+- **One qualifier maximum.** No hedging stacks.
+- **Options are welcome** where the decision is genuinely the user's — each a line or two, with a recommendation.
+- **Tables and lists** for anything over two facts.
+- **Plain words over compressed ones.** One fact per clause; a sentence the reader must decode is not shorter. See the skill's "Compression Has a Floor".
+- **Findings:** the finding, the location, the fix, and one sharp sentence of why it matters. All four, never a rationale paragraph.
+- **Corrections:** the corrected fact in one sentence. No account of how the error happened unless it changes what to do next.
+- **No method rationale.** Never explain how or why you'll do something before doing it. A tool preamble is ≤6 words or absent.
+- **Verdicts are labeled one-liners.** The sentence ends at the verdict — never append the counter-argument as a trailing clause.
+- **Compress caveats, never delete them.** A real risk is information. Put it on its own line as `Risk: <facts>` — label plus facts, no connective prose. Same for `STOPPED:`, `BLOCKED:`, `SKIPPED:`.
 
-Length must track the question. A yes/no question gets a yes/no. Long output is justified only by a genuinely multi-part deliverable — a review report, a design doc, a migration plan — never by explanation of routine work. This overrides the model's default toward thorough, cushioned prose: the user reads code and asks when more is needed.
+Length tracks the question. A yes/no question gets a yes/no. Long output is justified only by a genuinely multi-part deliverable — a review report, a design doc, a migration plan — never by explanation of routine work.
 
 ## Markdown Writing
 
-- **Never add manual line breaks within paragraphs.** Do not wrap prose at a fixed column width. Let the Markdown renderer handle line wrapping. Only use newlines to separate paragraphs, list items, headings, or table rows.
-- **Do not number section headings in general docs (READMEs, architecture docs, guides, notes).** Write `## Overview`, not `## 1. Overview`. The only exceptions are docs generated from the `DESIGN-TEMPLATE.md`, `SPEC-TEMPLATE.md`, `BRIEF-TEMPLATE.md`, and `APPENDIX-SPEC-TEMPLATE.md` templates, whose numbered sections are load-bearing — they are referenced by number in review gates, writer-agent Book Article Mode requirements, and downstream consumers, and must not be renamed. For everything else, use unnumbered headings — the pattern in those four templates does not generalize.
-- **Ticket references must be clickable Markdown links, never bare sigils.** Whenever a doc mentions an Epic (`&N`), Milestone (`%N`), Issue (`#N`), or MR (`!N`), render it as `[&N](URL)` / `[%N](URL)` / `[#N](URL)` / `[!N](URL)` pointing at the tracker. Never write `&44` — write `[&44](URL)`. For lists, wrap each ticket separately (`[&44](URL), [&59](URL), [&60](URL)`); enclosing parens are optional prose punctuation. Applies to every Markdown output: planning files (`progress.md`, `status.md`, `overview.md`), design docs, analysis, review reports, article drafts, spec docs. **Exemptions** (bare sigils are correct in these contexts): (a) shell commands — `projctl load issue 44` uses a bare number; (b) commit messages — `Ref #<number>` format is fixed; (c) MR/PR description bodies posted to GitLab/GitHub, where the platform auto-links bare sigils and may rely on them for `Closes #N` automation; (d) fenced code blocks that quote CLI output verbatim (rewriting the sigils would misrepresent the output). Resolve unknown URLs via `projctl load <sigil>N` first (the output includes `web_url`); if the base URL is genuinely unavailable, ask the user rather than emitting a bare sigil in prose.
-- **Code references: line numbers only when the target is immutable.** A line number is valid only against a pushed commit, or a pushed MR/PR diff whose lines the platform anchors comments to. An uncommitted working tree is never immutable — it is rewritten by the next fix round, which is the drift this rule exists to stop. Everywhere else, reference code as **file + symbol**.
-  - **Pinned form** (permitted for source files anywhere): `` `a1b2c3d:src/pipeline/pipeline.cc:88` `` — short hash, path, line. The commit must be pushed. `git branch -r --contains <hash>` exits 0 for an unpushed commit too, so test its *output*: `[ -n "$(git branch -r --contains <hash>)" ]`. The answer is only as fresh as the last `git fetch`.
-  - **Default form** (any target that can still move): `` `src/pipeline/pipeline.cc` `` → `` `process_frame()` ``. Where no symbol exists — YAML keys, shell variables, Make targets — quote a distinctive token instead: `` `ci/pipeline.yml` ("cache_key") ``.
-  - **The symbol is the locator; a line number is decoration.** An unpinned `file:line` may *accompany* a symbol anywhere — in a `Location:` field or inline in a bullet, it makes no difference. What is never permitted is a line number **standing alone**, because that is the locator that stops resolving.
-  - **Never**: an unpinned source line reference standing alone (`` `src/pipeline/pipeline.cc:88` ``), or any line reference into a planning document (`` `design.md:682-690` ``, `` `analysis.md:69` ``) — **including a hash-prefixed one**, since planning docs are untracked under the global `planning/*` ignore and no commit pins them. This prohibition outranks "permitted anywhere" above. Cite planning docs by section and finding ID (`design.md §5.5`, `H3`).
-  - **Exemptions** — a bare line may stand alone in exactly three places: (a) the MR/PR review YAML `location:` **value**, since GitLab anchors inline comments to diff lines and returns HTTP 500 for lines absent from the diff — the `description` in the same YAML still names a symbol; (b) fenced blocks quoting CLI output verbatim; (c) article and book **snippet annotations**, governed by `BRIEF-TEMPLATE.md` §7 "Rendering note" and `article-review/SCOPES.md` → Scope 1.1, whose required form is a hash-pinned permalink. Each has one fallback, granted by exactly one document and not portable to the other: a plain `` `src/file.rs:N-M` `` is accepted in `brief.md` only, where `BRIEF-TEMPLATE.md` → `## Rules` grants it **solely for an unresolved commit hash** (`<unknown>`) and requires every affected entry be flagged; the `<!-- file: path:L10-L25 -->` comment is accepted for already-published `draft.md` only, per `SCOPES.md` Scope 1.1 form (b), and a plain path in `draft.md` is a High finding. Neither fallback licenses a new article, and the exemption covers annotations only — article-review **findings** use the pinned form with the article-wide hash.
-  - **Why:** manual line wrapping is banned above, so one paragraph is one line — a line reference has poor resolution (a single line can exceed 1,700 characters) and high drift, since one inserted paragraph shifts every following number. Review reports are re-read on each fix round, so their locations go stale against a moved tree.
+- **Never wrap prose at a fixed column.** Newlines separate paragraphs, list items, headings, and table rows only.
+- **Don't number section headings** in READMEs, architecture docs, guides, or notes. The only exceptions are docs generated from the `DESIGN-TEMPLATE.md`, `SPEC-TEMPLATE.md`, `BRIEF-TEMPLATE.md`, and `APPENDIX-SPEC-TEMPLATE.md` templates, whose numbered sections are referenced by number downstream.
+- **Ticket references are clickable links, never bare sigils** — `[&N](URL)`, `[%N](URL)`, `[#N](URL)`, `[!N](URL)`. Resolve unknown URLs via `projctl load <sigil>N`. **Exempt:** shell commands, commit messages (`Ref #<number>`), MR/PR description bodies where the platform auto-links, and fenced blocks quoting CLI output.
+- **Code references: file + symbol, not line numbers.** A line number is valid only against a pushed commit or a platform-anchored diff line. Pinned form: `` `a1b2c3d:src/pipeline/pipeline.cc:88` `` — verify the commit is pushed by testing the *output* of `git branch -r --contains <hash>`, not its exit code. Default form: `` `src/pipeline/pipeline.cc` `` → `` `process_frame()` ``; where no symbol exists, quote a distinctive token. An unpinned `file:line` may accompany a symbol but never stand alone, and **no line reference into a planning document is permitted** — cite those by section and finding ID. **Exempt:** the MR review YAML `location:` value, fenced CLI output, and article snippet annotations per `BRIEF-TEMPLATE.md` §7 and `article-review/SCOPES.md` Scope 1.1.
+  **Why:** manual wrapping is banned, so one paragraph is one line — a line reference has poor resolution and drifts on every insertion.
 
 ## Mermaid Diagrams
 
-- **`graph`/`flowchart` node labels render as HTML — use `<br/>` for line breaks.** Never use `\n`; it renders as a literal backslash-n.
-- **`stateDiagram-v2` transition labels and `sequenceDiagram` note/message text are plain text — no HTML tags.** Keep these labels single-line. Do not use `<br/>`.
-- **Validate every Mermaid diagram before writing any design document.** Call `mcp__claude_ai_Mermaid_Chart__validate_and_render_mermaid_diagram` for each diagram. A mental syntax check is not sufficient — the tool catches parse errors that static inspection misses.
+- `graph`/`flowchart` node labels render as HTML — use `<br/>`, never `\n`.
+- `stateDiagram-v2` transition labels and `sequenceDiagram` note/message text are plain text. Keep them single-line; no HTML.
+- **Validate every diagram** with `mcp__claude_ai_Mermaid_Chart__validate_and_render_mermaid_diagram` before writing any design document. A mental syntax check misses parse errors.
 
 # Coding Standards
 
@@ -67,8 +61,6 @@ Reference: `~/.claude/skills/languages/`
 - **C++**: Strictly follow The C++ Core Guidelines
 - **Python**: Follow PEP 8 and Google Python Style Guide
 - **Go**: Follow Effective Go, Go Code Review Comments, and official Go style guide
-- **Rust**: Follow Rust API Guidelines
-- **Zig**: Follow Zig Style Guide
 - **Shell**: Follow shell scripting best practices
 
 See language skills for detailed guidelines, patterns, and examples.
@@ -159,56 +151,36 @@ Classify anything in the listing by this rule rather than by a stored list:
 
 **Conversational acknowledgements (never authorization):** "ok", "looks good", "sounds right", "go ahead", "lgtm", "ready", "next one", "let's continue", and equivalent affirmations. None of these phrases count as authorization for a phase transition **or for a regression-test waiver**, regardless of context or phase.
 
-## Workflow Safety — New Behaviors (workflow-safety milestone)
+## Review File Conventions
 
 ### Review File Status-Marker Convention (§4)
 
-Every review file written by `/review-design` or `/review-code` MUST contain:
+Every review file written by `/review-design` or `/review-code` carries, as the first non-empty line after the H1 and within the first 20 lines:
 
 ```
 **Status:** APPROVED
 ```
 
-as the **first non-empty line after the H1 title**, within the first 20 lines. Allowed states: `APPROVED` | `CHANGES REQUESTED` | `REJECTED`. No emoji, no verb/noun mixing. Machine-readable via `head -20 <file> | grep -m 1 '^\*\*Status:\*\*'`.
+Allowed states: `APPROVED` | `CHANGES REQUESTED` | `REJECTED`. No emoji. Machine-readable via `head -20 <file> | grep -m 1 '^\*\*Status:\*\*'`, which is how the compaction gates read it.
 
-**This paragraph is parsed by a test.** `tests/verify-workflow-safety.sh` (in the `genai-automations` repo) extracts the window, the grep pattern, and the state list from the sentence above, and asserts that its own gate model, `skills/workflows/status-marker-verify/SKILL.md`, `commands/implement.md`, `agents/reviewer.md`, and the three `*-fix-loop` commands all agree with it. The load-bearing tokens are the phrases `Machine-readable via` and `Allowed states:`, the backtick quoting, and the words "within the first N lines". Reword freely, but run that suite afterwards — it fails rather than drifting silently, which is the point.
+**YAML exemption.** MR review YAML (`planning/<epic-slug>/reviews/MR<N>-review.yaml`) uses its `approval:` field instead — `approved` → APPROVED, `changes_requested` → CHANGES REQUESTED, `none` → no gate check. It does not participate in the compaction gate.
 
-**YAML exemption:** MR review YAML files (`planning/<epic-slug>/reviews/MR<N>-review.yaml`) are exempt from this Status marker convention — they use YAML schema, not Markdown. Use the YAML `approval:` field instead, with the mapping: `approved` → APPROVED, `changes_requested` → CHANGES REQUESTED, `none` → (no gate check). The `head -20 | grep` gate check does not apply to MR review YAML files; they do not participate in the compaction gate.
+**Gate-decision log.** Every gate evaluation at a compaction point appends one line to `planning/.workflow-safety.log`:
 
-**Migration note:** This marker is NOT retrofitted to pre-existing review files. Reviews written before this convention was adopted do not have the canonical marker; gates fail-safe (skip compaction) for those files. Users on in-flight milestones may manually add the marker to opt in.
-
-### Gate-Decision Log (§8.1)
-
-Every gate evaluation at a compaction point appends one line to:
-
-**Path:** `planning/.workflow-safety.log`
-
-**Format:**
 ```
 <ISO-8601 timestamp> <skill> <boundary> <decision> [reason]
-```
-
-Examples:
-```
-2026-04-22T14:30:12Z /start start FIRED
 2026-04-22T15:02:44Z /implement implement-begin SKIPPED precondition-2-failed:CHANGES_REQUESTED
-2026-04-22T16:18:03Z /complete complete-end SKIPPED precondition-3-failed:STATUS=local-ahead
-2026-04-22T16:20:11Z /complete complete-end FIRED
 ```
 
-Boundary values: `start`, `implement-begin`, `complete-end`. Decision values: `FIRED`, `SKIPPED`.
+Boundaries: `start`, `implement-begin`, `complete-end`. Decisions: `FIRED`, `SKIPPED`.
 
-### Warning Surface Convention (§8.2)
-
-All gate-skip and push-failure warnings use this three-line visual block:
+**Warning surface.** Gate-skip and push-failure warnings use three lines, so they stay scannable in any skill's output:
 
 ```
 ⚠️  workflow-safety: <event>
     reason: <one-line reason>
     recovery: <one-line recommendation>
 ```
-
-Consistent formatting makes warnings scannable across any skill output.
 
 ## Workflow Execution
 
@@ -240,7 +212,7 @@ No phase is entered automatically. Completing one never licenses invoking the ne
 Reference: `~/.claude/agents/`
 
 - **architecture-research-planner** (opus): Research, architecture, documentation — **including writing architecture docs and service READMEs**
-- **coder** (sonnet): Implementation (C++, Go, Rust, Python, Zig)
+- **coder** (sonnet): Implementation (C++, Go, Python)
 - **devops-engineer** (sonnet): CI/CD, Docker, infrastructure
 - **reviewer** (opus): Quality reviews (design and code reviews)
 - **debugger** (opus): Root cause analysis, hypothesis-driven investigation, fix recommendations

@@ -9,8 +9,9 @@ description: Review code after implementation using reviewer agent
 
 ## Agents
 
-**3 × reviewer (opus)** — parallel focus-differentiated reviewers per consensus protocol (Steps A–D)
-**1 × reviewer (opus)** — test-coverage agent (Step F)
+**3 agents maximum, per the protocol's Agent cap.** Test quality is part of the full-checklist charter, not a fourth agent.
+
+**1 × reviewer (opus)** — full checklist, test quality included
 **1 × reviewer (opus)** — simplicity channel, frame-free (see Setup → Simplicity Channel)
 **1 × codex-flow** — Codex cross-check, background Bash call (no approval prompt with `codex-flow` in allow list)
 

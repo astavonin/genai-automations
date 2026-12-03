@@ -24,18 +24,6 @@
 - **Usage:** `gofmt -w <file>` or `goimports -w <file>`
 - **Note:** Non-negotiable in Go community
 
-### Rust
-- **Tool:** rustfmt
-- **Config:** `rustfmt.toml` in project root
-- **Usage:** `cargo fmt` or `rustfmt <file>`
-- **Styles:** Configurable via rustfmt.toml
-
-### Zig
-- **Tool:** zig fmt
-- **Config:** Built-in (no configuration)
-- **Usage:** `zig fmt <file>`
-- **Note:** Enforced by compiler toolchain
-
 ### JavaScript/TypeScript
 - **Tool:** prettier
 - **Config:** `.prettierrc` in project root
@@ -74,9 +62,6 @@
   },
   "[go]": {
     "editor.defaultFormatter": "golang.go"
-  },
-  "[rust]": {
-    "editor.defaultFormatter": "rust-lang.rust-analyzer"
   }
 }
 ```
@@ -87,7 +72,6 @@
 autocmd BufWritePre *.cpp,*.h :silent! execute '!clang-format -i %'
 autocmd BufWritePre *.py :silent! execute '!black %'
 autocmd BufWritePre *.go :silent! execute '!goimports -w %'
-autocmd BufWritePre *.rs :silent! execute '!rustfmt %'
 ```
 
 ### Pre-commit Hooks
@@ -125,13 +109,6 @@ AllowShortFunctionsOnASingleLine: Inline
 line-length = 88
 target-version = ['py310']
 include = '\.pyi?$'
-```
-
-### Rust (rustfmt.toml)
-```toml
-max_width = 100
-tab_spaces = 4
-edition = "2021"
 ```
 
 ## Handling Existing Code

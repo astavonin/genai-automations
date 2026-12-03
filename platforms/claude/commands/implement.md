@@ -9,7 +9,7 @@ Implement the approved design following the chosen agent's expertise.
 
 ## Agent Selection
 
-- **coder** (sonnet): Application code (C++, Go, Rust, Python)
+- **coder** (sonnet): Application code (C++, Go, Python)
 - **devops-engineer** (sonnet): CI/CD, Docker, infrastructure
 
 ## Skills Required
@@ -156,9 +156,7 @@ fi
    - C++: C++ Core Guidelines
    - Python: PEP 8, Google Python Style Guide
    - Go: Effective Go, Code Review Comments
-   - Rust: Rust API Guidelines
-   - Zig: Zig Style Guide
-6. Apply code formatting (clang-format, black, rustfmt, etc.)
+6. Apply code formatting (clang-format, black, gofmt, etc.)
 
 ## Output
 

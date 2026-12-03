@@ -63,7 +63,6 @@ Don't use comments for:
 - **C++:** `// NOLINTNEXTLINE(rule-name): reason`
 - **Python:** `# noqa: rule-name - reason` or `# type: ignore - reason`
 - **Go:** `//nolint:rule-name // reason`
-- **Rust:** `#[allow(clippy::rule_name)] // reason`
 - **JavaScript/TypeScript:** `// eslint-disable-next-line rule-name -- reason`
 
 ### Example
@@ -82,8 +81,6 @@ auto* reg = reinterpret_cast<volatile uint32_t*>(0x40000000);
 - **C++:** clang-format
 - **Python:** black, autopep8
 - **Go:** gofmt, goimports
-- **Rust:** rustfmt
-- **Zig:** zig fmt
 - **JavaScript/TypeScript:** prettier
 
 ### Workflow

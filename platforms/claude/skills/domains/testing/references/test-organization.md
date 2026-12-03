@@ -5,7 +5,6 @@
 ```
 project/
 ├── src/
-├── tests/              # Python / Rust integration tests
 │   └── integration/
 ├── *_test.go           # Go: unit tests alongside source
 ├── *_integration_test.go  # Go: tagged with //go:build integration
@@ -106,24 +105,3 @@ func TestLoginValidation(t *testing.T) {
 }
 ```
 
-## Rust
-
-```rust
-// user.rs
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn login_succeeds_with_valid_credentials() {
-        let user = User::new("alice", "secret");
-        assert!(user.login("secret").is_ok());
-    }
-
-    #[test]
-    fn login_fails_with_invalid_password() {
-        let user = User::new("alice", "secret");
-        assert!(user.login("wrong").is_err());
-    }
-}
-```

@@ -14,7 +14,7 @@
 - Parallel execution where possible
 
 ### 3. Cache Dependencies
-- Cache package managers (npm, pip, cargo, go modules)
+- Cache package managers (npm, pip, go modules)
 - Cache Docker layers
 - Cache build artifacts
 
@@ -155,19 +155,6 @@ build:
 - uses: actions/setup-python@v5
   with:
     cache: 'pip'
-```
-
-**cargo:**
-```yaml
-- uses: actions/cache@v3
-  with:
-    path: |
-      ~/.cargo/bin/
-      ~/.cargo/registry/index/
-      ~/.cargo/registry/cache/
-      ~/.cargo/git/db/
-      target/
-    key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 ```
 
 ### Docker Layer Caching

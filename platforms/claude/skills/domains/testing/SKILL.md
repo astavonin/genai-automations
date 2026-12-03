@@ -118,7 +118,6 @@ Use integration tests when two or more real components interact (DB, HTTP, broke
 **Tagging (mandatory — must run separately from unit tests):**
 - Go: `//go:build integration` in `*_integration_test.go` files
 - Python: `@pytest.mark.integration` on each test function
-- Rust: place in `tests/` directory; run with `cargo test --test <name>`
 - C++: separate CMake target or `Integration` test suite name prefix
 
 **Isolation strategies (pick one per dependency type):**

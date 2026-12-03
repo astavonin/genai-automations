@@ -109,7 +109,7 @@ When unsure, write the integration test. An unnecessary integration test costs s
 
 Tag integration tests to run separately per `~/.claude/skills/domains/testing/SKILL.md` → Integration Testing.
 
-**Inline-test languages:** Rust (`#[cfg(test)] mod tests`) and Zig (`test "..." {}`) put unit tests in the source file under test. There is no separate test path for these — record the test's module and name in the ledger's `**Test:**` field.
+**Inline-test languages:** Go (`_test.go` beside the source) puts unit tests in the source file under test. There is no separate test path for these — record the test's module and name in the ledger's `**Test:**` field.
 
 ## Before Writing the Test
 
