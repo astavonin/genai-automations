@@ -1,0 +1,39 @@
+{
+  "$schema": "single-round-response-v1",
+  "type": "object",
+  "required": ["outcome", "findings", "requirement_coverage", "verification_gaps"],
+  "additionalProperties": false,
+  "properties": {
+    "outcome": {"type": "string", "enum": ["completed_findings", "empty", "declined"]},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claim", "location", "severity", "evidence", "recommendation"],
+        "additionalProperties": false,
+        "properties": {
+          "claim": {"type": "string"},
+          "location": {"type": "string"},
+          "severity": {"type": "string", "enum": ["Critical", "High", "Medium", "Low"]},
+          "evidence": {"type": "string"},
+          "recommendation": {"type": "string"}
+        }
+      }
+    },
+    "requirement_coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["requirement", "status", "evidence"],
+        "additionalProperties": false,
+        "properties": {
+          "requirement": {"type": "string"},
+          "status": {"type": "string", "enum": ["covered", "partial", "gap", "deferred"]},
+          "evidence": {"type": "string"}
+        }
+      }
+    },
+    "verification_gaps": {"type": "array", "items": {"type": "string"}},
+    "decline_reason": {"type": "string"}
+  }
+}

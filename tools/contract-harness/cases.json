@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "request": [
+    {
+      "id": "request.valid",
+      "valid": true,
+      "markdown": "# Round Review Request — example\n**Repository:** `/repo`\n**Issue Folder:** `/repo/planning/issue`\n**Review Kind:** design\n**Supporting Documents:** `planning/issue/a.md`, `planning/issue/b.md`\n**Exclusions:** None\n"
+    },
+    {
+      "id": "request.valid-exclusion",
+      "valid": true,
+      "markdown": "# Round Review Request — example\n**Repository:** `/repo`\n**Issue Folder:** `/repo/planning/issue`\n**Review Kind:** design\n**Supporting Documents:** None\n**Exclusions:** `non-goal`\n"
+    },
+    {"id": "request.missing", "valid": false, "remove": "review_kind"},
+    {"id": "request.duplicate", "valid": false, "duplicate_markdown_field": "Review Kind"},
+    {"id": "request.traversal", "valid": false, "traversal_inside": true},
+    {"id": "request.alias", "valid": false, "mutate": {"supporting_documents": ["a/b", "a//b"]}},
+    {"id": "request.support-symlink", "valid": false, "support_symlink": true},
+    {"id": "request.internal-symlink", "valid": true, "internal_symlink": true},
+    {"id": "request.support-directory", "valid": false, "support_directory": true},
+    {"id": "request.support-special", "valid": false, "support_special": true},
+    {"id": "request.absolute-support", "valid": false, "mutate": {"supporting_documents": ["/absolute"]}},
+    {"id": "request.enum", "valid": false, "mutate": {"review_kind": "article"}},
+    {"id": "request.unknown", "valid": false, "mutate": {"unknown": true}},
+    {"id": "request.unquoted", "valid": false, "unquoted": true},
+    {"id": "request.mismatched-backtick", "valid": false, "mismatched_backtick": true},
+    {"id": "request.unknown-bold-field", "valid": false, "unknown_bold_field": true},
+    {"id": "request.duplicate-exclusion", "valid": false, "mutate": {"exclusions": ["Goal", " goal  "] }},
+    {"id": "request.ledger", "valid": true, "ledger": true},
+    {"id": "request.comma-label", "valid": true, "comma_label": true},
+    {"id": "request.literal-none", "valid": true, "literal_none": true},
+    {"id": "request.separator-missing", "valid": false, "separator": "missing"},
+    {"id": "request.separator-leading", "valid": false, "separator": "leading"},
+    {"id": "request.separator-trailing", "valid": false, "separator": "trailing"},
+    {"id": "request.separator-repeated", "valid": false, "separator": "repeated"},
+    {"id": "request.read-failure", "valid": false, "read_failure": true},
+    {"id": "request.unsupported-schema", "valid": false, "unsupported_schema": true}
+  ],
+  "response": [
+    {"id": "response.completed", "base": "completed", "valid": true},
+    {"id": "response.empty", "base": "empty", "valid": true},
+    {"id": "response.declined", "base": "declined", "valid": true},
+    {"id": "response.excluded-deferred", "base": "empty", "coverage": [{"requirement": "in-scope", "status": "covered", "evidence": "check"}, {"requirement": "non-goal", "status": "deferred", "evidence": "request exclusion"}], "excluded": ["non-goal"], "valid": true},
+    {"id": "response.exact", "base": "empty", "pad_to": 524288, "valid": true},
+    {"id": "response.multibyte-exact", "base": "completed", "multibyte": true, "pad_to": 524288, "valid": true},
+    {"id": "response.empty-gap", "base": "empty", "coverage": [{"requirement": "in-scope", "status": "gap", "evidence": "missing"}], "valid": false},
+    {"id": "response.unlisted-deferred", "base": "empty", "coverage": [{"requirement": "in-scope", "status": "covered", "evidence": "check"}, {"requirement": "non-goal", "status": "deferred", "evidence": "not excluded"}], "valid": false},
+    {"id": "response.invalid-json", "raw": "not json", "valid": false},
+    {"id": "response.non-object", "raw": "[]", "valid": false},
+    {"id": "response.oversize", "base": "empty", "pad_to": 524289, "valid": false},
+    {"id": "response.array-overflow", "base": "completed", "array": "findings", "count": 101, "valid": false},
+    {"id": "response.string-overflow", "base": "completed", "string_field": "evidence", "length": 16385, "valid": false},
+    {"id": "response.array-exact", "base": "completed", "array": "findings", "count": 100, "valid": true},
+    {"id": "response.string-exact", "base": "completed", "string_field": "evidence", "length": 16384, "valid": true},
+    {"id": "response.completed-empty", "base": "completed", "empty_findings": true, "valid": false},
+    {"id": "response.declined-no-reason", "base": "declined", "remove_reason": true, "valid": false},
+    {"id": "response.unknown-field", "base": "empty", "unknown_field": true, "valid": false},
+    {"id": "response.missing-recommendation", "base": "completed", "remove_recommendation": true, "valid": false},
+    {"id": "response.invalid-severity", "base": "completed", "severity": "Blocker", "valid": false},
+    {"id": "response.invalid-utf8", "raw_hex": "ff", "valid": false},
+    {"id": "response.empty-bytes", "raw": "", "valid": false},
+    {"id": "response.wrong-type", "raw": "{\"outcome\":\"empty\",\"findings\":null,\"requirement_coverage\":[],\"verification_gaps\":[]}", "valid": false},
+    {"id": "response.healthy", "base": "empty", "transport": {}, "expected": "response_ready"},
+    {"id": "response.start-deadline", "transport": {"start_error": true, "deadline": true}, "expected": "failed"},
+    {"id": "response.deadline-nonzero", "transport": {"deadline": true, "exit_code": 1}, "expected": "timed_out"},
+    {"id": "response.nonzero-missing", "transport": {"exit_code": 1, "missing": true}, "expected": "failed"},
+    {"id": "response.completed-no-coverage", "base": "completed", "coverage": [], "valid": false},
+    {"id": "response.only-excluded-coverage", "base": "empty", "coverage": [{"requirement": "non-goal", "status": "covered", "evidence": "excluded"}], "excluded": ["non-goal"], "valid": false},
+    {"id": "response.excessive-nesting", "nested_arrays": 2000, "valid": false},
+    {"id": "response.parser-memory-error", "parser_error": "MemoryError", "valid": false},
+    {"id": "response.missing", "transport": {"missing": true}, "expected": "malformed"},
+    {"id": "response.capture-overflow", "base": "empty", "capture_overflow": true, "expected": "malformed"},
+    {"id": "response.oversize-precedence", "transport": {"oversize": true}, "expected": "malformed"},
+    {"id": "response.invalid-precedence", "transport": {"raw": "not json"}, "expected": "malformed"},
+    {"id": "response.caller-exclusion-bypass", "base": "empty", "coverage": [{"requirement": "in-scope", "status": "covered", "evidence": "check"}, {"requirement": "non-goal", "status": "deferred", "evidence": "bypass"}], "caller_excluded": ["non-goal"], "expected": "malformed"},
+    {"id": "response.normalized-deferred", "base": "empty", "coverage": [{"requirement": "in-scope", "status": "covered", "evidence": "check"}, {"requirement": " non-goal  ", "status": "deferred", "evidence": "normalized exclusion"}], "excluded": ["Non-Goal"], "valid": true},
+    {"id": "response.only-excluded-coverage-casefold", "base": "empty", "coverage": [{"requirement": "Non-Goal", "status": "covered", "evidence": "excluded"}], "excluded": ["non-goal"], "valid": false}
+  ],
+  "slots": [
+    {"id": "slots.all-empty", "kind": "all_empty", "complete": true, "verdict": "COMPLETE"},
+    {"id": "slots.low-complete", "kind": "findings", "severity": "Low", "coverage": "covered", "complete": true, "verdict": "COMPLETE"},
+    {"id": "slots.low-gap", "kind": "findings", "severity": "Low", "coverage": "gap", "complete": true, "verdict": "COMPLETE"},
+    {"id": "slots.low-visible-gaps", "kind": "findings", "severity": "Low", "coverage": "covered", "verification_gaps": ["real-provider unchecked"], "complete": true, "verdict": "COMPLETE"},
+    {"id": "slots.medium", "kind": "findings", "severity": "Medium", "coverage": "covered", "complete": true, "verdict": "CHANGES REQUESTED"},
+    {"id": "slots.high", "kind": "findings", "severity": "High", "coverage": "covered", "complete": true, "verdict": "CHANGES REQUESTED"},
+    {"id": "slots.critical", "kind": "findings", "severity": "Critical", "coverage": "covered", "complete": true, "verdict": "REJECTED"},
+    {"id": "slots.excluded-deferred", "kind": "all_empty", "coverage": "deferred", "excluded": ["non-goal"], "complete": true, "verdict": "COMPLETE"},
+    {"id": "slots.one-critical", "kind": "heterogeneous", "overrides": {"kimi": {"severity": "Critical"}, "codex": {"severity": null}, "claude": {"severity": null}}, "complete": true, "verdict": "REJECTED"},
+    {"id": "slots.mixed-completed-empty", "kind": "heterogeneous", "overrides": {"kimi": {"severity": "Low"}, "codex": {"severity": null}, "claude": {"severity": "Low"}}, "complete": true, "verdict": "COMPLETE"},
+    {"id": "slots.conflicting-coverage", "kind": "heterogeneous", "overrides": {"kimi": {"coverage": "covered"}, "codex": {"coverage": "gap"}, "claude": {"coverage": "covered"}}, "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.missing", "kind": "missing", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.declined", "kind": "declined", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.failed", "kind": "failed", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.timeout", "kind": "timed_out", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.malformed", "kind": "malformed", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.mismatch", "kind": "mismatch", "identity_mutation": "cli_version", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.request-mutation", "kind": "mismatch", "identity_mutation": "raw_request", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.manifest-mutation", "kind": "mismatch", "identity_mutation": "snapshot_manifest", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.prompt-mutation", "kind": "mismatch", "identity_mutation": "normalized_prompt", "complete": false, "verdict": "UNPUBLISHED"},
+    {"id": "slots.flags-mutation", "kind": "mismatch", "identity_mutation": "provider_flags", "complete": false, "verdict": "UNPUBLISHED"}
+  ],
+  "state": [
+    {
+      "id": "state.happy",
+      "steps": [
+        {"state": "Idle", "command": "review", "context": {}, "next": "Preparing"},
+        {"state": "Preparing", "command": "prepared", "context": {"valid": true}, "next": "Running"},
+        {"state": "Running", "command": "slots_finished", "context": {"complete": true}, "next": "Finalizing"},
+        {"state": "Finalizing", "command": "publication_succeeded", "context": {"complete": true}, "next": "Complete"}
+      ]
+    },
+    {"id": "state.full-verdict-path", "slot_driven": true},
+    {
+      "id": "state.provider-resume",
+      "steps": [{"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "provider", "recovery_used": false, "identity": "match", "failure_only": true}, "next": "Running", "launch": true, "consume_recovery": true}]
+    },
+    {
+      "id": "state.publication-resume",
+      "steps": [
+        {"state": "Finalizing", "command": "publication_failed", "context": {}, "next": "Blocked"},
+        {"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "publication"}, "next": "Finalizing", "launch": false, "consume_recovery": false}
+      ]
+    },
+    {
+      "id": "state.new-run",
+      "steps": [
+        {"state": "Blocked", "command": "review", "context": {}, "next": "Preparing", "new_run": true},
+        {"state": "Complete", "command": "review", "context": {}, "next": "Preparing", "new_run": true},
+        {"state": "Stopped", "command": "review", "context": {}, "next": "Preparing", "new_run": true}
+      ]
+    },
+    {
+      "id": "state.reconcile",
+      "steps": [
+        {"state": "Preparing", "command": "reconcile", "context": {"holder": "dead"}, "next": "Preparing", "consume_recovery": false},
+        {"state": "Running", "command": "reconcile", "context": {"holder": "dead", "slots_complete": false}, "next": "Blocked", "consume_recovery": false},
+        {"state": "Finalizing", "command": "reconcile", "context": {"holder": "dead"}, "next": "Finalizing", "consume_recovery": false}
+      ]
+    },
+    {"id": "state.stop", "stop_all": true},
+    {
+      "id": "state.incomplete-publish-refused",
+      "steps": [{"state": "Finalizing", "command": "publication_succeeded", "context": {"complete": false}, "refused": true}]
+    },
+    {
+      "id": "state.malformed-resume-refused",
+      "slot_case": "slots.malformed",
+      "steps": [{"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "provider", "recovery_used": false, "identity": "match"}, "refused": true}]
+    },
+    {"id": "state.internal-external-refused", "external_internal": true},
+    {
+      "id": "state.second-resume-refused",
+      "steps": [{"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "provider", "recovery_used": true, "identity": "match", "failure_only": true}, "refused": true}]
+    },
+    {
+      "id": "state.active-review-refused",
+      "steps": [{"state": "Running", "command": "review", "context": {}, "refused": true, "next_action": "stop the active run"}]
+    },
+    {
+      "id": "state.preparation-failure-resume",
+      "steps": [
+        {"state": "Preparing", "command": "prepared", "context": {"valid": false}, "next": "Blocked"},
+        {"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "preparation"}, "next": "Preparing", "consume_recovery": false}
+      ]
+    },
+    {
+      "id": "state.reconcile-complete-slots",
+      "slot_case": "slots.all-empty",
+      "steps": [{"state": "Running", "command": "reconcile", "context": {"holder": "dead"}, "next": "Finalizing", "launch": false, "consume_recovery": false}]
+    },
+    {
+      "id": "state.dead-preparing-resume",
+      "steps": [{"state": "Preparing", "command": "review_resume", "context": {"holder": "dead"}, "next": "Preparing", "restart": true, "consume_recovery": false}]
+    },
+    {
+      "id": "state.dead-finalizing-resume",
+      "steps": [{"state": "Finalizing", "command": "review_resume", "context": {"holder": "dead"}, "next": "Finalizing", "finalize": true, "consume_recovery": false}]
+    },
+    {
+      "id": "state.snapshot-mutation",
+      "steps": [
+        {"state": "Running", "command": "snapshot_mutated", "context": {}, "next": "Blocked"},
+        {"state": "Finalizing", "command": "snapshot_mutated", "context": {}, "next": "Blocked"}
+      ]
+    },
+    {
+      "id": "state.identity-mismatch-resume-refused",
+      "slot_case": "slots.mismatch",
+      "steps": [{"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "provider", "recovery_used": false, "failure_only": true}, "refused": true}]
+    },
+    {
+      "id": "state.live-holder-resume-refused",
+      "steps": [{"state": "Blocked", "command": "review_resume", "context": {"holder": "live", "blocked_cause": "provider", "recovery_used": false, "identity": "match", "failure_only": true}, "refused": true}]
+    },
+    {
+      "id": "state.live-holder-review-refused",
+      "steps": [{"state": "Blocked", "command": "review", "context": {"holder": "live"}, "refused": true}]
+    },
+    {
+      "id": "state.stop-idle-refused",
+      "steps": [{"state": "Idle", "command": "stop", "context": {}, "refused": true, "next_action": "no active run"}]
+    },
+    {
+      "id": "state.live-holder-stop",
+      "steps": [{"state": "Running", "command": "stop", "context": {"holder": "live", "cleanup_success": true}, "next": "Stopped", "launch": false}]
+    },
+    {"id": "state.concurrent-lease", "atomic_lease": true},
+    {"id": "state.exact-provider-resume", "derived_recovery": true},
+    {
+      "id": "state.terminal-refusals",
+      "steps": [
+        {"state": "Complete", "command": "stop", "context": {}, "refused": true, "next_action": "completed run needs no stop"},
+        {"state": "Stopped", "command": "stop", "context": {}, "refused": true, "next_action": "stopped run needs no stop"}
+      ]
+    },
+    {
+      "id": "state.not-dead-resume-refused",
+      "steps": [
+        {"state": "Preparing", "command": "review_resume", "context": {"holder": "absent"}, "refused": true, "next_action": "preparation holder is dead"},
+        {"state": "Finalizing", "command": "review_resume", "context": {"holder": "absent"}, "refused": true, "next_action": "finalization holder is dead"}
+      ]
+    },
+    {
+      "id": "state.cleanup-failure",
+      "steps": [
+        {"state": "Running", "command": "stop", "context": {"cleanup_success": false}, "next": "Blocked"},
+        {"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "cleanup", "cleanup_success": true}, "next": "Stopped", "consume_recovery": false}
+      ]
+    }
+  ],
+  "artifact": [
+    {"id": "artifact.create-adopt", "operation": "create_adopt"},
+    {"id": "artifact.foreign-identity", "operation": "foreign_field", "field": "run"},
+    {"id": "artifact.foreign-kind", "operation": "foreign_field", "field": "review_kind"},
+    {"id": "artifact.symlink", "operation": "symlink"},
+    {"id": "artifact.directory", "operation": "directory"},
+    {"id": "artifact.legacy-outside-issue", "operation": "guard", "path": "/repo/other/review.md", "reserved": false},
+    {"id": "artifact.reserved", "operation": "guard", "path": "/repo/planning/issue/round-reviews/run-1/review.md", "reserved": true},
+    {"id": "artifact.traversal", "operation": "guard", "path": "/repo/planning/issue/x/../round-reviews/run-1/review.md", "reserved": true},
+    {"id": "artifact.missing-field", "operation": "missing_field"},
+    {"id": "artifact.non-uuid", "operation": "non_uuid"},
+    {"id": "artifact.missing-status", "operation": "missing_status"},
+    {"id": "artifact.missing-body", "operation": "missing_body"},
+    {"id": "artifact.wrong-path", "operation": "wrong_path"},
+    {"id": "artifact.foreign-content", "operation": "foreign_content"},
+    {"id": "artifact.foreign-basis", "operation": "foreign_field", "field": "evidence_digest"},
+    {"id": "artifact.foreign-repository", "operation": "foreign_field", "field": "repository"},
+    {"id": "artifact.foreign-issue", "operation": "foreign_field", "field": "issue"},
+    {"id": "artifact.reserved-symlink-ancestor", "operation": "reserved_symlink"},
+    {"id": "artifact.repository-escape", "operation": "guard", "path": "/outside/review.md", "reserved": true},
+    {"id": "artifact.resolved-escape", "operation": "resolved_escape"}
+  ],
+  "fingerprint": [
+    {"id": "fingerprint.canonical", "operation": "canonical"},
+    {
+      "id": "fingerprint.all-inputs",
+      "operation": "all_inputs",
+      "expected_round_inputs": ["raw_request", "normalized_prompt", "snapshot_manifest", "response_schema_version"],
+      "expected_slot_inputs": ["round_identity", "provider_flags", "cli_version", "model", "nonsecret_config", "profile_resources"]
+    },
+    {
+      "id": "fingerprint.prompt",
+      "operation": "prompt",
+      "repository": "/repo",
+      "issue": "/repo/planning/issue",
+      "input": "Read /repo/planning/issue/design.md; sibling /repo/planning/issue2/a stays; literal <issue> stays; root /repo2 stays.",
+      "expected": "Read <issue>/design.md; sibling <repository>/planning/issue2/a stays; literal <issue> stays; root /repo2 stays."
+    },
+    {"id": "fingerprint.duplicate-path", "operation": "duplicate_path"},
+    {"id": "fingerprint.mode-type-link", "operation": "manifest_changes"},
+    {"id": "fingerprint.unknown", "operation": "unknown"},
+    {"id": "fingerprint.secret-input", "operation": "secret_input"},
+    {"id": "fingerprint.empty-identity", "operation": "empty_identity"},
+    {"id": "fingerprint.missing-input", "operation": "missing_input"},
+    {"id": "fingerprint.normalized-alias", "operation": "normalized_alias"}
+  ],
+  "status": [
+    {"id": "status.active", "record": {"issue": "issue", "run": "run-1", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Running", "emit_final": true},
+    {"id": "status.complete", "explicit": true, "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi", "codex", "claude"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-1/review.md"}, "expected": "Complete", "emit_final": true},
+    {"id": "status.stopped", "explicit": true, "record": {"issue": "issue", "run": "run-1", "phase": "Stopped", "providers": [], "verdict": "UNPUBLISHED", "blockers": ["user stop"], "next": "none", "verification_gaps": 0, "artifact": "not published"}, "expected": "Stopped", "emit_final": true},
+    {"id": "status.missing", "record": null, "expected": "NO ACTIVE WORKFLOW", "emit_final": false},
+    {"id": "status.mismatch", "artifact_match": false, "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi"], "verdict": "COMPLETE", "blockers": ["digest mismatch"], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-1/review.md"}, "expected": "Blocked", "artifact_presented": false, "emit_final": true},
+    {"id": "status.current-run", "current_run": true, "record": {"issue": "issue", "run": "run-b", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Running", "emit_final": true},
+    {"id": "status.gaps", "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 2, "artifact": "round-reviews/run-1/review.md"}, "expected": "Gaps: 2", "emit_final": false},
+    {"id": "status.stale-valid-pointer", "stale_pointer": true, "explicit": true, "record": {"issue": "issue", "run": "run-a", "phase": "Complete", "providers": ["kimi"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-a/review.md"}, "expected": "Complete", "emit_final": true}
+  ],
+  "cli": [
+    {"id": "cli.neutral", "tokens": ["status", "review", "stop"], "expected": "neutral"},
+    {"id": "cli.legacy", "tokens": ["codex", "kimi", "claude"], "expected": "legacy"},
+    {"id": "cli.internal", "tokens": ["prepared", "slots_finished", "publication_succeeded"], "expected": "refuse"},
+    {"id": "cli.unknown", "tokens": ["unknown"], "expected": "refuse"},
+    {"id": "cli.precedence", "tokens": ["review"], "legacy_extra": ["review"], "expected": "neutral"}
+  ],
+  "process": [
+    {"id": "process.defaults", "operation": "defaults"},
+    {"id": "process.total-timeout", "operation": "deadline", "elapsed": 1800, "since_activity": 10, "expected": "timed_out"},
+    {"id": "process.idle-timeout", "operation": "deadline", "elapsed": 100, "since_activity": 300, "expected": "timed_out"},
+    {"id": "process.invalid-zero", "operation": "invalid_config", "field": "idle_seconds", "value": 0},
+    {"id": "process.invalid-order", "operation": "invalid_config", "field": "idle_seconds", "value": 1801},
+    {"id": "process.cleanup-failure", "operation": "cleanup_failure"},
+    {"id": "process.within-bounds", "operation": "deadline", "elapsed": 100, "since_activity": 10, "expected": "running"},
+    {"id": "process.heartbeat-reset", "operation": "deadline", "elapsed": 100, "since_activity": 0, "expected": "running"},
+    {"id": "process.total-above", "operation": "invalid_config", "field": "total_seconds", "value": 3601},
+    {"id": "process.shutdown-zero", "operation": "invalid_config", "field": "shutdown_seconds", "value": 0},
+    {"id": "process.shutdown-above", "operation": "invalid_config", "field": "shutdown_seconds", "value": 31},
+    {"id": "process.capture-equal-response", "operation": "invalid_config", "field": "capture_bytes", "value": 524288},
+    {"id": "process.capture-above", "operation": "invalid_config", "field": "capture_bytes", "value": 8388609}
+  ],
+  "snapshot": [
+    {"id": "snapshot.unchanged", "operation": "unchanged", "mutated": false},
+    {"id": "snapshot.content", "operation": "content", "mutated": true},
+    {"id": "snapshot.mode", "operation": "mode", "mutated": true},
+    {"id": "snapshot.type", "operation": "type", "mutated": true},
+    {"id": "snapshot.link", "operation": "link", "mutated": true},
+    {"id": "snapshot.added", "operation": "added", "mutated": true},
+    {"id": "snapshot.removed", "operation": "removed", "mutated": true},
+    {"id": "snapshot.live-edit", "operation": "live_edit", "mutated": false},
+    {"id": "snapshot.external-source-link", "operation": "external_source_link", "mutated": true}
+  ],
+  "transport": [
+    {"id": "transport.kimi", "provider": "kimi", "valid": true},
+    {"id": "transport.codex", "provider": "codex", "valid": true},
+    {"id": "transport.claude-variadic", "provider": "claude", "valid": true},
+    {"id": "transport.missing-sandbox", "provider": "codex", "remove_flag": "--sandbox", "valid": false},
+    {"id": "transport.codex-disable", "provider": "codex", "remove_feature": "plugins", "valid": false},
+    {"id": "transport.codex-missing-output", "provider": "codex", "remove_flag": "--output-last-message", "valid": false},
+    {"id": "transport.claude-positional-prompt", "provider": "claude", "positional_prompt": true, "valid": false},
+    {"id": "transport.claude-no-safe-mode", "provider": "claude", "remove_flag": "--safe-mode", "valid": false},
+    {"id": "transport.kimi-no-prompt", "provider": "kimi", "remove_flag": "--prompt", "valid": false},
+    {"id": "transport.kimi-stdin", "provider": "kimi", "prompt_channel": "stdin", "valid": false}
+  ]
+}

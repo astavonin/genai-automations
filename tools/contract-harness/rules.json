@@ -1,0 +1,144 @@
+{
+  "version": 2,
+  "required_providers": ["kimi", "codex", "claude"],
+  "completed_outcomes": ["completed_findings", "empty"],
+  "blocking_outcomes": ["declined", "failed", "timed_out", "malformed"],
+  "severity_order": ["Low", "Medium", "High", "Critical"],
+  "coverage": {
+    "pass": "covered",
+    "conditional_pass": "deferred",
+    "block": ["partial", "gap"],
+    "completed_requires_covered_row": true,
+    "deferred_requires_exclusion": true
+  },
+  "limits": {"response_bytes": 524288, "array_entries": 100, "string_characters": 16384},
+  "process": {
+    "total_seconds": 1800,
+    "idle_seconds": 300,
+    "shutdown_seconds": 10,
+    "capture_bytes": 2097152,
+    "total_max_seconds": 3600,
+    "shutdown_max_seconds": 30,
+    "capture_max_bytes": 8388608
+  },
+  "verdicts": [
+    {"condition": "critical", "result": "REJECTED"},
+    {"condition": "high_or_medium", "result": "CHANGES REQUESTED"},
+    {"condition": "otherwise", "result": "COMPLETE"}
+  ],
+  "transport_precedence": [
+    {"condition": "start_error", "outcome": "failed"},
+    {"condition": "deadline", "outcome": "timed_out"},
+    {"condition": "nonzero_exit", "outcome": "failed"},
+    {"condition": "missing_response", "outcome": "malformed"},
+    {"condition": "oversize_response", "outcome": "malformed"},
+    {"condition": "invalid_response", "outcome": "malformed"}
+  ],
+  "recovery": {
+    "automatic_resume_per_run": 1,
+    "provider_outcomes": ["failed", "timed_out"],
+    "new_run_outcomes": ["declined", "malformed"]
+  },
+  "states": ["Idle", "Preparing", "Running", "Finalizing", "Complete", "Blocked", "Stopped"],
+  "user_commands": ["review", "review_resume", "stop"],
+  "internal_events": ["prepared", "slots_finished", "publication_succeeded", "publication_failed", "snapshot_mutated", "reconcile"],
+  "default_transition": {"refused": true, "next_action": "inspect_status"},
+  "transitions": [
+    {"id": "start-initial", "state": "Idle", "command": "review", "next": "Preparing", "new_run": true, "launch": false},
+    {"id": "start-fresh-blocked", "state": "Blocked", "command": "review", "next": "Preparing", "new_run": true, "launch": false},
+    {"id": "start-fresh-complete", "state": "Complete", "command": "review", "next": "Preparing", "new_run": true, "launch": false},
+    {"id": "start-fresh-stopped", "state": "Stopped", "command": "review", "next": "Preparing", "new_run": true, "launch": false},
+    {"id": "prepared", "state": "Preparing", "command": "prepared", "when": {"valid": true}, "next": "Running", "launch": true},
+    {"id": "prepare-failed", "state": "Preparing", "command": "prepared", "when": {"valid": false}, "next": "Blocked", "blocked_cause": "preparation", "launch": false},
+    {"id": "slots-complete", "state": "Running", "command": "slots_finished", "when": {"complete": true}, "next": "Finalizing", "launch": false},
+    {"id": "slots-incomplete", "state": "Running", "command": "slots_finished", "when": {"complete": false}, "next": "Blocked", "blocked_cause": "provider", "launch": false},
+    {"id": "snapshot-mutated-running", "state": "Running", "command": "snapshot_mutated", "next": "Blocked", "blocked_cause": "evidence_mutation", "launch": false},
+    {"id": "snapshot-mutated-finalizing", "state": "Finalizing", "command": "snapshot_mutated", "next": "Blocked", "blocked_cause": "evidence_mutation", "launch": false},
+    {"id": "publish-complete", "state": "Finalizing", "command": "publication_succeeded", "when": {"complete": true}, "next": "Complete", "launch": false},
+    {"id": "publish-failed", "state": "Finalizing", "command": "publication_failed", "next": "Blocked", "blocked_cause": "publication", "launch": false},
+    {"id": "resume-provider", "state": "Blocked", "command": "review_resume", "when": {"blocked_cause": "provider", "recovery_used": false, "identity": "match", "failure_only": true}, "next": "Running", "launch": true, "consume_recovery": true},
+    {"id": "resume-publication", "state": "Blocked", "command": "review_resume", "when": {"blocked_cause": "publication"}, "next": "Finalizing", "launch": false, "consume_recovery": false},
+    {"id": "resume-preparation", "state": "Blocked", "command": "review_resume", "when": {"blocked_cause": "preparation"}, "next": "Preparing", "launch": false, "consume_recovery": false},
+    {"id": "resume-cleanup", "state": "Blocked", "command": "review_resume", "when": {"blocked_cause": "cleanup", "cleanup_success": true}, "next": "Stopped", "launch": false, "consume_recovery": false},
+    {"id": "resume-dead-preparing", "state": "Preparing", "command": "review_resume", "when": {"holder": "dead"}, "next": "Preparing", "restart": true, "launch": false, "consume_recovery": false},
+    {"id": "resume-dead-finalizing", "state": "Finalizing", "command": "review_resume", "when": {"holder": "dead"}, "next": "Finalizing", "finalize": true, "launch": false, "consume_recovery": false},
+    {"id": "reconcile-preparing", "state": "Preparing", "command": "reconcile", "when": {"holder": "dead"}, "next": "Preparing", "launch": false, "consume_recovery": false},
+    {"id": "reconcile-running-complete", "state": "Running", "command": "reconcile", "when": {"holder": "dead", "slots_complete": true}, "next": "Finalizing", "launch": false, "consume_recovery": false},
+    {"id": "reconcile-running-incomplete", "state": "Running", "command": "reconcile", "when": {"holder": "dead", "slots_complete": false}, "next": "Blocked", "blocked_cause": "provider", "launch": false, "consume_recovery": false},
+    {"id": "reconcile-finalizing", "state": "Finalizing", "command": "reconcile", "when": {"holder": "dead"}, "next": "Finalizing", "launch": false, "consume_recovery": false},
+    {"id": "stop-cleanup-failed", "states": ["Preparing", "Running", "Finalizing", "Blocked"], "command": "stop", "when": {"cleanup_success": false}, "next": "Blocked", "blocked_cause": "cleanup", "launch": false},
+    {"id": "stop", "states": ["Preparing", "Running", "Finalizing", "Blocked"], "command": "stop", "when": {"cleanup_success": true}, "next": "Stopped", "cleanup": true, "launch": false}
+  ],
+  "refusals": [
+    {"state": "Blocked", "command": "review_resume", "next_action": "exact failed/timed-out resume, publication/preparation/cleanup recovery, or explicit new review"},
+    {"state": "Running", "command": "review", "next_action": "stop the active run or wait for completion"},
+    {"state": "Preparing", "command": "review_resume", "next_action": "resume only when the preparation holder is dead"},
+    {"state": "Finalizing", "command": "review_resume", "next_action": "resume only when the finalization holder is dead"},
+    {"state": "Complete", "command": "stop", "next_action": "start a new review; completed run needs no stop"},
+    {"state": "Stopped", "command": "stop", "next_action": "start a new review; stopped run needs no stop"},
+    {"state": "Idle", "command": "stop", "next_action": "no active run"}
+  ],
+  "artifact": {
+    "reserved_component": "round-reviews",
+    "identity_fields": ["repository", "issue", "run", "review_kind", "evidence_digest"],
+    "status_values": ["COMPLETE", "CHANGES REQUESTED", "REJECTED"],
+    "required_body": ["## Fingerprints", "## Outcomes", "## Coverage", "## Verification Gaps", "## Findings"]
+  },
+  "fingerprint": {
+    "round_inputs": ["raw_request", "normalized_prompt", "snapshot_manifest", "response_schema_version"],
+    "slot_inputs": ["round_identity", "provider_flags", "cli_version", "model", "nonsecret_config", "profile_resources"],
+    "manifest_entry_fields": ["path", "type", "mode", "size", "sha256", "link_target", "disposition"],
+    "unknown_identity": {"fresh": true}
+  },
+  "status": {
+    "required_fields": ["issue", "run", "phase", "providers", "verdict", "blockers", "next", "artifact", "verification_gaps"],
+    "missing": "NO ACTIVE WORKFLOW",
+    "terminal_next": "none"
+  },
+  "cli": {
+    "neutral_verbs": ["status", "review", "stop"],
+    "legacy_backends": ["codex", "kimi", "claude"],
+    "internal_events_external": false
+  },
+  "provider_transport": {
+    "kimi": {
+      "prompt_channel": "devnull",
+      "prompt_bootstrap": true,
+      "required_flags": ["--prompt", "--agent-file", "--skills-dir", "--output-format", "--add-dir"]
+    },
+    "codex": {
+      "prompt_channel": "stdin",
+      "required_flags": ["--json", "--model", "--config", "--ignore-user-config", "--ignore-rules", "--sandbox", "--skip-git-repo-check", "--cd", "--output-schema", "--output-last-message"],
+      "required_values": ["read-only", "approval_policy=never"],
+      "disabled_features": ["apps", "plugins", "tool_suggest", "skill_mcp_dependency_install", "tool_call_mcp_elicitation"]
+    },
+    "claude": {
+      "prompt_channel": "stdin",
+      "variadic_option": "--tools",
+      "required_flags": ["-p", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--output-format", "--json-schema", "--tools", "--permission-mode"],
+      "required_values": ["Read,Grep,Glob", "dontAsk"]
+    },
+    "raw_output_owner": "supervisor, outside disposable per-slot scratch"
+  },
+  "case_requirements": {
+    "request-positive": ["request.valid", "request.valid-exclusion", "request.internal-symlink", "request.ledger", "request.comma-label", "request.literal-none"],
+    "request-negative": ["request.missing", "request.duplicate", "request.traversal", "request.alias", "request.support-symlink", "request.support-directory", "request.support-special", "request.absolute-support", "request.enum", "request.unknown", "request.unquoted", "request.mismatched-backtick", "request.unknown-bold-field", "request.duplicate-exclusion", "request.separator-missing", "request.separator-leading", "request.separator-trailing", "request.separator-repeated", "request.read-failure", "request.unsupported-schema"],
+    "response-positive": ["response.completed", "response.empty", "response.declined", "response.excluded-deferred", "response.normalized-deferred", "response.exact", "response.multibyte-exact", "response.array-exact", "response.string-exact"],
+    "response-negative": ["response.empty-gap", "response.unlisted-deferred", "response.completed-no-coverage", "response.only-excluded-coverage", "response.only-excluded-coverage-casefold", "response.completed-empty", "response.declined-no-reason", "response.unknown-field", "response.missing-recommendation", "response.invalid-severity", "response.invalid-json", "response.invalid-utf8", "response.empty-bytes", "response.non-object", "response.wrong-type", "response.excessive-nesting", "response.parser-memory-error", "response.oversize", "response.array-overflow", "response.string-overflow"],
+    "transport-precedence": ["response.healthy", "response.start-deadline", "response.deadline-nonzero", "response.nonzero-missing", "response.missing", "response.oversize-precedence", "response.invalid-precedence", "response.capture-overflow"],
+    "request-bound-exclusions": ["response.caller-exclusion-bypass"],
+    "slot-verdicts": ["slots.all-empty", "slots.low-complete", "slots.low-gap", "slots.low-visible-gaps", "slots.medium", "slots.high", "slots.critical", "slots.excluded-deferred", "slots.one-critical", "slots.mixed-completed-empty", "slots.conflicting-coverage"],
+    "slot-incomplete": ["slots.missing", "slots.declined", "slots.failed", "slots.timeout", "slots.malformed", "slots.mismatch", "slots.request-mutation", "slots.manifest-mutation", "slots.prompt-mutation", "slots.flags-mutation"],
+    "state-positive": ["state.happy", "state.full-verdict-path", "state.provider-resume", "state.publication-resume", "state.preparation-failure-resume", "state.new-run", "state.reconcile", "state.reconcile-complete-slots", "state.dead-preparing-resume", "state.dead-finalizing-resume", "state.snapshot-mutation", "state.stop", "state.live-holder-stop", "state.concurrent-lease", "state.exact-provider-resume"],
+    "state-negative": ["state.incomplete-publish-refused", "state.malformed-resume-refused", "state.identity-mismatch-resume-refused", "state.internal-external-refused", "state.second-resume-refused", "state.active-review-refused", "state.live-holder-resume-refused", "state.live-holder-review-refused", "state.stop-idle-refused", "state.terminal-refusals", "state.not-dead-resume-refused", "state.cleanup-failure"],
+    "artifact-positive": ["artifact.create-adopt", "artifact.legacy-outside-issue"],
+    "artifact-negative": ["artifact.missing-field", "artifact.non-uuid", "artifact.missing-status", "artifact.missing-body", "artifact.wrong-path", "artifact.foreign-content", "artifact.foreign-identity", "artifact.foreign-kind", "artifact.foreign-repository", "artifact.foreign-issue", "artifact.foreign-basis", "artifact.symlink", "artifact.directory", "artifact.reserved", "artifact.traversal", "artifact.reserved-symlink-ancestor", "artifact.repository-escape", "artifact.resolved-escape"],
+    "fingerprint-positive": ["fingerprint.canonical", "fingerprint.all-inputs", "fingerprint.prompt"],
+    "fingerprint-negative": ["fingerprint.empty-identity", "fingerprint.missing-input", "fingerprint.duplicate-path", "fingerprint.normalized-alias", "fingerprint.mode-type-link", "fingerprint.unknown", "fingerprint.secret-input"],
+    "status-cli-positive": ["status.active", "status.complete", "status.stopped", "status.current-run", "status.gaps", "cli.neutral", "cli.legacy", "cli.precedence"],
+    "status-cli-negative": ["status.missing", "status.mismatch", "status.stale-valid-pointer", "cli.internal", "cli.unknown"],
+    "process-bounds": ["process.defaults", "process.total-timeout", "process.idle-timeout", "process.within-bounds", "process.heartbeat-reset", "process.invalid-zero", "process.invalid-order", "process.total-above", "process.shutdown-zero", "process.shutdown-above", "process.capture-equal-response", "process.capture-above", "process.cleanup-failure"],
+    "snapshot-mutation": ["snapshot.unchanged", "snapshot.content", "snapshot.mode", "snapshot.type", "snapshot.link", "snapshot.added", "snapshot.removed", "snapshot.live-edit", "snapshot.external-source-link"],
+    "provider-transport": ["transport.kimi", "transport.codex", "transport.claude-variadic", "transport.missing-sandbox", "transport.codex-disable", "transport.codex-missing-output", "transport.claude-positional-prompt", "transport.claude-no-safe-mode", "transport.kimi-no-prompt", "transport.kimi-stdin"]
+  }
+}
