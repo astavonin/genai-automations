@@ -61,7 +61,7 @@ def prepare_review_evidence(request: ReviewRequest, run_directory: Path) -> Evid
         semantics = "design-only"
     else:
         raise ValidationError(
-            "Kimi review requires working-tree, a validated Git revision/range, "
+            "Review requires working-tree, a validated Git revision/range, "
             "a readable Review bundle, or a readable Design doc."
         )
 

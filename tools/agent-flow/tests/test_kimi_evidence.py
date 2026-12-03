@@ -132,8 +132,10 @@ def test_option_scope_is_rejected_before_git(tmp_path: Path) -> None:
 
 
 def test_missing_evidence_is_actionable(tmp_path: Path) -> None:
-    with pytest.raises(ValidationError, match="requires working-tree"):
+    with pytest.raises(ValidationError, match="requires working-tree") as excinfo:
         prepare_review_evidence(_request(tmp_path, "no locators"), tmp_path / "run")
+    assert str(excinfo.value).startswith("Review requires working-tree")
+    assert "Kimi" not in str(excinfo.value)
 
 
 @pytest.mark.parametrize("annotation", ["lines: 0", "lines: -5", "lines: 2 · lines: 3"])
