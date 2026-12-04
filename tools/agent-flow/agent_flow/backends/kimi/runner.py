@@ -67,9 +67,7 @@ class KimiBackend:
         run_directory = Path(tempfile.mkdtemp(prefix="kimi-flow-"))
         try:
             plan = prepare_review_evidence(request, run_directory)
-            prompt = "\n\n".join(
-                [build_review_prompt(request, "kimi-flow"), evidence_prompt(plan)]
-            )
+            prompt = "\n\n".join([build_review_prompt(request, "kimi-flow"), evidence_prompt(plan)])
             return self._prepare(
                 request.repository,
                 "review",
@@ -99,10 +97,7 @@ class KimiBackend:
             if manifest_path is None:
                 manifest_path = run_directory / "evidence-manifest.json"
                 manifest_path.write_text(
-                    json.dumps(
-                        {"mode": mode, "repository": str(repository), "entries": []}
-                    )
-                    + "\n",
+                    json.dumps({"mode": mode, "repository": str(repository), "entries": []}) + "\n",
                     encoding="utf-8",
                 )
             profile = run_directory / "agent.md"
@@ -191,19 +186,13 @@ class KimiBackend:
                     f"kimi failed with exit code {process.returncode}{detail}"
                 )
             if candidate is None:
-                raise WorkflowViolationError(
-                    "kimi completed without producing a final response."
-                )
+                raise WorkflowViolationError("kimi completed without producing a final response.")
             try:
                 result = json.loads(candidate)
             except json.JSONDecodeError as error:
-                raise WorkflowViolationError(
-                    "kimi returned invalid JSON output."
-                ) from error
+                raise WorkflowViolationError("kimi returned invalid JSON output.") from error
             if not isinstance(result, dict):
-                raise WorkflowViolationError(
-                    "kimi returned a non-object JSON response."
-                )
+                raise WorkflowViolationError("kimi returned a non-object JSON response.")
             return result
         finally:
             _terminate(
@@ -221,16 +210,10 @@ def run_review(
     total_timeout: float = 3600,
     idle_timeout: float | None = None,
 ) -> Path:
-    request = (
-        parse_review_request(request_path)
-        if isinstance(request_path, Path)
-        else request_path
-    )
+    request = parse_review_request(request_path) if isinstance(request_path, Path) else request_path
     destination = output_path or default_review_output(request)
     config = progress_config or ProgressConfig(namespace="kimi-flow")
-    backend = KimiBackend(
-        model, total_timeout, idle_timeout, state_home=config.state_home
-    )
+    backend = KimiBackend(model, total_timeout, idle_timeout, state_home=config.state_home)
     return _run_review(request, backend, destination, config)
 
 
@@ -301,9 +284,7 @@ def _stream_process(
             _deadline_failure(process, reporter, "total", total_timeout, shutdown_grace)
         if idle_timeout is not None and idle_remaining <= 0:
             _deadline_failure(process, reporter, "idle", idle_timeout, shutdown_grace)
-        ready, _, _ = select.select(
-            [descriptor], [], [], min(total_remaining, idle_remaining)
-        )
+        ready, _, _ = select.select([descriptor], [], [], min(total_remaining, idle_remaining))
         if not ready:
             continue
         chunk = os.read(descriptor, 65536)
@@ -421,16 +402,21 @@ def _deadline_failure(
     raise WorkflowViolationError(message)
 
 
-def _terminate(
-    process: subprocess.Popen, grace: float, primary_failed: bool = False
-) -> None:
+def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = False) -> str:
+    """Reap the group and return cleanup's own record, so a supervisor kill is visible.
+
+    The record was previously discarded here, which left the operator seeing exit code -15 or
+    -9 with nothing stating who sent it -- the exact gap the record exists to close.
+    """
     try:
-        terminate_process_group(process, grace)
+        record = terminate_process_group(process, grace)
+        if record:
+            print(f"kimi-flow: {record}", file=sys.stderr)
+        return record
     except Exception as cleanup_error:
         if not primary_failed:
             raise WorkflowViolationError(
                 f"kimi process cleanup failed: {cleanup_error}"
             ) from cleanup_error
-        print(
-            f"kimi-flow: process cleanup also failed: {cleanup_error}", file=sys.stderr
-        )
+        print(f"kimi-flow: process cleanup also failed: {cleanup_error}", file=sys.stderr)
+        return f"cleanup failed: {cleanup_error}"

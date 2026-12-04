@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
+import signal
 import time
 from pathlib import Path
 
@@ -190,7 +192,96 @@ def test_final_process_reap_wait_has_a_deadline(monkeypatch: pytest.MonkeyPatch)
     process = Process()
     monkeypatch.setattr("agent_flow.processes.os.killpg", lambda *_args: None)
     monkeypatch.setattr("agent_flow.processes.group_exists", lambda _group: False)
+    monkeypatch.setattr("agent_flow.processes.os.getpgid", lambda pid: pid)
 
     terminate_process_group(process, 0.25)
 
     assert process.timeouts == [0.25]
+
+
+# --- D3 and D4: the cleanup record's own forms -------------------------------------------
+#
+# Three providers independently reported that D3 (TimeoutExpired caught rather than raised) and
+# D4 (the record itself) shipped with no assertion anywhere: the `reaped_groups` fixture stubs
+# `group_exists` to a constant False so "still present" is unreachable, and no fake's `wait()`
+# raises, so `cleanup incomplete:` is unreachable too. None of these needs a D-state child.
+
+
+class _RecordProcess:
+    """A reapable fake whose wait() outcome and group lifetime are both scripted."""
+
+    pid = 515151
+
+    def __init__(self, wait_raises: bool = False) -> None:
+        self._wait_raises = wait_raises
+
+    def poll(self) -> int | None:
+        return 0
+
+    def wait(self, timeout: float | None = None) -> int:
+        if self._wait_raises:
+            raise subprocess.TimeoutExpired(cmd="fake", timeout=timeout or 0)
+        return 0
+
+
+def _cleanup_record(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    group_alive: bool,
+    wait_raises: bool = False,
+    killpg_raises: bool = False,
+) -> str:
+    from agent_flow.processes import terminate_process_group
+
+    def killpg(_group: int, _signal: int) -> None:
+        if killpg_raises:
+            raise ProcessLookupError
+
+    monkeypatch.setattr("agent_flow.processes.os.killpg", killpg)
+    monkeypatch.setattr("agent_flow.processes.group_exists", lambda _group: group_alive)
+    return terminate_process_group(_RecordProcess(wait_raises), 0.05)
+
+
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        ({"group_alive": False}, "cleanup sent SIGTERM to group 515151; group ended"),
+        ({"group_alive": True}, "group still present"),
+        ({"group_alive": True, "wait_raises": True}, "cleanup incomplete:"),
+        ({"group_alive": False, "killpg_raises": True}, "cleanup signalled nothing:"),
+    ],
+    ids=["ended", "still-present", "incomplete", "nothing-signalled"],
+)
+def test_cleanup_record_distinguishes_every_outcome(
+    monkeypatch: pytest.MonkeyPatch, kwargs: dict, expected: str
+) -> None:
+    """D4: a supervisor kill must be distinguishable in the record from a self-exit."""
+    assert expected in _cleanup_record(monkeypatch, **kwargs)
+
+
+def test_timeout_expired_after_sigkill_is_reported_not_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D3: the raw exception escaping here would discard the caller's own timeout diagnostic."""
+    record = _cleanup_record(monkeypatch, group_alive=True, wait_raises=True)
+    assert record.startswith("cleanup incomplete:")
+    assert "SIGTERM+SIGKILL" in record, "the record must name what was actually sent"
+    assert "0.05" in record, "the record must name the grace it gave up after"
+
+
+def test_escalation_is_not_sent_to_a_group_that_already_ended(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reaping the leader frees its pid while this function still uses it as the group id."""
+    sent: list[int] = []
+    from agent_flow.processes import terminate_process_group
+
+    monkeypatch.setattr(
+        "agent_flow.processes.os.killpg", lambda _g, signal_number: sent.append(signal_number)
+    )
+    monkeypatch.setattr("agent_flow.processes.group_exists", lambda _group: False)
+    terminate_process_group(_RecordProcess(), 0.05)
+    assert sent == [signal.SIGTERM], (
+        "SIGKILL was sent to an already-empty group — that pid is eligible for reuse, so the "
+        "signal could land on whatever unrelated group inherited it"
+    )

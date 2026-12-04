@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import os
+import select
 import subprocess
+import sys
+import time
 import tempfile
 import threading
 from collections import deque
@@ -20,6 +25,7 @@ from ...progress import ProgressConfig, ProgressReporter
 from ...workflow import run_implementation as _run_implementation
 from ...workflow import run_review as _run_review
 from ...workflow import resolve_progress_dir as _resolve_progress_dir
+from ...processes import terminate_process_group
 from .prompting import (
     build_implementation_prompt,
     build_review_prompt,
@@ -54,10 +60,24 @@ CODEX_ERROR_FALLBACK_KEYS = ("text", "error_type", "code")
 CODEX_LINE_BREAK = re.compile(r"\s*[\r\n]+\s*")
 
 
+# Kimi and Claude both default to 3600s; Codex had no bound at all, so a provider that stopped
+# emitting without exiting hung the round and the slot read as "running" with nothing to report.
+DEFAULT_TOTAL_TIMEOUT = 3600.0
+DEFAULT_SHUTDOWN_GRACE = 5.0
+
+
 class CodexBackend:
     name = "codex-flow"
     exec_phase = "codex_exec"
     display_name = "Codex"
+
+    def __init__(
+        self,
+        total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
+        shutdown_grace: float = DEFAULT_SHUTDOWN_GRACE,
+    ) -> None:
+        self.total_timeout = total_timeout
+        self.shutdown_grace = shutdown_grace
 
     def prepare_implementation(self, request: ImplementationRequest) -> PreparedInvocation:
         return PreparedInvocation.transient(
@@ -86,6 +106,8 @@ class CodexBackend:
             sandbox="danger-full-access" if prepared.mode == "implement" else "read-only",
             reporter=reporter,
             on_started=on_started,
+            total_timeout=self.total_timeout,
+            shutdown_grace=self.shutdown_grace,
         )
 
 
@@ -120,6 +142,8 @@ def _invoke_codex(
     sandbox: str,
     reporter: ProgressReporter,
     on_started: Callable[[], None] | None = None,
+    total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
+    shutdown_grace: float = DEFAULT_SHUTDOWN_GRACE,
 ) -> dict:
     if sandbox not in VALID_CODEX_SANDBOXES:
         raise WorkflowViolationError(f"Unsupported Codex sandbox mode: {sandbox}")
@@ -172,6 +196,11 @@ def _invoke_codex(
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
+                # Codex spawns a subprocess per tool call. Without its own session those sit in
+                # codex-flow's process group, where `process.kill()` cannot reach them and
+                # `killpg(process.pid, ...)` finds no such group -- cleanup becomes a silent
+                # no-op and a Codex tool keeps running against the repository after exit.
+                start_new_session=True,
             )
         except OSError as err:
             raise WorkflowViolationError(f"codex exec failed to start: {err}") from err
@@ -195,13 +224,35 @@ def _invoke_codex(
                 daemon=True,
             )
             writer.start()
-            diagnostics = _stream_codex_progress(process.stdout, reporter)
-            return_code = process.wait()
+            deadline = time.monotonic() + total_timeout
+            try:
+                diagnostics = _stream_codex_progress(process.stdout, reporter, deadline)
+                # Bounded too: an unbounded wait here re-opens the hang one step later, with
+                # the stream already at EOF and nothing left to interrupt it.
+                return_code = process.wait(timeout=max(deadline - time.monotonic(), 0))
+            except (CodexTimeout, subprocess.TimeoutExpired) as error:
+                # Terminate and build the record synchronously, on this thread. The record is
+                # the deliverable of this path, so it must exist before the message is formed.
+                record = _terminate(process, shutdown_grace, primary_failed=True)
+                raise WorkflowViolationError(
+                    f"codex exec exceeded its total timeout of {total_timeout:g}s and was "
+                    f"terminated; {record}"
+                ) from error
             writer.join(timeout=1)
         except BaseException:
-            process.kill()
-            process.wait()
             raise
+        finally:
+            # Every outcome, not only the failures: a zero exit followed by a valid response
+            # used to return with no cleanup at all, so a Codex tool subprocess outlived a run
+            # codex-flow had already reported as successful. Kimi and Claude both reap in
+            # `finally` for this reason.
+            record = _terminate(
+                process,
+                shutdown_grace,
+                primary_failed=sys.exc_info()[0] is not None,
+            )
+            if record:
+                reporter.emit("codex_activity", "running", record, activity="cleanup")
         if return_code != 0:
             details = diagnostics.details()
             suffix = f": {details}" if details else ""
@@ -274,10 +325,77 @@ class CodexDiagnostics:
         )
 
 
-def _stream_codex_progress(stdout: Any, reporter: ProgressReporter) -> CodexDiagnostics:
+class CodexTimeout(Exception):
+    """The read passed its deadline. Raised by the reader, handled by `_invoke_codex`."""
+
+
+def _deadline_bounded_lines(stdout: Any, deadline: float | None):
+    """Yield complete lines until EOF, raising CodexTimeout once `deadline` passes."""
+    if deadline is None:
+        yield from stdout
+        return
+    try:
+        descriptor = stdout.fileno()
+    except (AttributeError, io.UnsupportedOperation):
+        # An in-memory stream cannot be selected on and is already finite -- the test fakes
+        # use io.StringIO. A real `codex exec` pipe always has a descriptor, so this branch
+        # never carries a production run and never silently drops the bound.
+        yield from stdout
+        return
+    buffer = b""
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise CodexTimeout()
+        ready, _, _ = select.select([descriptor], [], [], remaining)
+        if not ready:
+            continue
+        chunk = os.read(descriptor, 65536)
+        if not chunk:
+            break
+        buffer += chunk
+        while b"\n" in buffer:
+            line, buffer = buffer.split(b"\n", 1)
+            yield line.decode("utf-8", "replace")
+    if buffer.strip():
+        yield buffer.decode("utf-8", "replace")
+
+
+def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = False) -> str:
+    """Reap the group once and return cleanup's own record of what it did.
+
+    Idempotent by `process.poll()`: `finally` runs after the timeout path has already
+    terminated, and signalling a reaped group twice would race the first call's wait.
+    """
+    if process.poll() is not None and not primary_failed:
+        return ""
+    try:
+        return terminate_process_group(process, grace)
+    except Exception as cleanup_error:
+        if not primary_failed:
+            raise WorkflowViolationError(
+                f"codex process cleanup failed: {cleanup_error}"
+            ) from cleanup_error
+        print(f"codex-flow: process cleanup also failed: {cleanup_error}", file=sys.stderr)
+        return f"cleanup failed: {cleanup_error}"
+
+
+def _stream_codex_progress(
+    stdout: Any,
+    reporter: ProgressReporter,
+    deadline: float | None = None,
+) -> CodexDiagnostics:
+    """Read Codex's event stream, bounded by `deadline` (a `time.monotonic()` value).
+
+    The bound sits on the read, not on the lifetime of the write end. Terminating Codex's
+    process group does not guarantee EOF here: a tool call that `setsid`s out of the group, or
+    any member in uninterruptible sleep, keeps the inherited write end open, and an unbounded
+    `for line in stdout` then never returns -- which is the hang this bound exists to stop.
+    Same shape as `backends/kimi/runner.py`'s reader, which already solves it with `select`.
+    """
     diagnostics = CodexDiagnostics()
     unknown_events = 0
-    for line in stdout:
+    for line in _deadline_bounded_lines(stdout, deadline):
         stripped = line.strip()
         if not stripped:
             continue

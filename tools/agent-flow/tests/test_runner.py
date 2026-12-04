@@ -41,18 +41,44 @@ class _RecordingStdin(io.StringIO):
         return len(text)
 
 
-class _FakeProcess:
+class _ReapableProcess:
+    """The surface `agent_flow.processes.terminate_process_group` actually drives.
+
+    Codex is reaped by process group now, not by `process.kill()`, so a fake that only
+    records a `kill()` call would pass while production signalled nothing. `pid` doubles as
+    the group id, which is what `start_new_session=True` makes true of the real child.
+    """
+
+    pid = 424242
+
+    def poll(self) -> int | None:
+        return self._return_code
+
+    def wait(self, timeout: float | None = None) -> int:
+        return self._return_code
+
+
+class _FakeProcess(_ReapableProcess):
     def __init__(self, stdout_text: str = "", return_code: int = 0) -> None:
         self.stdin = _RecordingStdin()
         self.stdout = io.StringIO(stdout_text)
         self._return_code = return_code
-        self.killed = False
 
-    def wait(self) -> int:
-        return self._return_code
 
-    def kill(self) -> None:
-        self.killed = True
+@pytest.fixture
+def reaped_groups(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    """Record every signal the real cleanup sends, instead of a fake's own kill flag."""
+    sent: list[tuple[int, int]] = []
+
+    def record(group: int, signal_number: int) -> None:
+        sent.append((group, signal_number))
+
+    monkeypatch.setattr("agent_flow.processes.os.killpg", record)
+    monkeypatch.setattr("agent_flow.processes.group_exists", lambda _group: False)
+    # The fake's pid is its own group id, which is what start_new_session=True makes true of a
+    # real child; without this the precondition check short-circuits before any signal.
+    monkeypatch.setattr("agent_flow.processes.os.getpgid", lambda pid: pid)
+    return sent
 
 
 def _install_fake_popen(
@@ -71,12 +97,21 @@ def _install_fake_popen(
         stderr: int,
         text: bool,
         bufsize: int,
+        start_new_session: bool = False,
     ) -> _FakeProcess:
         assert stdin == subprocess.PIPE
         assert stdout == subprocess.PIPE
         assert stderr == subprocess.STDOUT
         assert text is True
         assert bufsize == 1
+        # Asserted here, not in a separate case: Codex spawns a subprocess per tool call, and
+        # without its own session those sit in codex-flow's process group where neither
+        # `process.kill()` nor `killpg(process.pid, ...)` can reach them. Every fake launch in
+        # this file therefore proves the launch stays group-leading.
+        assert start_new_session is True, (
+            "codex exec launched without start_new_session=True — its tool subprocesses would "
+            "outlive codex-flow"
+        )
         on_start(command)
         process = _FakeProcess(stdout_text, return_code)
         spawned.append(process)
@@ -924,7 +959,7 @@ def test_run_review_keeps_a_stale_output_file_when_codex_never_starts(
 
 
 def test_run_review_kills_codex_when_the_stale_output_cannot_be_removed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reaped_groups: list[tuple[int, int]]
 ) -> None:
     """Codex is already running by then; escaping without reaping it leaves it on the repo."""
     repository = tmp_path / "repo"
@@ -940,7 +975,9 @@ def test_run_review_kills_codex_when_the_stale_output_cannot_be_removed(
     with pytest.raises(OSError):
         run_review(request)
 
-    assert processes[0].killed
+    assert (
+        reaped_groups and reaped_groups[0][0] == processes[0].pid
+    ), "cleanup signalled no process group — a Codex tool subprocess would outlive the run"
 
 
 def test_run_review_reports_a_legacy_task_complete_error(
@@ -1120,7 +1157,7 @@ def test_run_review_reports_a_codex_binary_that_cannot_start(
 
 
 def test_run_review_reaps_codex_when_it_exposes_no_streams(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reaped_groups: list[tuple[int, int]]
 ) -> None:
     """The process started, so it must be reaped and the stale output must not survive it."""
     repository = tmp_path / "repo"
@@ -1131,18 +1168,10 @@ def test_run_review_reaps_codex_when_it_exposes_no_streams(
     request = tmp_path / "review.md"
     _write_review_request(request, repository)
 
-    class _StreamlessProcess:
+    class _StreamlessProcess(_ReapableProcess):
         stdin = None
         stdout = None
-
-        def __init__(self) -> None:
-            self.killed = False
-
-        def wait(self) -> int:
-            return 1
-
-        def kill(self) -> None:
-            self.killed = True
+        _return_code = 1
 
     spawned: list[_StreamlessProcess] = []
 
@@ -1157,7 +1186,9 @@ def test_run_review_reaps_codex_when_it_exposes_no_streams(
         run_review(request)
 
     assert "did not expose expected process streams" in str(excinfo.value)
-    assert spawned[0].killed
+    assert (
+        reaped_groups and reaped_groups[0][0] == spawned[0].pid
+    ), "cleanup signalled no process group — a Codex tool subprocess would outlive the run"
     assert not stale.exists()
 
 

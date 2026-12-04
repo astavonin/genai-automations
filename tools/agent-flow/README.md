@@ -142,6 +142,8 @@ are permanent — re-running unchanged will not help.
 | `codex exec completed without producing a final response.` | Codex exited cleanly without writing its structured answer |
 | `codex exec returned invalid JSON output.` | The final message was not JSON |
 | `codex exec returned a non-object JSON response.` | The final message was JSON but not an object |
+| `codex process cleanup failed: <error>` | Reaping Codex's process group raised, on a run that otherwise succeeded. The review is not published — a tool subprocess may still be running against the repository |
+| `codex exec exceeded its total timeout of <N>s and was terminated; <cleanup record>` | Codex outlived its total timeout, fixed at 3600s. **There is no CLI flag for it** — `codex-flow`'s argv is pinned by `tests/verify-codex-flow-contract.sh`, so the bound lives in `backends/codex/runner.py` → `DEFAULT_TOTAL_TIMEOUT` and changing it means editing that constant, not passing an option. The watchdog terminated its process group, which ends the blocking read of its stdout. The cleanup record names the signals sent and whether the group ended — a `still present` or `cleanup incomplete` record means a Codex tool subprocess may have outlived the run |
 
 `failed to start` is the only one that leaves a previous run's output intact; the rest run after
 Codex started, which is when that file is removed.
