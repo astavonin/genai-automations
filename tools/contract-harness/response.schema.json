@@ -1,7 +1,6 @@
 {
-  "$schema": "single-round-response-v1",
   "type": "object",
-  "required": ["outcome", "findings", "requirement_coverage", "verification_gaps"],
+  "required": ["outcome", "findings", "requirement_coverage", "verification_gaps", "decline_reason"],
   "additionalProperties": false,
   "properties": {
     "outcome": {"type": "string", "enum": ["completed_findings", "empty", "declined"]},

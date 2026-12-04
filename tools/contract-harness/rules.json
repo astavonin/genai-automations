@@ -87,11 +87,10 @@
   "fingerprint": {
     "round_inputs": ["raw_request", "normalized_prompt", "snapshot_manifest", "response_schema_version"],
     "slot_inputs": ["round_identity", "provider_flags", "cli_version", "model", "nonsecret_config", "profile_resources"],
-    "manifest_entry_fields": ["path", "type", "mode", "size", "sha256", "link_target", "disposition"],
-    "unknown_identity": {"fresh": true}
+    "manifest_entry_fields": ["path", "type", "mode", "size", "sha256", "link_target", "disposition"]
   },
   "status": {
-    "required_fields": ["issue", "run", "phase", "providers", "verdict", "blockers", "next", "artifact", "verification_gaps"],
+    "required_fields": ["issue", "run", "phase", "providers", "verdict", "blockers", "next", "artifact", "artifact_digest", "verification_gaps"],
     "missing": "NO ACTIVE WORKFLOW",
     "terminal_next": "none"
   },
@@ -104,6 +103,7 @@
     "kimi": {
       "prompt_channel": "devnull",
       "prompt_bootstrap": true,
+      "prompt_file": "run-dir/authoritative-prompt.md",
       "required_flags": ["--prompt", "--agent-file", "--skills-dir", "--output-format", "--add-dir"]
     },
     "codex": {
@@ -120,25 +120,31 @@
     },
     "raw_output_owner": "supervisor, outside disposable per-slot scratch"
   },
+  "retention": {
+    "allowed_states": ["Complete", "Stopped"],
+    "reclaimable_classes": ["snapshot_payload", "scratch"]
+  },
   "case_requirements": {
     "request-positive": ["request.valid", "request.valid-exclusion", "request.internal-symlink", "request.ledger", "request.comma-label", "request.literal-none"],
-    "request-negative": ["request.missing", "request.duplicate", "request.traversal", "request.alias", "request.support-symlink", "request.support-directory", "request.support-special", "request.absolute-support", "request.enum", "request.unknown", "request.unquoted", "request.mismatched-backtick", "request.unknown-bold-field", "request.duplicate-exclusion", "request.separator-missing", "request.separator-leading", "request.separator-trailing", "request.separator-repeated", "request.read-failure", "request.unsupported-schema"],
+    "request-negative": ["request.missing", "request.duplicate", "request.traversal", "request.alias", "request.support-symlink", "request.support-directory", "request.support-special", "request.absolute-support", "request.enum", "request.unknown", "request.unquoted", "request.mismatched-backtick", "request.unknown-bold-field", "request.duplicate-exclusion", "request.separator-missing", "request.separator-leading", "request.separator-trailing", "request.separator-repeated", "request.read-failure", "request.unsupported-schema", "request.missing-ledger", "request.empty-ledger", "request.malformed-ledger", "request.missing-design", "request.design-directory"],
     "response-positive": ["response.completed", "response.empty", "response.declined", "response.excluded-deferred", "response.normalized-deferred", "response.exact", "response.multibyte-exact", "response.array-exact", "response.string-exact"],
     "response-negative": ["response.empty-gap", "response.unlisted-deferred", "response.completed-no-coverage", "response.only-excluded-coverage", "response.only-excluded-coverage-casefold", "response.completed-empty", "response.declined-no-reason", "response.unknown-field", "response.missing-recommendation", "response.invalid-severity", "response.invalid-json", "response.invalid-utf8", "response.empty-bytes", "response.non-object", "response.wrong-type", "response.excessive-nesting", "response.parser-memory-error", "response.oversize", "response.array-overflow", "response.string-overflow"],
     "transport-precedence": ["response.healthy", "response.start-deadline", "response.deadline-nonzero", "response.nonzero-missing", "response.missing", "response.oversize-precedence", "response.invalid-precedence", "response.capture-overflow"],
     "request-bound-exclusions": ["response.caller-exclusion-bypass"],
-    "slot-verdicts": ["slots.all-empty", "slots.low-complete", "slots.low-gap", "slots.low-visible-gaps", "slots.medium", "slots.high", "slots.critical", "slots.excluded-deferred", "slots.one-critical", "slots.mixed-completed-empty", "slots.conflicting-coverage"],
+    "slot-verdicts": ["slots.all-empty", "slots.low-complete", "slots.low-gap", "slots.low-visible-gaps", "slots.medium", "slots.high", "slots.critical", "slots.excluded-deferred", "slots.one-critical", "slots.mixed-completed-empty"],
     "slot-incomplete": ["slots.missing", "slots.declined", "slots.failed", "slots.timeout", "slots.malformed", "slots.mismatch", "slots.request-mutation", "slots.manifest-mutation", "slots.prompt-mutation", "slots.flags-mutation"],
     "state-positive": ["state.happy", "state.full-verdict-path", "state.provider-resume", "state.publication-resume", "state.preparation-failure-resume", "state.new-run", "state.reconcile", "state.reconcile-complete-slots", "state.dead-preparing-resume", "state.dead-finalizing-resume", "state.snapshot-mutation", "state.stop", "state.live-holder-stop", "state.concurrent-lease", "state.exact-provider-resume"],
-    "state-negative": ["state.incomplete-publish-refused", "state.malformed-resume-refused", "state.identity-mismatch-resume-refused", "state.internal-external-refused", "state.second-resume-refused", "state.active-review-refused", "state.live-holder-resume-refused", "state.live-holder-review-refused", "state.stop-idle-refused", "state.terminal-refusals", "state.not-dead-resume-refused", "state.cleanup-failure"],
-    "artifact-positive": ["artifact.create-adopt", "artifact.legacy-outside-issue"],
-    "artifact-negative": ["artifact.missing-field", "artifact.non-uuid", "artifact.missing-status", "artifact.missing-body", "artifact.wrong-path", "artifact.foreign-content", "artifact.foreign-identity", "artifact.foreign-kind", "artifact.foreign-repository", "artifact.foreign-issue", "artifact.foreign-basis", "artifact.symlink", "artifact.directory", "artifact.reserved", "artifact.traversal", "artifact.reserved-symlink-ancestor", "artifact.repository-escape", "artifact.resolved-escape"],
+    "state-negative": ["state.incomplete-publish-refused", "state.malformed-resume-refused", "state.identity-mismatch-resume-refused", "state.internal-external-refused", "state.second-resume-refused", "state.active-review-refused", "state.live-holder-resume-refused", "state.live-holder-review-refused", "state.stop-idle-refused", "state.terminal-refusals", "state.not-dead-resume-refused", "state.cleanup-failure", "state.noncurrent-resume-refused"],
+    "artifact-positive": ["artifact.create-adopt", "artifact.legacy-outside-issue", "artifact.legacy-inside-issue"],
+    "artifact-negative": ["artifact.missing-field", "artifact.non-uuid", "artifact.missing-status", "artifact.missing-body", "artifact.wrong-path", "artifact.foreign-content", "artifact.foreign-identity", "artifact.foreign-kind", "artifact.foreign-repository", "artifact.foreign-issue", "artifact.foreign-basis", "artifact.symlink", "artifact.symlink-round-reviews-ancestor", "artifact.symlink-run-ancestor", "artifact.directory", "artifact.reserved", "artifact.traversal", "artifact.reserved-symlink-ancestor", "artifact.reserved-via-resolved-symlink", "artifact.repository-escape", "artifact.resolved-escape"],
     "fingerprint-positive": ["fingerprint.canonical", "fingerprint.all-inputs", "fingerprint.prompt"],
     "fingerprint-negative": ["fingerprint.empty-identity", "fingerprint.missing-input", "fingerprint.duplicate-path", "fingerprint.normalized-alias", "fingerprint.mode-type-link", "fingerprint.unknown", "fingerprint.secret-input"],
-    "status-cli-positive": ["status.active", "status.complete", "status.stopped", "status.current-run", "status.gaps", "cli.neutral", "cli.legacy", "cli.precedence"],
-    "status-cli-negative": ["status.missing", "status.mismatch", "status.stale-valid-pointer", "cli.internal", "cli.unknown"],
+    "status-cli-positive": ["status.active", "status.complete", "status.stopped", "status.current-run", "status.gaps", "status.missing-explicit", "status.provider-free", "cli.neutral", "cli.legacy", "cli.precedence", "cli.stop-active-run"],
+    "status-cli-negative": ["status.missing", "status.mismatch", "status.stale-valid-pointer", "status.pointer-digest-mismatch", "status.missing-required-field", "cli.internal", "cli.internal-overlap", "cli.unknown", "cli.stop-noncurrent-run"],
+    "retention-positive": ["retention.complete", "retention.stopped"],
+    "retention-negative": ["retention.running", "retention.blocked"],
     "process-bounds": ["process.defaults", "process.total-timeout", "process.idle-timeout", "process.within-bounds", "process.heartbeat-reset", "process.invalid-zero", "process.invalid-order", "process.total-above", "process.shutdown-zero", "process.shutdown-above", "process.capture-equal-response", "process.capture-above", "process.cleanup-failure"],
     "snapshot-mutation": ["snapshot.unchanged", "snapshot.content", "snapshot.mode", "snapshot.type", "snapshot.link", "snapshot.added", "snapshot.removed", "snapshot.live-edit", "snapshot.external-source-link"],
-    "provider-transport": ["transport.kimi", "transport.codex", "transport.claude-variadic", "transport.missing-sandbox", "transport.codex-disable", "transport.codex-missing-output", "transport.claude-positional-prompt", "transport.claude-no-safe-mode", "transport.kimi-no-prompt", "transport.kimi-stdin"]
+    "provider-transport": ["transport.kimi", "transport.codex", "transport.claude-variadic", "transport.missing-sandbox", "transport.codex-disable", "transport.codex-missing-output", "transport.claude-positional-prompt", "transport.claude-no-safe-mode", "transport.kimi-no-prompt", "transport.kimi-stdin", "transport.kimi-prompt-missing", "transport.kimi-prompt-mutated", "transport.kimi-prompt-redirected"]
   }
 }

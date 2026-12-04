@@ -1,6 +1,10 @@
 # Kimi Workflow Scope
 
-Kimi is an implementation and independent review partner alongside Codex and Claude. Kimi owns explicitly Kimi-led orchestration under `REVIEW-PROTOCOL.md`; the existing Claude workflow remains unchanged and usable as fallback.
+Kimi is an implementation and independent review partner alongside Codex and Claude. Kimi owns explicitly Kimi-led orchestration under `~/.kimi-code/REVIEW-PROTOCOL.md` (repository source: `platforms/kimi/REVIEW-PROTOCOL.md`); the existing Claude workflow remains unchanged and usable as fallback.
+
+## Design
+
+Use the `designer` agent for architecture and implementation design authoring. The main Kimi orchestrator owns scope, phase gates, review dispatch, and user decisions. For Kimi-specific workflows, Kimi also remains design owner and independently verifies provider/API assumptions rather than accepting the designer's candidate unchecked. The designer writes documentation and design-stage contracts only; it does not implement production code or run review loops.
 
 ## Implementation
 
@@ -15,6 +19,8 @@ Read `skills/domains/testing/SKILL.md` before writing tests. Use behavior-focuse
 For a failure that actually occurred, read `skills/workflows/regression-test/SKILL.md` before fixing it. The fix and symptom-reproducing test are one deliverable. Resolve the issue folder first, record the ledger entry, demonstrate red/green evidence or honestly record why red was not demonstrated, and never defer the regression test.
 
 ## Review
+
+Before orchestrating a Kimi-led design or code review loop, read and apply `~/.kimi-code/REVIEW-PROTOCOL.md`. It is the sole current protocol authority. Planning observations and archived snapshots are evidence, not current rules. A provider assigned one review slot follows its request and does not orchestrate the surrounding loop.
 
 Review only when assigned. Do not modify implementation files during review. Read `skills/reviewer/`, `domains/quality-attributes/`, `domains/code-quality/`, `domains/testing/`, and the relevant language skill. Evaluate correctness, regressions, all eight quality attributes, requirement coverage, test quality, caller-level failure behavior, observed-failure regression coverage, and on-device verification where applicable. Locate findings by file and symbol, or by document section and finding ID. Incorrect runtime behavior requires a concrete regression-test proposal.
 

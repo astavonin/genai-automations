@@ -52,7 +52,9 @@ def request_markdown(exclusions: str = "None") -> str:
         "**Issue Folder:** `/repo/planning/issue`\n"
         "**Review Kind:** design\n"
         "**Supporting Documents:** None\n"
-        f"**Exclusions:** {exclusions}\n"
+        f"**Exclusions:** {exclusions}\n\n"
+        "## Observed-Failure Ledger\n\n"
+        "No ledger exists for this work.\n"
     )
 
 
@@ -61,8 +63,10 @@ def slot_case(harness, identifier: str, **changes):
 
 
 def test_request_parser_preserves_ledger_and_quoted_label_content(harness):
-    text = request_markdown("`goal,with,commas`") + (
-        "\n## Observed-Failure Ledger\n\n~~~markdown\n**Status:** open\n~~~\n"
+    text = request_markdown("`goal,with,commas`").replace(
+        "No ledger exists for this work.",
+        "~~~markdown\n## 2026-12-03 Example\n**Status:** open\n"
+        "**Evidence:** preserved\n~~~",
     )
     parsed = harness.parse_markdown_request(text)
     assert parsed["review_kind"] == "design"
@@ -357,6 +361,7 @@ def test_artifact_mismatch_status_is_unpublished_and_actionable(harness, rules, 
     case = copy.deepcopy(
         next(case for case in cases["status"] if case["id"] == "status.mismatch")
     )
+    case["record"]["artifact_digest"] = hashlib.sha256(b"expected").hexdigest()
     result = harness.render_status(case, rules)
     assert "Phase: Blocked" in result["text"]
     assert "Verdict: UNPUBLISHED" in result["text"]
@@ -404,6 +409,7 @@ def test_request_validation_rejects_external_support_link_and_accepts_internal_l
     repository = tmp_path / "repo"
     issue = repository / "issue"
     issue.mkdir(parents=True)
+    (issue / "design.md").write_text("design", encoding="utf-8")
     (repository / "actual.md").write_text("evidence", encoding="utf-8")
     (repository / "internal-link").symlink_to(repository / "actual.md")
     outside = tmp_path / "outside"
@@ -427,6 +433,7 @@ def test_request_read_failure_is_reported_before_snapshot_or_artifact_writes(
     repository = tmp_path / "repo"
     issue = repository / "issue"
     issue.mkdir(parents=True)
+    (issue / "design.md").write_text("design", encoding="utf-8")
     (repository / "actual.md").write_text("evidence", encoding="utf-8")
     request = harness.parse_markdown_request(request_markdown())
     request.update(
@@ -569,3 +576,300 @@ def test_harness_entrypoint_reports_every_registered_case_as_executed(
     assert set(report["executed_case_ids"]) == required
     assert report["executed_case_count"] == len(required)
     assert report["unexecuted_registered_cases"] == []
+
+
+def test_request_ledger_requires_entries_or_explicit_absence(harness):
+    with pytest.raises(ValueError, match="exactly one"):
+        harness.parse_markdown_request(
+            request_markdown().replace(
+                "\n## Observed-Failure Ledger\n\nNo ledger exists for this work.\n",
+                "",
+            )
+        )
+    with pytest.raises(ValueError, match="empty"):
+        harness.parse_markdown_request(
+            request_markdown().replace("No ledger exists for this work.", "")
+        )
+    with pytest.raises(ValueError, match="Evidence"):
+        harness.parse_markdown_request(
+            request_markdown().replace(
+                "No ledger exists for this work.",
+                "~~~markdown\n## 2026-12-03 Example\n**Status:** open\n~~~",
+            )
+        )
+    assert harness.parse_markdown_request(request_markdown())["review_kind"] == "design"
+
+
+@pytest.mark.integration
+def test_design_source_must_be_a_readable_regular_file(harness, tmp_path):
+    repository = tmp_path / "repo"
+    issue = repository / "issue"
+    issue.mkdir(parents=True)
+    request = harness.parse_markdown_request(request_markdown())
+    request.update(repository=str(repository), issue_folder=str(issue))
+    schema = harness.load("request.schema.json")
+    assert "design is not a regular readable file" in harness.validate_request(
+        request, schema
+    )
+    (issue / "design.md").mkdir()
+    assert "design is not a regular readable file" in harness.validate_request(
+        request, schema
+    )
+    (issue / "design.md").rmdir()
+    (issue / "design.md").write_text("design", encoding="utf-8")
+    assert not harness.validate_request(request, schema)
+
+
+def test_response_schema_uses_required_decline_reason_sentinel(
+    harness, rules, response_schema
+):
+    assert "$schema" not in response_schema
+    assert "decline_reason" in response_schema["required"]
+    for kind in ("completed", "empty", "declined"):
+        response = harness.base_response(kind)
+        assert not harness.validate_response(
+            response, response_schema, rules, harness.request_context([])
+        )
+
+
+def test_noncurrent_resume_refuses_before_launch(harness, rules):
+    context = {
+        "current": False,
+        "blocked_cause": "provider",
+        "recovery_used": False,
+        "identity": "match",
+        "failure_only": True,
+    }
+    result = harness.apply_transition(
+        rules, "Blocked", "review_resume", context, external=True
+    )
+    assert result["refused"] is True
+    assert result["launch"] is False
+    assert result["next"] == "Blocked"
+    context["current"] = True
+    assert (
+        harness.apply_transition(
+            rules, "Blocked", "review_resume", context, external=True
+        )["launch"]
+        is True
+    )
+
+
+def test_duplicate_case_registrations_fail_within_and_across_groups(
+    harness, rules, cases
+):
+    required = {
+        identifier
+        for identifiers in rules["case_requirements"].values()
+        for identifier in identifiers
+    }
+    harness.EXECUTED.update(required)
+    within = copy.deepcopy(rules)
+    within["case_requirements"]["request-positive"].append("request.valid")
+    with pytest.raises(AssertionError, match="Duplicate case registration"):
+        harness.check_coverage(cases, within)
+    across = copy.deepcopy(rules)
+    across["case_requirements"]["request-negative"].append("request.valid")
+    with pytest.raises(AssertionError, match="Duplicate case registration"):
+        harness.check_coverage(cases, across)
+
+
+def test_internal_event_overlap_remains_refused_even_when_neutral(harness, rules):
+    active = copy.deepcopy(rules)
+    active["internal_events"].append("status")
+    assert harness.dispatch("status", active) == "refuse"
+    active["cli"]["internal_events_external"] = True
+    assert harness.dispatch("status", active) == "neutral"
+
+
+def test_retention_and_stop_run_guards(harness, rules):
+    assert harness.reclaimable_classes("Complete", rules) == [
+        "snapshot_payload",
+        "scratch",
+    ]
+    assert harness.reclaimable_classes("Running", rules) == []
+    assert harness.reclaimable_classes("Blocked", rules) == []
+    assert harness.select_stop_run("run-a", "run-a") == "run-a"
+    with pytest.raises(AssertionError, match="not active"):
+        harness.select_stop_run("run-a", "run-b")
+
+
+def test_kimi_invocation_binds_bootstrap_to_exact_prompt_digest(harness, rules):
+    invocation = harness.provider_invocation("kimi", rules)
+    bootstrap = invocation["argv"][invocation["argv"].index("--prompt") + 1]
+    assert str(invocation["prompt_path"]) in bootstrap
+    assert invocation["prompt_path"] == Path("run-dir/authoritative-prompt.md")
+    assert (
+        hashlib.sha256(invocation["prompt_bytes"]).hexdigest()
+        == invocation["prompt_digest"]
+    )
+
+
+def write_status_state(
+    harness, root: Path, record: dict, artifact_content: bytes = b"artifact"
+):
+    if record["phase"] == "Complete":
+        record["artifact_digest"] = hashlib.sha256(b"artifact").hexdigest()
+        artifact = root / "review.md"
+        artifact.write_bytes(artifact_content)
+        record["artifact"] = str(artifact)
+    else:
+        record["artifact_digest"] = None
+    runs = [{"run": record["run"], "created_at": 1, "state": record}]
+    (root / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+    pointer = {"run": record["run"], "state_digest": harness.digest(record)}
+    (root / "current-run.json").write_text(json.dumps(pointer), encoding="utf-8")
+    return runs, pointer
+
+
+@pytest.mark.integration
+def test_status_composes_real_pointer_state_and_artifact_files(
+    harness, rules, tmp_path
+):
+    record = {
+        "issue": "issue",
+        "run": "run-a",
+        "phase": "Complete",
+        "providers": ["kimi", "codex", "claude"],
+        "verdict": "COMPLETE",
+        "blockers": [],
+        "next": "none",
+        "verification_gaps": 0,
+        "artifact": "review.md",
+    }
+    runs, pointer = write_status_state(harness, tmp_path, record)
+    result = harness.status_from_files(
+        tmp_path / "current-run.json", tmp_path / "runs.json", rules, True
+    )
+    assert "Phase: Complete" in result["text"]
+    assert result["artifact_presented"] is True
+
+    newer = dict(
+        record,
+        run="run-b",
+        phase="Running",
+        providers=["kimi"],
+        verdict="pending",
+        next="aggregate",
+        artifact="not published",
+        artifact_digest=None,
+    )
+    runs.append({"run": "run-b", "created_at": 2, "state": newer})
+    (tmp_path / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+    (tmp_path / "current-run.json").write_text(json.dumps(pointer), encoding="utf-8")
+    result = harness.status_from_files(
+        tmp_path / "current-run.json", tmp_path / "runs.json", rules, True
+    )
+    assert "Phase: Blocked" in result["text"]
+    assert result["artifact_presented"] is False
+
+    runs.pop()
+    (tmp_path / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+    (tmp_path / "review.md").write_bytes(b"wrong")
+    result = harness.status_from_files(
+        tmp_path / "current-run.json", tmp_path / "runs.json", rules, True
+    )
+    assert "Verdict: UNPUBLISHED" in result["text"]
+
+    record["providers"] = ["kimi"]
+    pointer["state_digest"] = harness.digest(record)
+    (tmp_path / "runs.json").write_text(json.dumps(runs), encoding="utf-8")
+    (tmp_path / "current-run.json").write_text(json.dumps(pointer), encoding="utf-8")
+    result = harness.status_from_files(
+        tmp_path / "current-run.json", tmp_path / "runs.json", rules, True
+    )
+    assert "Complete run lacks required providers" in result["text"]
+    assert result["artifact_presented"] is False
+
+
+@pytest.mark.integration
+def test_missing_explicit_status_does_not_import_providers(
+    harness, rules, tmp_path, monkeypatch
+):
+    (tmp_path / "runs.json").write_text("[]", encoding="utf-8")
+    original_import = __import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name.startswith(("agent_flow.backends", "subprocess")):
+            raise AssertionError("provider import attempted")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.__import__", guarded_import)
+    result = harness.status_from_files(
+        tmp_path / "current-run.json", tmp_path / "runs.json", rules, True
+    )
+    assert result == {
+        "text": "NO ACTIVE WORKFLOW",
+        "emit_final": True,
+        "artifact_presented": False,
+    }
+    with pytest.raises(AssertionError, match="provider import"):
+        guarded_import("agent_flow.backends.kimi")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("target", ["round-reviews", "run", "destination"])
+def test_artifact_rejects_symlink_ancestors_and_destination(
+    harness, rules, tmp_path, target
+):
+    repository = tmp_path / "repo"
+    issue = repository / "issue"
+    issue.mkdir(parents=True)
+    external = tmp_path / "external"
+    external.mkdir()
+    identity = artifact_identity(repository, issue)
+    artifact = harness.render_artifact(
+        identity,
+        "COMPLETE",
+        rules["artifact"]["identity_fields"],
+        rules["artifact"]["status_values"],
+        rules["artifact"]["required_body"],
+    )
+    destination = issue / "round-reviews" / f"run-{identity['run']}" / "review.md"
+    if target == "round-reviews":
+        (issue / "round-reviews").symlink_to(external, target_is_directory=True)
+        (external / f"run-{identity['run']}").mkdir()
+    elif target == "run":
+        (issue / "round-reviews").mkdir()
+        (issue / "round-reviews" / f"run-{identity['run']}").symlink_to(
+            external, target_is_directory=True
+        )
+    else:
+        destination.parent.mkdir(parents=True)
+        actual = external / "review.md"
+        actual.write_text(artifact, encoding="utf-8")
+        destination.symlink_to(actual)
+    assert (
+        harness.create_once(
+            destination,
+            artifact,
+            identity,
+            rules["artifact"]["identity_fields"],
+            rules["artifact"]["status_values"],
+            rules["artifact"]["required_body"],
+        )
+        == "foreign"
+    )
+    if target == "destination":
+        assert (external / "review.md").read_text(encoding="utf-8") == artifact
+    else:
+        assert not (external / "review.md").exists()
+        assert not (external / f"run-{identity['run']}" / "review.md").exists()
+
+
+@pytest.mark.integration
+def test_legacy_guard_checks_resolved_reserved_alias_and_positive_control(
+    harness, rules, tmp_path
+):
+    repository = tmp_path / "repo"
+    issue = repository / "issue"
+    issue.mkdir(parents=True)
+    reserved = issue / "round-reviews"
+    reserved.mkdir()
+    (issue / "ordinary").symlink_to(reserved, target_is_directory=True)
+    assert harness.reserved_destination(
+        repository, issue / "ordinary" / "review.md", "round-reviews"
+    )
+    assert not harness.reserved_destination(
+        repository, issue / "review.md", "round-reviews"
+    )

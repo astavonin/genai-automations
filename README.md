@@ -163,7 +163,8 @@ Codex is invoked from Claude via `/codex-implement` and `/codex-review`, which u
 | Path | Contents |
 |------|----------|
 | `AGENTS.md` | Implementation and independent review scope and workflow boundaries |
-| `agents/` | Coder, reviewer, and DevOps profiles |
+| `REVIEW-PROTOCOL.md` | Canonical bounded three-provider design/code review protocol, installed as `~/.kimi-code/REVIEW-PROTOCOL.md` |
+| `agents/` | Designer, coder, reviewer, and DevOps profiles |
 | `config.toml.example` | Sanitized model, `yolo` permission mode, Kimi-owned skills, and broad Claude/Codex command approvals |
 
 Kimi's live provider configuration, OAuth, MCP, sessions, credentials, and logs are excluded from backup. Merge `config.toml.example` manually rather than overwriting live OAuth state.
@@ -176,7 +177,7 @@ Run `kimi-flow login` once to authenticate the isolated headless Kimi home. Kimi
 
 ### Contract Harness (`tools/contract-harness/`)
 
-Executable design-contract schemas, rules, cases, and an independent pytest suite for the single-round review design. Run `python tools/contract-harness/check.py` and `pytest tools/contract-harness/tests/` from the repository root.
+Executable design-contract schemas, rules, cases, and an independent pytest suite for the single-round review design. See [its README](tools/contract-harness/README.md) for the distinction between the text review protocol, this self-authored executable specification, and production `agent-flow`. Run `python tools/contract-harness/check.py` and `pytest tools/contract-harness/tests/` from the repository root.
 
 ### Sync Script (`sync-configs.sh`)
 

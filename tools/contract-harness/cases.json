@@ -4,12 +4,12 @@
     {
       "id": "request.valid",
       "valid": true,
-      "markdown": "# Round Review Request — example\n**Repository:** `/repo`\n**Issue Folder:** `/repo/planning/issue`\n**Review Kind:** design\n**Supporting Documents:** `planning/issue/a.md`, `planning/issue/b.md`\n**Exclusions:** None\n"
+      "markdown": "# Round Review Request — example\n**Repository:** `/repo`\n**Issue Folder:** `/repo/planning/issue`\n**Review Kind:** design\n**Supporting Documents:** `planning/issue/a.md`, `planning/issue/b.md`\n**Exclusions:** None\n\n## Observed-Failure Ledger\n\nNo ledger exists for this work.\n"
     },
     {
       "id": "request.valid-exclusion",
       "valid": true,
-      "markdown": "# Round Review Request — example\n**Repository:** `/repo`\n**Issue Folder:** `/repo/planning/issue`\n**Review Kind:** design\n**Supporting Documents:** None\n**Exclusions:** `non-goal`\n"
+      "markdown": "# Round Review Request — example\n**Repository:** `/repo`\n**Issue Folder:** `/repo/planning/issue`\n**Review Kind:** design\n**Supporting Documents:** None\n**Exclusions:** `non-goal`\n\n## Observed-Failure Ledger\n\nNo ledger exists for this work.\n"
     },
     {"id": "request.missing", "valid": false, "remove": "review_kind"},
     {"id": "request.duplicate", "valid": false, "duplicate_markdown_field": "Review Kind"},
@@ -34,7 +34,12 @@
     {"id": "request.separator-trailing", "valid": false, "separator": "trailing"},
     {"id": "request.separator-repeated", "valid": false, "separator": "repeated"},
     {"id": "request.read-failure", "valid": false, "read_failure": true},
-    {"id": "request.unsupported-schema", "valid": false, "unsupported_schema": true}
+    {"id": "request.unsupported-schema", "valid": false, "unsupported_schema": true},
+    {"id": "request.missing-ledger", "valid": false, "missing_ledger": true},
+    {"id": "request.empty-ledger", "valid": false, "empty_ledger": true},
+    {"id": "request.malformed-ledger", "valid": false, "malformed_ledger": true},
+    {"id": "request.missing-design", "valid": false, "mutate": {"issue_folder": "/repo/planning/missing"}},
+    {"id": "request.design-directory", "valid": false, "mutate": {"issue_folder": "/repo/planning/dir-issue"}}
   ],
   "response": [
     {"id": "response.completed", "base": "completed", "valid": true},
@@ -87,7 +92,6 @@
     {"id": "slots.excluded-deferred", "kind": "all_empty", "coverage": "deferred", "excluded": ["non-goal"], "complete": true, "verdict": "COMPLETE"},
     {"id": "slots.one-critical", "kind": "heterogeneous", "overrides": {"kimi": {"severity": "Critical"}, "codex": {"severity": null}, "claude": {"severity": null}}, "complete": true, "verdict": "REJECTED"},
     {"id": "slots.mixed-completed-empty", "kind": "heterogeneous", "overrides": {"kimi": {"severity": "Low"}, "codex": {"severity": null}, "claude": {"severity": "Low"}}, "complete": true, "verdict": "COMPLETE"},
-    {"id": "slots.conflicting-coverage", "kind": "heterogeneous", "overrides": {"kimi": {"coverage": "covered"}, "codex": {"coverage": "gap"}, "claude": {"coverage": "covered"}}, "complete": false, "verdict": "UNPUBLISHED"},
     {"id": "slots.missing", "kind": "missing", "complete": false, "verdict": "UNPUBLISHED"},
     {"id": "slots.declined", "kind": "declined", "complete": false, "verdict": "UNPUBLISHED"},
     {"id": "slots.failed", "kind": "failed", "complete": false, "verdict": "UNPUBLISHED"},
@@ -226,6 +230,10 @@
         {"state": "Running", "command": "stop", "context": {"cleanup_success": false}, "next": "Blocked"},
         {"state": "Blocked", "command": "review_resume", "context": {"blocked_cause": "cleanup", "cleanup_success": true}, "next": "Stopped", "consume_recovery": false}
       ]
+    },
+    {
+      "id": "state.noncurrent-resume-refused",
+      "steps": [{"state": "Blocked", "command": "review_resume", "context": {"current": false, "blocked_cause": "provider", "recovery_used": false, "identity": "match", "failure_only": true}, "refused": true, "next_action": "current run"}]
     }
   ],
   "artifact": [
@@ -233,8 +241,11 @@
     {"id": "artifact.foreign-identity", "operation": "foreign_field", "field": "run"},
     {"id": "artifact.foreign-kind", "operation": "foreign_field", "field": "review_kind"},
     {"id": "artifact.symlink", "operation": "symlink"},
+    {"id": "artifact.symlink-round-reviews-ancestor", "operation": "symlink_ancestor", "target": "round-reviews"},
+    {"id": "artifact.symlink-run-ancestor", "operation": "symlink_ancestor", "target": "run"},
     {"id": "artifact.directory", "operation": "directory"},
     {"id": "artifact.legacy-outside-issue", "operation": "guard", "path": "/repo/other/review.md", "reserved": false},
+    {"id": "artifact.legacy-inside-issue", "operation": "guard", "path": "/repo/issue/review.md", "reserved": false},
     {"id": "artifact.reserved", "operation": "guard", "path": "/repo/planning/issue/round-reviews/run-1/review.md", "reserved": true},
     {"id": "artifact.traversal", "operation": "guard", "path": "/repo/planning/issue/x/../round-reviews/run-1/review.md", "reserved": true},
     {"id": "artifact.missing-field", "operation": "missing_field"},
@@ -248,7 +259,8 @@
     {"id": "artifact.foreign-issue", "operation": "foreign_field", "field": "issue"},
     {"id": "artifact.reserved-symlink-ancestor", "operation": "reserved_symlink"},
     {"id": "artifact.repository-escape", "operation": "guard", "path": "/outside/review.md", "reserved": true},
-    {"id": "artifact.resolved-escape", "operation": "resolved_escape"}
+    {"id": "artifact.resolved-escape", "operation": "resolved_escape"},
+    {"id": "artifact.reserved-via-resolved-symlink", "operation": "resolved_reserved"}
   ],
   "fingerprint": [
     {"id": "fingerprint.canonical", "operation": "canonical"},
@@ -275,21 +287,28 @@
     {"id": "fingerprint.normalized-alias", "operation": "normalized_alias"}
   ],
   "status": [
-    {"id": "status.active", "record": {"issue": "issue", "run": "run-1", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Running", "emit_final": true},
-    {"id": "status.complete", "explicit": true, "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi", "codex", "claude"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-1/review.md"}, "expected": "Complete", "emit_final": true},
+    {"id": "status.active", "record": {"issue": "issue", "run": "run-1", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Running", "emit_final": true, "artifact_presented": false},
+    {"id": "status.complete", "explicit": true, "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi", "codex", "claude"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-1/review.md"}, "expected": "Complete", "emit_final": true, "artifact_presented": true},
     {"id": "status.stopped", "explicit": true, "record": {"issue": "issue", "run": "run-1", "phase": "Stopped", "providers": [], "verdict": "UNPUBLISHED", "blockers": ["user stop"], "next": "none", "verification_gaps": 0, "artifact": "not published"}, "expected": "Stopped", "emit_final": true},
     {"id": "status.missing", "record": null, "expected": "NO ACTIVE WORKFLOW", "emit_final": false},
-    {"id": "status.mismatch", "artifact_match": false, "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi"], "verdict": "COMPLETE", "blockers": ["digest mismatch"], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-1/review.md"}, "expected": "Blocked", "artifact_presented": false, "emit_final": true},
+    {"id": "status.missing-explicit", "record": null, "explicit": true, "expected": "NO ACTIVE WORKFLOW", "emit_final": true},
+    {"id": "status.mismatch", "artifact_match": false, "explicit": true, "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi", "codex", "claude"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-1/review.md"}, "expected": "Blocked", "artifact_presented": false, "emit_final": true},
     {"id": "status.current-run", "current_run": true, "record": {"issue": "issue", "run": "run-b", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Running", "emit_final": true},
-    {"id": "status.gaps", "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 2, "artifact": "round-reviews/run-1/review.md"}, "expected": "Gaps: 2", "emit_final": false},
-    {"id": "status.stale-valid-pointer", "stale_pointer": true, "explicit": true, "record": {"issue": "issue", "run": "run-a", "phase": "Complete", "providers": ["kimi"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-a/review.md"}, "expected": "Complete", "emit_final": true}
+    {"id": "status.gaps", "record": {"issue": "issue", "run": "run-1", "phase": "Complete", "providers": ["kimi", "codex", "claude"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 2, "artifact": "round-reviews/run-1/review.md"}, "expected": "Gaps: 2", "emit_final": false, "artifact_presented": true},
+    {"id": "status.stale-valid-pointer", "stale_pointer": true, "explicit": true, "record": {"issue": "issue", "run": "run-a", "phase": "Complete", "providers": ["kimi", "codex", "claude"], "verdict": "COMPLETE", "blockers": [], "next": "none", "verification_gaps": 0, "artifact": "round-reviews/run-a/review.md"}, "expected": "Blocked", "artifact_presented": false, "emit_final": true},
+    {"id": "status.pointer-digest-mismatch", "pointer_mismatch": true, "explicit": true, "record": {"issue": "issue", "run": "run-b", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Blocked", "artifact_presented": false, "emit_final": true},
+    {"id": "status.missing-required-field", "remove_field": "blockers", "record": {"issue": "issue", "run": "run-1", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Status field", "emit_final": false},
+    {"id": "status.provider-free", "provider_free": true, "record": {"issue": "issue", "run": "run-1", "phase": "Running", "providers": ["kimi"], "verdict": "pending", "blockers": [], "next": "aggregate", "verification_gaps": 0, "artifact": "not published"}, "expected": "Running", "emit_final": true}
   ],
   "cli": [
     {"id": "cli.neutral", "tokens": ["status", "review", "stop"], "expected": "neutral"},
     {"id": "cli.legacy", "tokens": ["codex", "kimi", "claude"], "expected": "legacy"},
     {"id": "cli.internal", "tokens": ["prepared", "slots_finished", "publication_succeeded"], "expected": "refuse"},
     {"id": "cli.unknown", "tokens": ["unknown"], "expected": "refuse"},
-    {"id": "cli.precedence", "tokens": ["review"], "legacy_extra": ["review"], "expected": "neutral"}
+    {"id": "cli.precedence", "tokens": ["review"], "legacy_extra": ["review"], "expected": "neutral"},
+    {"id": "cli.internal-overlap", "tokens": ["status"], "internal_overlap": ["status"], "expected": "refuse"},
+    {"id": "cli.stop-active-run", "tokens": ["stop"], "stop_run": {"requested": "run-a", "active": "run-a"}, "expected": "neutral"},
+    {"id": "cli.stop-noncurrent-run", "tokens": ["stop"], "stop_run": {"requested": "run-a", "active": "run-b"}, "expected": "neutral"}
   ],
   "process": [
     {"id": "process.defaults", "operation": "defaults"},
@@ -327,6 +346,15 @@
     {"id": "transport.claude-positional-prompt", "provider": "claude", "positional_prompt": true, "valid": false},
     {"id": "transport.claude-no-safe-mode", "provider": "claude", "remove_flag": "--safe-mode", "valid": false},
     {"id": "transport.kimi-no-prompt", "provider": "kimi", "remove_flag": "--prompt", "valid": false},
-    {"id": "transport.kimi-stdin", "provider": "kimi", "prompt_channel": "stdin", "valid": false}
+    {"id": "transport.kimi-stdin", "provider": "kimi", "prompt_channel": "stdin", "valid": false},
+    {"id": "transport.kimi-prompt-missing", "provider": "kimi", "prompt_missing": true, "valid": false},
+    {"id": "transport.kimi-prompt-mutated", "provider": "kimi", "prompt_mutated": true, "valid": false},
+    {"id": "transport.kimi-prompt-redirected", "provider": "kimi", "prompt_redirected": true, "valid": false}
+  ],
+  "retention": [
+    {"id": "retention.complete", "state": "Complete", "reclaimable": ["snapshot_payload", "scratch"]},
+    {"id": "retention.stopped", "state": "Stopped", "reclaimable": ["snapshot_payload", "scratch"]},
+    {"id": "retention.running", "state": "Running", "reclaimable": []},
+    {"id": "retention.blocked", "state": "Blocked", "reclaimable": []}
   ]
 }

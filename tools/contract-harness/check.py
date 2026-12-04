@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import builtins
 import copy
 import hashlib
 import json
@@ -8,8 +9,10 @@ import os
 import posixpath
 import re
 import shutil
+import stat
 import sys
 import tempfile
+import uuid
 from unittest import mock
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -123,9 +126,50 @@ def validate_schema_subset(schema: dict[str, Any]) -> None:
         validate_schema_subset(schema["items"])
 
 
+def observed_ledger_error(text: str) -> str | None:
+    headings = []
+    fence = None
+    for index, line in enumerate(text.splitlines()):
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if fence is not None:
+            if re.match(rf"^\s*{re.escape(fence[0])}{{{len(fence)},}}\s*$", line):
+                fence = None
+            continue
+        if marker:
+            fence = marker.group(1)
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if heading:
+            headings.append((index, len(heading.group(1)), heading.group(2)))
+    if fence is not None:
+        return "unclosed Markdown fence"
+    ledgers = [item for item in headings if item[2] == "Observed-Failure Ledger"]
+    if len(ledgers) != 1:
+        return "expected exactly one Observed-Failure Ledger section"
+    start, level, _ = ledgers[0]
+    following = [item[0] for item in headings if item[0] > start and item[1] <= level]
+    lines = text.splitlines()
+    body = lines[start + 1 : following[0] if following else len(lines)]
+    content = [line.strip() for line in body if line.strip()]
+    if not content:
+        return "empty Observed-Failure Ledger"
+    if "No ledger exists for this work." in content:
+        if content != ["No ledger exists for this work."]:
+            return "no-ledger statement mixed with other content"
+        return None
+    if not any(re.match(r"^\*\*Status:\*\* (open|covered)$", line) for line in content):
+        return "ledger entry lacks a valid Status"
+    if not any(line.startswith("**Evidence:** ") for line in content):
+        return "ledger entry lacks Evidence"
+    return None
+
+
 def parse_markdown_request(text: str) -> dict[str, Any]:
     if not text.startswith("# Round Review Request — "):
         raise ValueError("wrong heading")
+    ledger_error = observed_ledger_error(text)
+    if ledger_error:
+        raise ValueError(ledger_error)
     mapping = {
         "Repository": "repository",
         "Issue Folder": "issue_folder",
@@ -174,7 +218,9 @@ def request_context(exclusions: list[str]) -> dict[str, Any]:
         "**Issue Folder:** `/repo/planning/issue`\n"
         "**Review Kind:** design\n"
         "**Supporting Documents:** None\n"
-        f"**Exclusions:** {values}\n"
+        f"**Exclusions:** {values}\n\n"
+        "## Observed-Failure Ledger\n\n"
+        "No ledger exists for this work.\n"
     )
     return parse_markdown_request(text)
 
@@ -197,6 +243,21 @@ def validate_request(request: Any, schema: dict[str, Any]) -> list[str]:
         issue.relative_to(repository)
     except ValueError:
         errors.append("issue escape")
+    if request["review_kind"] == "design":
+        design = (issue / "design.md").resolve()
+        try:
+            design.relative_to(issue)
+        except ValueError:
+            errors.append("design symlink escape")
+        else:
+            if not design.is_file():
+                errors.append("design is not a regular readable file")
+            else:
+                try:
+                    with design.open("rb") as handle:
+                        handle.read(1)
+                except OSError:
+                    errors.append("design cannot be opened for reading")
     normalized = []
     for raw in request["supporting_documents"]:
         path = PurePosixPath(raw)
@@ -243,6 +304,7 @@ def base_response(kind: str) -> dict[str, Any]:
             "findings": [finding],
             "requirement_coverage": coverage,
             "verification_gaps": [],
+            "decline_reason": "",
         }
     if kind == "empty":
         return {
@@ -250,6 +312,7 @@ def base_response(kind: str) -> dict[str, Any]:
             "findings": [],
             "requirement_coverage": coverage,
             "verification_gaps": [],
+            "decline_reason": "",
         }
     if kind == "declined":
         return {
@@ -276,11 +339,11 @@ def validate_response(
     findings = response["findings"]
     coverage = response["requirement_coverage"]
     reason = response.get("decline_reason")
-    if outcome == "completed_findings" and (not findings or reason is not None):
+    if outcome == "completed_findings" and (not findings or reason != ""):
         errors.append("invalid completed response")
     if outcome == "declined" and (findings or not reason):
         errors.append("invalid declined response")
-    if outcome == "empty" and (findings or reason is not None):
+    if outcome == "empty" and (findings or reason != ""):
         errors.append("invalid empty response")
     if (
         rules["coverage"]["completed_requires_covered_row"]
@@ -621,6 +684,13 @@ def apply_transition(
             "launch": False,
             "next_action": "internal_event",
         }
+    if external and command == "review_resume" and context.get("current") is False:
+        return {
+            "next": state,
+            "refused": True,
+            "launch": False,
+            "next_action": "operate on the current run",
+        }
     if (
         external
         and command in ("review", "review_resume")
@@ -734,16 +804,14 @@ def reserved_destination(
     if ".." in normalized.parts or reserved_component in normalized.parts:
         return True
     try:
-        destination.resolve().relative_to(repository.resolve())
+        resolved = destination.resolve().relative_to(repository.resolve())
     except ValueError:
         return True
-    return False
+    return reserved_component in resolved.parts
 
 
 def validate_artifact_identity(identity: dict[str, Any], fields: list[str]) -> None:
     require(set(identity) == set(fields), "Artifact identity fields")
-    import uuid
-
     try:
         parsed_run = uuid.UUID(identity["run"])
     except ValueError as error:
@@ -818,6 +886,20 @@ def parse_artifact(
     return identity
 
 
+def open_artifact_parent(identity: dict[str, Any]) -> int:
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    descriptor = os.open(identity["issue"], flags)
+    try:
+        for part in ("round-reviews", f"run-{identity['run']}"):
+            following = os.open(part, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = following
+        return descriptor
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
 def create_once(
     destination: Path,
     payload: str,
@@ -841,40 +923,62 @@ def create_once(
     if destination != expected_path:
         return "foreign"
     expected = payload.encode("utf-8")
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.", dir=destination.parent
-    )
-    temporary = Path(temporary_name)
+    temporary_name = f".{destination.name}.{uuid.uuid4().hex}"
+    temporary_created = False
     try:
+        parent = open_artifact_parent(identity)
+    except OSError:
+        return "foreign"
+    try:
+        descriptor = os.open(
+            temporary_name,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=parent,
+        )
+        temporary_created = True
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(expected)
             handle.flush()
             os.fsync(handle.fileno())
         try:
-            os.link(temporary, destination)
+            os.link(
+                temporary_name,
+                destination.name,
+                src_dir_fd=parent,
+                dst_dir_fd=parent,
+                follow_symlinks=False,
+            )
         except FileExistsError:
-            if destination.is_symlink() or not destination.is_file():
+            try:
+                existing = os.open(
+                    destination.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent
+                )
+            except OSError:
                 return "foreign"
-            if destination.read_bytes() != expected:
+            if not stat.S_ISREG(os.fstat(existing).st_mode):
+                os.close(existing)
+                return "foreign"
+            with os.fdopen(existing, "rb") as handle:
+                existing_bytes = handle.read()
+            if existing_bytes != expected:
                 return "foreign"
             try:
                 existing_identity = parse_artifact(
-                    destination.read_text(encoding="utf-8"),
-                    fields,
-                    status_values,
-                    required_body,
+                    existing_bytes.decode("utf-8"), fields, status_values, required_body
                 )
             except (AssertionError, ValueError, json.JSONDecodeError):
                 return "foreign"
             return "adopted" if existing_identity == identity else "foreign"
-        directory = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        os.fsync(parent)
         return "created"
     finally:
-        temporary.unlink(missing_ok=True)
+        if temporary_created:
+            try:
+                os.unlink(temporary_name, dir_fd=parent)
+            except FileNotFoundError:
+                pass
+        os.close(parent)
 
 
 def dispatch(token: str, rules: dict[str, Any]) -> str:
@@ -914,16 +1018,29 @@ def render_status(case: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]
     if record is None:
         return {
             "text": rules["status"]["missing"],
-            "emit_final": False,
+            "emit_final": case.get("explicit", False),
             "artifact_presented": False,
         }
     for field in rules["status"]["required_fields"]:
         require(field in record, f"Status field: {field}")
+    if record["phase"] in ("Complete", "Stopped"):
+        require(record["next"] == rules["status"]["terminal_next"], "Terminal next")
     phase = record["phase"]
     verdict = record["verdict"]
     next_action = record["next"]
     artifact = record["artifact"]
-    if not case.get("artifact_match", True):
+    blockers = list(record["blockers"])
+    problem = case.get("problem")
+    incomplete = phase == "Complete" and set(record["providers"]) != set(
+        rules["required_providers"]
+    )
+    if problem or incomplete:
+        phase = "Blocked"
+        verdict = "UNPUBLISHED"
+        next_action = "repair current-run state or start a new review"
+        artifact = "not presented: inconsistent state"
+        blockers.append(problem or "Complete run lacks required providers")
+    elif not case.get("artifact_match", True):
         phase = "Blocked"
         verdict = "UNPUBLISHED"
         next_action = (
@@ -932,20 +1049,55 @@ def render_status(case: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]
             else "resume exact publication recovery or start a new review"
         )
         artifact = "not presented: digest mismatch"
-    if phase in ("Complete", "Stopped"):
-        require(record["next"] == rules["status"]["terminal_next"], "Terminal next")
+        blockers.append("artifact digest mismatch")
     text = (
         f"Issue: {record['issue']} · Run: {record['run']} · Phase: {phase}\n"
         f"Providers: {record['providers']} · Verdict: {verdict}\n"
-        f"Next: {next_action} · Blockers: {record['blockers']}\n"
+        f"Next: {next_action} · Blockers: {blockers}\n"
         f"Gaps: {record['verification_gaps']}\nArtifact: {artifact}"
     )
     return {
         "text": text,
         "emit_final": phase not in ("Complete", "Stopped")
         or case.get("explicit", False),
-        "artifact_presented": artifact == record["artifact"],
+        "artifact_presented": phase == "Complete" and artifact == record["artifact"],
     }
+
+
+def status_from_files(
+    pointer_path: Path, runs_path: Path, rules: dict[str, Any], explicit: bool
+) -> dict[str, Any]:
+    runs = json.loads(runs_path.read_text(encoding="utf-8"))
+    if not runs:
+        return render_status({"record": None, "explicit": explicit}, rules)
+    pointer = (
+        json.loads(pointer_path.read_text(encoding="utf-8"))
+        if pointer_path.exists()
+        else None
+    )
+    case: dict[str, Any] = {"record": None, "explicit": explicit}
+    try:
+        case["record"] = select_current_run(pointer, runs)
+    except ValueError as error:
+        newest = max(runs, key=lambda run: (run["created_at"], run["run"]))
+        case["record"] = newest["state"]
+        case["problem"] = str(error)
+        case["artifact_match"] = False
+        return render_status(case, rules)
+    record = case["record"]
+    if record["phase"] == "Complete" and set(record["providers"]) == set(
+        rules["required_providers"]
+    ):
+        artifact = Path(record["artifact"])
+        if not artifact.is_absolute():
+            artifact = runs_path.parent / artifact
+        case["artifact_match"] = (
+            artifact.is_file()
+            and not artifact.is_symlink()
+            and hashlib.sha256(artifact.read_bytes()).hexdigest()
+            == record["artifact_digest"]
+        )
+    return render_status(case, rules)
 
 
 def check_requests(cases: dict[str, Any], rules: dict[str, Any]) -> None:
@@ -956,6 +1108,7 @@ def check_requests(cases: dict[str, Any], rules: dict[str, Any]) -> None:
         issue = repository / "planning" / "issue"
         issue.mkdir(parents=True)
         for relative in (
+            "planning/issue/design.md",
             "planning/issue/a.md",
             "planning/issue/b.md",
             "a/b",
@@ -965,6 +1118,7 @@ def check_requests(cases: dict[str, Any], rules: dict[str, Any]) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("evidence", encoding="utf-8")
         (repository / "directory").mkdir()
+        (repository / "planning" / "dir-issue" / "design.md").mkdir(parents=True)
         os.mkfifo(repository / "special")
         outside = Path(directory) / "outside"
         outside.mkdir()
@@ -988,7 +1142,13 @@ def check_requests(cases: dict[str, Any], rules: dict[str, Any]) -> None:
                 executed(case)
                 continue
             try:
-                if "markdown" in case or "duplicate_markdown_field" in case:
+                if (
+                    "markdown" in case
+                    or "duplicate_markdown_field" in case
+                    or case.get("missing_ledger")
+                    or case.get("empty_ledger")
+                    or case.get("malformed_ledger")
+                ):
                     text = (
                         case["markdown"].replace("/repo", str(repository))
                         if "markdown" in case
@@ -998,6 +1158,18 @@ def check_requests(cases: dict[str, Any], rules: dict[str, Any]) -> None:
                         text = text.replace(
                             "**Review Kind:** design",
                             "**Review Kind:** design\n**Review Kind:** design",
+                        )
+                    if case.get("missing_ledger"):
+                        text = text.replace(
+                            "\n## Observed-Failure Ledger\n\nNo ledger exists for this work.\n",
+                            "",
+                        )
+                    if case.get("empty_ledger"):
+                        text = text.replace("No ledger exists for this work.", "")
+                    if case.get("malformed_ledger"):
+                        text = text.replace(
+                            "No ledger exists for this work.",
+                            "~~~markdown\n## 2026-12-03 Example\n**Status:** open\n~~~",
                         )
                     request = parse_markdown_request(text)
                 else:
@@ -1038,9 +1210,11 @@ def check_requests(cases: dict[str, Any], rules: dict[str, Any]) -> None:
                     )
                 if case.get("ledger"):
                     request = parse_markdown_request(
-                        valid_text
-                        + "\n## Observed-Failure Ledger\n\n"
-                        + "~~~markdown\n**Status:** open\n**Evidence:** preserved\n~~~\n"
+                        valid_text.replace(
+                            "No ledger exists for this work.",
+                            "~~~markdown\n## 2026-12-03 Example\n"
+                            "**Status:** open\n**Evidence:** preserved\n~~~",
+                        )
                     )
                 if case.get("comma_label"):
                     request = parse_markdown_request(
@@ -1485,14 +1659,40 @@ def check_artifacts(cases: dict[str, Any], rules: dict[str, Any]) -> None:
                 require(destination.read_text(encoding="utf-8") == other, case["id"])
             elif operation == "symlink":
                 destination.parent.mkdir(parents=True)
-                destination.write_text(artifact, encoding="utf-8")
-                link = case_root / "link.md"
-                link.symlink_to(destination)
+                actual = case_root / "actual.md"
+                actual.write_text(artifact, encoding="utf-8")
+                destination.symlink_to(actual)
                 require(
                     create_once(
-                        link, artifact, identity, fields, statuses, required_body
+                        destination, artifact, identity, fields, statuses, required_body
                     )
                     == "foreign",
+                    case["id"],
+                )
+                require(actual.read_text(encoding="utf-8") == artifact, case["id"])
+            elif operation == "symlink_ancestor":
+                external = case_root / "external"
+                external.mkdir()
+                if case["target"] == "round-reviews":
+                    (issue / "round-reviews").symlink_to(
+                        external, target_is_directory=True
+                    )
+                    (external / f"run-{identity['run']}").mkdir()
+                else:
+                    (issue / "round-reviews").mkdir()
+                    (issue / "round-reviews" / f"run-{identity['run']}").symlink_to(
+                        external, target_is_directory=True
+                    )
+                require(
+                    create_once(
+                        destination, artifact, identity, fields, statuses, required_body
+                    )
+                    == "foreign",
+                    case["id"],
+                )
+                require(not (external / "review.md").exists(), case["id"])
+                require(
+                    not (external / f"run-{identity['run']}" / "review.md").exists(),
                     case["id"],
                 )
             elif operation == "directory":
@@ -1519,6 +1719,18 @@ def check_artifacts(cases: dict[str, Any], rules: dict[str, Any]) -> None:
                     reserved_destination(
                         repository,
                         issue / "round-reviews" / "run-1" / "review.md",
+                        contract["reserved_component"],
+                    ),
+                    case["id"],
+                )
+            elif operation == "resolved_reserved":
+                reserved = issue / "round-reviews"
+                reserved.mkdir()
+                (issue / "ordinary").symlink_to(reserved, target_is_directory=True)
+                require(
+                    reserved_destination(
+                        repository,
+                        issue / "ordinary" / "review.md",
                         contract["reserved_component"],
                     ),
                     case["id"],
@@ -1607,7 +1819,13 @@ def check_fingerprints(cases: dict[str, Any], rules: dict[str, Any]) -> None:
                 not reuse_allowed(current, previous, required),
                 "Unknown identity reused",
             )
-            require(contract["unknown_identity"]["fresh"], "Unknown fresh run refused")
+            fresh = apply_transition(
+                rules, "Blocked", "review", {"identity": "unknown"}, external=True
+            )
+            require(
+                fresh["new_run"] and fresh["next"] == "Preparing",
+                "Unknown identity did not start fresh",
+            )
         elif operation == "empty_identity":
             require(
                 not reuse_allowed({}, {}, set(contract["slot_inputs"])),
@@ -1644,64 +1862,147 @@ def check_fingerprints(cases: dict[str, Any], rules: dict[str, Any]) -> None:
         executed(case)
 
 
+def select_stop_run(requested: str, active: str) -> str:
+    require(requested == active, "Stop run is not active")
+    return requested
+
+
+def reclaimable_classes(state: str, rules: dict[str, Any]) -> list[str]:
+    if state not in rules["retention"]["allowed_states"]:
+        return []
+    return list(rules["retention"]["reclaimable_classes"])
+
+
 def check_status_cli(cases: dict[str, Any], rules: dict[str, Any]) -> None:
-    for case in cases["status"]:
-        if case.get("current_run"):
-            older = {"issue": "issue", "run": "run-a", "phase": "Complete"}
-            newer = case["record"]
-            runs = [
-                {"run": "run-a", "created_at": 1, "state": older},
-                {"run": "run-b", "created_at": 2, "state": newer},
-            ]
-            pointer = {"run": "run-b", "state_digest": digest(newer)}
-            require(select_current_run(pointer, runs) == newer, "Current run pointer")
-            require(select_current_run(None, runs) == newer, "Current run fallback")
-            broken = {"run": "run-b", "state_digest": "wrong"}
+    for original in cases["status"]:
+        case = copy.deepcopy(original)
+        record = case["record"]
+        if case.get("remove_field"):
+            del record[case["remove_field"]]
             try:
-                select_current_run(broken, runs)
-            except ValueError:
-                pass
+                render_status(case, rules)
+            except AssertionError as error:
+                require(case["remove_field"] in str(error), case["id"])
             else:
-                raise AssertionError("Current-run mismatch accepted")
-        if case.get("stale_pointer"):
-            newer = dict(case["record"], run="run-b", phase="Running", next="aggregate")
-            runs = [
-                {"run": "run-a", "created_at": 1, "state": case["record"]},
-                {"run": "run-b", "created_at": 2, "state": newer},
-            ]
-            pointer = {"run": "run-a", "state_digest": digest(case["record"])}
-            try:
-                select_current_run(pointer, runs)
-            except ValueError as error:
-                require("stale" in str(error), "Wrong stale-pointer diagnostic")
+                raise AssertionError("Missing required status field accepted")
+            executed(case)
+            continue
+        with tempfile.TemporaryDirectory(prefix="status-contract-") as directory:
+            root = Path(directory)
+            runs_path = root / "runs.json"
+            pointer_path = root / "current-run.json"
+            runs = []
+            pointer = None
+            if record is not None:
+                if record["phase"] == "Complete":
+                    payload = b"artifact"
+                    record["artifact_digest"] = hashlib.sha256(payload).hexdigest()
+                    artifact = root / "review.md"
+                    artifact.write_bytes(
+                        b"wrong" if not case.get("artifact_match", True) else payload
+                    )
+                    record["artifact"] = str(artifact)
+                else:
+                    record["artifact_digest"] = None
+                runs = [{"run": record["run"], "created_at": 1, "state": record}]
+                pointer = {"run": record["run"], "state_digest": digest(record)}
+            if case.get("current_run"):
+                older = {"issue": "issue", "run": "run-a", "phase": "Complete"}
+                runs.insert(0, {"run": "run-a", "created_at": 0, "state": older})
+                require(
+                    select_current_run(None, runs) == record, "Current run fallback"
+                )
+            if case.get("stale_pointer"):
+                newer = dict(
+                    record,
+                    run="run-b",
+                    phase="Running",
+                    verdict="pending",
+                    next="aggregate",
+                    artifact="not published",
+                    artifact_digest=None,
+                )
+                runs.append({"run": "run-b", "created_at": 2, "state": newer})
+            if case.get("pointer_mismatch"):
+                pointer["state_digest"] = "wrong"
+            runs_path.write_text(json.dumps(runs), encoding="utf-8")
+            if pointer is not None:
+                pointer_path.write_text(json.dumps(pointer), encoding="utf-8")
+            if case.get("provider_free"):
+                original_import = builtins.__import__
+
+                def guarded_import(name, *args, **kwargs):
+                    if name.startswith(("agent_flow.backends", "subprocess")):
+                        raise AssertionError("provider import attempted")
+                    return original_import(name, *args, **kwargs)
+
+                with mock.patch("builtins.__import__", side_effect=guarded_import):
+                    result = status_from_files(
+                        pointer_path, runs_path, rules, case.get("explicit", False)
+                    )
+                try:
+                    guarded_import("agent_flow.backends.kimi")
+                except AssertionError:
+                    pass
+                else:
+                    raise AssertionError("Provider isolation guard did not fire")
             else:
-                raise AssertionError("Stale valid pointer presented old run")
-        result = render_status(case, rules)
-        require(case["expected"] in result["text"], f"Status: {case['id']}")
-        require(
-            result["emit_final"] == case["emit_final"], f"Status emit: {case['id']}"
-        )
-        if "artifact_presented" in case:
+                result = status_from_files(
+                    pointer_path, runs_path, rules, case.get("explicit", False)
+                )
+            require(case["expected"] in result["text"], f"Status: {case['id']}")
             require(
-                result["artifact_presented"] == case["artifact_presented"], case["id"]
+                result["emit_final"] == case["emit_final"], f"Status emit: {case['id']}"
             )
+            if "artifact_presented" in case:
+                require(
+                    result["artifact_presented"] == case["artifact_presented"],
+                    case["id"],
+                )
         executed(case)
     for case in cases["cli"]:
         active_rules = rules
-        if case.get("legacy_extra"):
+        if case.get("legacy_extra") or case.get("internal_overlap"):
             active_rules = copy.deepcopy(rules)
-            active_rules["cli"]["legacy_backends"].extend(case["legacy_extra"])
+            active_rules["cli"]["legacy_backends"].extend(case.get("legacy_extra", []))
+            active_rules["internal_events"].extend(case.get("internal_overlap", []))
         for token in case["tokens"]:
             require(dispatch(token, active_rules) == case["expected"], f"CLI: {token}")
+        if "stop_run" in case:
+            selected = case["stop_run"]
+            if selected["requested"] == selected["active"]:
+                require(
+                    select_stop_run(selected["requested"], selected["active"])
+                    == selected["active"],
+                    case["id"],
+                )
+            else:
+                try:
+                    select_stop_run(selected["requested"], selected["active"])
+                except AssertionError:
+                    pass
+                else:
+                    raise AssertionError("Non-active stop run selected")
+        executed(case)
+    for case in cases["retention"]:
+        require(
+            reclaimable_classes(case["state"], rules) == case["reclaimable"],
+            case["id"],
+        )
         executed(case)
 
 
 def check_coverage(cases: dict[str, Any], rules: dict[str, Any]) -> None:
-    required = {
+    registrations = [
         identifier
         for identifiers in rules["case_requirements"].values()
         for identifier in identifiers
-    }
+    ]
+    require(
+        len(registrations) == len(set(registrations)),
+        "Duplicate case registration",
+    )
+    required = set(registrations)
     defined = {
         case["id"]
         for group in cases.values()
@@ -1859,11 +2160,17 @@ def check_snapshots(cases: dict[str, Any], rules: dict[str, Any]) -> None:
 
 def provider_invocation(provider: str, rules: dict[str, Any]) -> dict[str, Any]:
     contract = rules["provider_transport"][provider]
+    prompt_path = Path("run-dir/authoritative-prompt.md")
+    prompt_bytes = b"Read <issue>/design.md"
     if provider == "kimi":
+        bootstrap = (
+            f"Read the authoritative task at {prompt_path} and execute it exactly. "
+            "Return only the final JSON object required by that task."
+        )
         argv = [
             "kimi",
             "--prompt",
-            "bootstrap",
+            bootstrap,
             "--output-format",
             "stream-json",
             "--agent-file",
@@ -1923,6 +2230,9 @@ def provider_invocation(provider: str, rules: dict[str, Any]) -> dict[str, Any]:
     return {
         "argv": argv,
         "prompt_channel": contract["prompt_channel"],
+        "prompt_path": prompt_path,
+        "prompt_bytes": prompt_bytes,
+        "prompt_digest": hashlib.sha256(prompt_bytes).hexdigest(),
         "raw_output": Path("state-home/run/raw.json"),
         "scratch": Path("disposable-slot-scratch"),
     }
@@ -1946,6 +2256,12 @@ def check_provider_transport(cases: dict[str, Any], rules: dict[str, Any]) -> No
             argv.insert(index + 2, "positional-prompt")
         if "prompt_channel" in case:
             invocation["prompt_channel"] = case["prompt_channel"]
+        if case.get("prompt_missing"):
+            invocation["prompt_bytes"] = None
+        if case.get("prompt_mutated"):
+            invocation["prompt_bytes"] = b"mutated"
+        if case.get("prompt_redirected"):
+            invocation["prompt_path"] = Path("run-dir/other.md")
         valid = all(flag in argv for flag in contract["required_flags"])
         valid = valid and all(
             value in argv for value in contract.get("required_values", [])
@@ -1959,7 +2275,19 @@ def check_provider_transport(cases: dict[str, Any], rules: dict[str, Any]) -> No
             following = argv[tools + 2] if tools + 2 < len(argv) else ""
             valid = valid and following.startswith("-")
         if provider == "kimi" and "--prompt" in argv:
-            valid = valid and bool(argv[argv.index("--prompt") + 1])
+            bootstrap = argv[argv.index("--prompt") + 1]
+            valid = valid and bool(bootstrap)
+            valid = valid and str(contract["prompt_file"]) == str(
+                invocation["prompt_path"]
+            )
+            valid = valid and str(invocation["prompt_path"]) in bootstrap
+            valid = valid and invocation["prompt_bytes"] is not None
+            if invocation["prompt_bytes"] is not None:
+                valid = (
+                    valid
+                    and hashlib.sha256(invocation["prompt_bytes"]).hexdigest()
+                    == invocation["prompt_digest"]
+                )
         if provider == "codex":
             valid = valid and argv[-1] == "-"
         try:
