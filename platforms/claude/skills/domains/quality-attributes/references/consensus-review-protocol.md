@@ -149,8 +149,12 @@ PROGRESS_DIR=$(codex-flow progress-dir <review-request-path> 2>/dev/null)
 PROGRESS=$(ls -t "$PROGRESS_DIR"/*.jsonl 2>/dev/null | head -1)
 if [ -n "$PROGRESS" ] && [ "$(( $(date +%s) - $(stat -c %Y "$PROGRESS") ))" -le 30 ]; then
   tail -n +1 -f "$PROGRESS" | while IFS= read -r line; do
-    jq -r '"[codex] \(.status) \(.phase): \(.message)"' <<< "$line" 2>/dev/null
-    [[ "$line" == *"workflow_complete"* ]] && break
+    rendered=$(jq -r '"[codex] \(.status) \(.phase): \(.message)"' <<< "$line" 2>/dev/null)
+    if [ -n "$rendered" ] && [ "$rendered" != "$previous" ]; then
+      printf '%s\n' "$rendered"
+      previous="$rendered"
+    fi
+    case "$line" in *workflow_complete*|*workflow_failed*) break ;; esac
   done
 else
   echo "[codex] no progress log under 30s old in ${PROGRESS_DIR:-<unresolved>} — live progress unavailable; the background task's completion notification is the authority"
