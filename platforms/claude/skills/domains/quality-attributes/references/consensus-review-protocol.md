@@ -39,13 +39,30 @@ What counts as the gate depends on the subject:
 
 **Citation resolution is not yet a gate — list it unchecked.** Every path, symbol, and flag a design cites should be verified to exist, and nothing in `docgate` does that today. Hand-rolling the check per review does not count: the first attempt at it used wrong base paths and could not distinguish a citation to existing code from a citation to code the design proposes, which produced fifteen false unresolved results. Until `doc-metrics --citations` exists, a review records citation resolution as unchecked rather than claiming it. Applying §2's own rule to §2.
 
-A green gate is valid only when every rule has stable positive and negative cases, the report records which case IDs actually executed, every unexecuted rule is listed as unchecked, and decisions derive from real inputs rather than precomputed booleans. **Green means the registered discriminating cases passed. It does not mean approved.**
+A green gate is valid only when every rule has stable positive and negative cases, the report records which case IDs actually executed, every unexecuted rule is listed as unchecked, and decisions derive from real inputs rather than precomputed booleans. Three clauses that a compressed version loses, each of which has passed a gate that was not actually testing anything:
+
+- **A negative case asserts the expected diagnostic and the validation stage it comes from.** An unrelated exception, an earlier guard, or any non-zero exit is not a passing substitute.
+- **A positive control proves the mutated input reaches the rule under test** rather than being rejected by an unrelated path upstream.
+- **A provider-free claim is tested with provider imports, executables and configuration unavailable** — or it stays listed as unchecked.
+
+**Green means the registered discriminating cases passed. It does not mean approved.**
 
 **Contract data and production behaviour execute the same cases; prose is never a second normative source.** A presence-grep asserting that a document still contains a sentence is not a gate.
 
-### When a contract pack is warranted
+### When an executable contract is warranted, and in what form
 
-Author one when the subject declares states, transitions, schemas, limits, or refusals — anything a reviewer would otherwise check by reading. Below that bar the lighter gate above is the gate, and the design says so rather than leaving it implied. A design that declares mechanical rules and ships no way to execute them is not ready for three providers.
+One is required when the subject introduces state or lifecycle transitions, filesystem writes or destructive operations, security boundaries, concurrent providers or processes, persistence/recovery/migration/compatibility behaviour, structured request/response contracts, or a false-completion risk. Simpler additive behaviour uses ordinary design examples and project-native tests. A subject that declares mechanical rules and ships no way to execute them is not ready for three providers.
+
+**Use the lightest form that actually exercises the behaviour, in this order:**
+
+1. The existing project test framework, with acceptance cases.
+2. Schemas plus table-driven validation examples.
+3. CLI or API input/output golden cases.
+4. A small reference model — **only** when the first three cannot execute the proposed behaviour before it is implemented.
+
+Record which form was chosen and why it is proportionate. Prefer data and existing runners over a new framework. **If a reference model approaches the complexity of the implementation it is meant to gate, or needs substantial tooling of its own, stop and simplify the subject rather than expand the harness** — a harness that costs what the implementation costs has stopped being a gate and become a second implementation to maintain.
+
+A design-stage reference checker stays a **test oracle**: passing its cases does not make its structure production implementation, and promoting it is a separate decision. During implementation, run the same cases against production behaviour — through ordinary contract tests, or through an independent adapter where a reference model was necessary. Never by importing the oracle's own algorithms, which would make the two agree by construction rather than by test.
 
 ### Gate the harness, not only the subject
 
@@ -61,6 +78,8 @@ Providers are not interchangeable slots. Each difference below has already dropp
 | `kimi-flow`, `claude-flow` | **resolve evidence from paths, not from the request's prose.** One of `working-tree`, a Git revision/range, a readable `Review bundle`, or a readable `Design doc` must be present, or the slot is rejected at launch |
 | `kimi-flow` | schema compliance is advisory — `kimi` has no `--json-schema` equivalent, so a run can return substantive findings that fail validation |
 | `claude-flow` | idle detection cannot work against its own `--output-format json`; `total_timeout` is the only real bound |
+
+**An outer supervisor's deadline must exceed what it wraps:** `outer timeout > provider total timeout + shutdown grace + reporting margin`. Record all four values. An equal or smaller outer deadline is a configuration error, not a safety margin — it erases the provider's own diagnostic and cleanup, so the run reports a timeout with nothing explaining it.
 
 **Launch each provider as its own tracked background task.** One call that spawns three subshells and then returns loses them: when the launching shell exits, its children are killed with it. A Kimi review died mid-retry that way, after the schema-rejection retry had already started, and its exit code was never written — so the channel read as "running" with no process alive. One task per provider also gives one completion notification per provider, which is what makes a missing slot visible instead of silent.
 
@@ -176,6 +195,40 @@ Both prompts are identical, so the quorum means something. Include with each: th
 
 Both confirm → included. Both refute → dropped, with the reason recorded. Split → the report's `## Unadjudicated` section carries both verdicts and the reader decides. Nothing is discarded silently.
 
+### The set you send must be the set you have
+
+**Reconcile the adjudication packet against the aggregated findings before launching, and state both counts.** The orchestrator assembles the packet and also decides what goes in it, with nothing checking that the two agree — so a finding left out is not refuted, not deferred, and not reported. It is gone, and the report reads as complete.
+
+Hard bounds allow one adjudication pass, so there is no second call to catch it in. **A finding not sent goes to `## Unadjudicated` with the reason `not sent to adjudication`** — carrying whatever the orchestrator's own read of it is, labelled as that rather than as a verdict. An unverified finding surfaced to the user is a worse outcome than a verified one and a far better outcome than silence.
+
+This has happened: nine of ten findings were sent, both adjudicators returned on the nine, and the tenth had no route back into the round.
+
+### The correction pass
+
+One pass, over the confirmed root causes and the contracts or tests they directly touch. Minimal diffs; never editorial work folded in with core corrections. For each accepted root cause, in order:
+
+1. **Preserve a real pre-fix input and the observed failure.** If it cannot be reproduced, stop and settle the finding's factual basis before editing anything.
+2. **Read the existing grammar, schema, artifact writer and compatibility examples that already own the behaviour.** Reuse the established contract rather than inventing a parallel validator or a new sentinel beside it. This step is what stops a correction from adding a second mechanism for something the subject already does.
+3. **Add a discriminating case that fails for the stated reason** and asserts the expected branch or diagnostic. Registering a case ID is not evidence.
+4. **Apply the minimal correction**, and show the same case now passes for the stated reason.
+5. **Replay the whole local gate**, including existing valid inputs and compatibility cases, preserving before/after per-case outcomes.
+
+A correction that cannot satisfy that sequence is incomplete. If it introduces a contradiction, a false-approval path, an unbounded path, or a new mechanism, stop and analyse the process rather than launching another review.
+
+### What verifies the correction
+
+One route, at most, and **the middle one is the default**:
+
+| Route | When |
+|---|---|
+| **Targeted non-author review** — *default* | any correction to a core rule, any localized judgment or provider-specific behaviour. Core rules: path and containment safety, provider identity and completion, state and resume, validation compatibility, evidence and fingerprint integrity, loop bounds. Pick a provider that did not author the disputed decision |
+| **No verification** | only where all four hold and the report *demonstrates* each: every correction mechanical, every changed rule has passing positive and negative cases, no core rule changed or left unchecked, no judgment finding unresolved |
+| **Full three-provider** | architecture, security boundaries, provider roles or shared contracts materially changed; or unresolved judgment needs broader independent context |
+
+**The no-verification route is claimed, not granted.** It is chosen by whoever just made the correction, which is the authorship problem one level up — so its four conditions are shown in the report or the targeted route applies. A provider cannot clear its own model's correction to a core rule, the same rule §5 applies to findings.
+
+A fix loop's authorisation covers the correction pass and this one verification. It does not cover another round, implementation, or reopening deferred scope without new evidence.
+
 ## 6. Stop, report, hand over
 
 Stop every provider. Then, locally:
@@ -219,13 +272,12 @@ Per review invocation:
 
 - One local gate before the providers, and one after any correction.
 - One three-provider pass.
-- One correction pass.
-- Two adjudicating agents, one call each.
+- One correction pass, per §5's sequence.
+- Two adjudicating agents, one call each — and the packet reconciled against the aggregate, per §5.
+- At most one verification route, per §5.
 - One exact-fingerprint resume per failed provider slot.
 
-There is no second three-provider pass, no background retry, and no automatic phase advance. **If a correction introduces a contradiction, a false-approval path, an unbounded path, or a new mechanism, stop and analyse the process rather than launching another review** — repeated core regressions mean simplify or replace the approach, not iterate.
-
-A fix loop's authorisation covers the correction pass and the adjudication, nothing beyond.
+No second three-provider pass, no background retry, no automatic phase advance. **Repeated core regressions mean simplify or replace the approach, not iterate.**
 
 ## Report shape
 
