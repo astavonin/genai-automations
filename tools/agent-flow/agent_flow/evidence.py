@@ -148,7 +148,12 @@ def _parse_locator(values: list[str] | None, repository: Path, name: str) -> _Lo
     if not values:
         return None
     value = values[0]
-    if name == "Design doc" and re.match(r"(?i)^none(?:\s*$|\s*\.\s*.*|\s+—\s*.*)$", value):
+    # The sentinel is matched after unwrapping a backtick pair, because every other value in
+    # REVIEW-REQUEST-TEMPLATE.md's Context block is backtick-quoted -- so `none` is what an
+    # author writes, and matching the bare word only would resolve it as the path "<repo>/none"
+    # and reject the request for a design document it correctly says does not exist.
+    sentinel = re.sub(r"^`([^`]*)`", r"\1", value).strip()
+    if name == "Design doc" and re.match(r"(?i)^none(?:\s*$|\s*\.\s*.*|\s+—\s*.*)$", sentinel):
         return None
     match = re.match(r"^`([^`]+)`(.*)$", value)
     if not match or "`" in match.group(2):
