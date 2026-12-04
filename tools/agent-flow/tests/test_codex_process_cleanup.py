@@ -53,6 +53,23 @@ record_path.write_text(
 sys.stdout.write(json.dumps({"type": "item.completed", "item": {"item_type": "x"}}) + "\n")
 sys.stdout.flush()
 
+if "codex-chatty-test" in prompt:
+    # Keeps emitting past any short total: the shape a real implementation run has, and the
+    # one a total ceiling cannot tell apart from a stuck run.
+    deadline = time.time() + 3.0
+    while time.time() < deadline:
+        sys.stdout.write(json.dumps({"type": "item.completed", "item": {"item_type": "x"}}) + "\n")
+        sys.stdout.flush()
+        time.sleep(0.05)
+    out = sys.argv[sys.argv.index("--output-last-message") + 1]
+    Path(out).write_text(
+        json.dumps({"final_status": "APPROVE", "summary": "ok", "findings": [],
+                    "requirement_coverage": [], "verification_gaps": [],
+                    "recommendation": "Approve."}),
+        encoding="utf-8",
+    )
+    sys.exit(0)
+
 if "codex-hang-test" in prompt:
     # Stop emitting, never exit: the unbounded-stream case.
     time.sleep(20)
@@ -78,8 +95,9 @@ Path(out).write_text(
             "final_status": "APPROVE",
             "summary": "ok",
             "findings": [],
-            "verification_results": [],
-            "open_issues": [],
+            "requirement_coverage": [],
+            "verification_gaps": [],
+            "recommendation": "Approve.",
         }
     ),
     encoding="utf-8",
@@ -137,10 +155,10 @@ def test_codex_child_is_a_process_group_leader(tmp_path: Path, monkeypatch) -> N
     from agent_flow.markdown_parser import parse_review_request
 
     request = _write_request(tmp_path, "codex-launch-test")
-    try:
-        codex_runner.run_review(parse_review_request(request))
-    except Exception:
-        pass  # the run's outcome is not what this test grades
+    # The fake returns a schema-valid review, so the run succeeds and the kwarg assertion below
+    # is reached on the success path -- not behind a swallowed exception that could be hiding a
+    # launch that never happened.
+    codex_runner.run_review(parse_review_request(request))
 
     assert captured.get("start_new_session") is True, (
         "backends/codex/runner.py launches Codex without start_new_session=True, so the child is "
@@ -242,42 +260,76 @@ def test_codex_cleanup_reaps_tool_subprocesses(tmp_path: Path, monkeypatch) -> N
     _assert_group_ends(pgid)
 
 
-def test_codex_total_timeout_default_matches_kimi_and_claude() -> None:
-    """A default pin only. The behavioural bound is earned by the reap test above, which hangs
-    without it; this would pass with the whole deadline mechanism deleted, so it must not claim
-    the bound in its name."""
+def test_silence_is_what_bounds_a_codex_run_not_elapsed_time() -> None:
+    """Observed: a 3600s total ceiling killed a healthy run at 3600.2s with 40 files modified.
+
+    Measured on that run's own progress log: 260 events, median gap 0.01s, worst gap 202.5s.
+    Codex emits on every tool call, so silence is the signal that a run has stopped making
+    progress. The idle bound must therefore be the short one and the total only a backstop --
+    and the backstop must exceed an hour, because implementation legitimately does.
+    """
     import inspect
 
-    from agent_flow.backends.codex.runner import CodexBackend
+    from agent_flow.backends.codex.runner import (
+        DEFAULT_IDLE_TIMEOUT,
+        DEFAULT_REVIEW_TOTAL_TIMEOUT,
+        DEFAULT_TOTAL_TIMEOUT,
+        CodexBackend,
+    )
 
     params = inspect.signature(CodexBackend.__init__).parameters
-    assert (
-        "total_timeout" in params
-    ), "CodexBackend takes no total_timeout, so there is no deadline to pass to the reader"
-    assert (
-        params["total_timeout"].default == 3600
-    ), "Codex's total_timeout default diverges from Kimi's and Claude's 3600"
+    assert "idle_timeout" in params and "total_timeout" in params
+
+    assert DEFAULT_IDLE_TIMEOUT > 3 * 202.5, (
+        f"idle timeout {DEFAULT_IDLE_TIMEOUT}s leaves too little margin over the 202.5s worst "
+        "gap observed in a healthy run — it would kill honest work"
+    )
+    assert DEFAULT_IDLE_TIMEOUT < DEFAULT_REVIEW_TOTAL_TIMEOUT < DEFAULT_TOTAL_TIMEOUT, (
+        "idle must be the short bound and total the backstop, and implementation needs a "
+        "longer backstop than review"
+    )
+    assert DEFAULT_TOTAL_TIMEOUT > 3600, (
+        f"implement total {DEFAULT_TOTAL_TIMEOUT}s is not above the 3600s ceiling that killed a "
+        "real run — Codex sometimes needs more than an hour"
+    )
 
 
-def test_a_descendant_that_escapes_the_group_still_hits_the_deadline(tmp_path, monkeypatch) -> None:
-    """The case the group-kill design could not cover, and the reason the deadline moved.
+def test_a_run_that_keeps_emitting_is_not_killed_for_taking_time(tmp_path, monkeypatch) -> None:
+    """The failure that happened: a healthy run killed at 3600.2s by a total ceiling.
 
-    Reported independently by all three provider slots: terminating Codex's process group does
-    not guarantee EOF on its stdout. A tool call that `setsid`s out of the group — a dev server,
-    a language server, a backgrounded daemon — inherits the write end and keeps the pipe open,
-    so a reader waiting for EOF waits forever and the timeout diagnostic is never raised.
+    The fake emits for ~3s against a 1.5s idle bound that each event resets, and a total far
+    above it. A run bounded by elapsed time dies here; one bounded by silence does not.
     """
     from agent_flow.backends.codex import runner as codex_runner
     from agent_flow.markdown_parser import parse_review_request
 
     _install_fake_codex(tmp_path, monkeypatch)
-    request = _write_request(tmp_path, "codex-escaped-pipe-test")
+    request = _write_request(tmp_path, "codex-chatty-test")
 
     real_backend = codex_runner.CodexBackend
     monkeypatch.setattr(
         codex_runner,
         "CodexBackend",
-        lambda: real_backend(total_timeout=2.0, shutdown_grace=0.2),
+        lambda: real_backend(total_timeout=60.0, idle_timeout=1.5, shutdown_grace=0.2),
+    )
+    # No raise: the run completes. Any timeout here is the defect.
+    codex_runner.run_review(parse_review_request(request))
+
+
+def test_a_run_that_goes_silent_trips_the_idle_bound_not_the_total(tmp_path, monkeypatch) -> None:
+    """The defect idle exists to catch, and it must be named as idle rather than as total."""
+    from agent_flow.backends.codex import runner as codex_runner
+    from agent_flow.markdown_parser import parse_review_request
+
+    _install_fake_codex(tmp_path, monkeypatch)
+    request = _write_request(tmp_path, "codex-hang-test")
+
+    real_backend = codex_runner.CodexBackend
+    monkeypatch.setattr(
+        codex_runner,
+        "CodexBackend",
+        # Total is 100x idle: if the message names `total`, the wrong bound fired.
+        lambda: real_backend(total_timeout=150.0, idle_timeout=1.5, shutdown_grace=0.2),
     )
 
     started = time.monotonic()
@@ -285,8 +337,10 @@ def test_a_descendant_that_escapes_the_group_still_hits_the_deadline(tmp_path, m
         codex_runner.run_review(parse_review_request(request))
     elapsed = time.monotonic() - started
 
-    assert "total timeout" in str(excinfo.value), (
-        f"the escaped-pipe run produced {excinfo.value!r} rather than a timeout — the deadline "
-        "is still tied to EOF rather than to the read"
-    )
-    assert elapsed < 20, f"took {elapsed:.1f}s: the read was not actually bounded"
+    assert "stopped producing output" in str(
+        excinfo.value
+    ), f"a silent run reported {excinfo.value!r} — the idle bound did not fire"
+    assert "uncommitted in the working tree" in str(
+        excinfo.value
+    ), "the message does not tell the operator their work survived in the tree"
+    assert elapsed < 20, f"took {elapsed:.1f}s — it waited for the total, not the idle bound"

@@ -54,6 +54,29 @@ def _add_progress_arguments(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="Do not persist normalized progress events under the external codex-flow state dir.",
     )
+    # Operator-reachable because a fixed ceiling is not. One run was killed at 3600.2s with 40
+    # files already modified, and editing a module constant is not a recovery an operator has.
+    parser.add_argument(
+        "--idle-timeout",
+        type=_positive,
+        default=None,
+        help="Seconds of silence before the run is terminated (default 900). Codex emits on "
+        "every tool call, so silence means a stuck run rather than a slow one.",
+    )
+    parser.add_argument(
+        "--total-timeout",
+        type=_positive,
+        default=None,
+        help="Hard backstop in seconds for a run that keeps emitting (default 8h for implement, "
+        "4h for review). Raise this for work that legitimately runs longer.",
+    )
+
+
+def _positive(value: str) -> float:
+    parsed = float(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("timeout must be greater than zero")
+    return parsed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -76,10 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
+        backend_timeouts = {
+            "idle_timeout": args.idle_timeout,
+            "total_timeout": args.total_timeout,
+        }
         if args.command == "implement":
-            output_path = run_implementation(args.request, progress_config)
+            output_path = run_implementation(args.request, progress_config, **backend_timeouts)
         else:
-            output_path = run_review(args.request, progress_config)
+            output_path = run_review(args.request, progress_config, **backend_timeouts)
     except AgentFlowError as err:
         parser.exit(status=1, message=f"codex-flow: {err}\n")
 

@@ -77,7 +77,7 @@ else
 fi
 ```
 
-Run via the Monitor tool — each parsed line appears as a notification showing what phase Codex is in. The Monitor exits when Codex completes. The background task completion notification confirms the output file is ready.
+Run via the Monitor tool with **`persistent: true`** — each parsed line appears as a notification showing what phase Codex is in. Without it the watch dies at the tool's 1h `timeout_ms` ceiling while a healthy run is still going, and that expiry says nothing about the run. The Monitor exits when Codex completes. The background task completion notification confirms the output file is ready.
 
 Both guards are load-bearing. `codex-flow progress-dir` is what scopes the search to *this* repository — progress logs are stored per repository under a `sha256` key, so globbing every repository's directory attaches the monitor to whichever run on the machine wrote most recently and reports its `workflow_complete` as this run's success. The freshness test then rejects a *previous* run of the same repository, which matters most here: `run_review()` parses the request before it constructs the progress reporter, so the stage-1 validation failure described in Step 3 writes no log at all, and without the test the monitor would narrate an earlier run's success over a review that never started.
 

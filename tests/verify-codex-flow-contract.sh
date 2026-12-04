@@ -177,5 +177,25 @@ else
     printf '  SKIP: codex not on PATH — feature-registration checks not run\n'
 fi
 
+# 9. codex-flow's own flag surface, asserted by invoking it rather than by grepping prose. The
+#    protocol used to claim "accepts no --output, --model, --total-timeout, or --idle-timeout;
+#    verify-config-consistency.sh pins their absence" -- and nothing pinned anything, so when
+#    the two timeout flags were added that sentence silently became false. Matched anchored on
+#    the flag itself, never as a substring: grepping `--help` for "output" once matched the line
+#    "Progress output mode" and reported a flag that does not exist.
+for sub in review implement; do
+    for flag in --idle-timeout --total-timeout; do
+        codex-flow "$sub" --help 2>&1 | grep -qE "^[[:space:]]+$flag\b"
+        check "codex-flow $sub accepts $flag" "$?"
+    done
+    for flag in --output --model; do
+        ! codex-flow "$sub" --help 2>&1 | grep -qE "^[[:space:]]+$flag\b"
+        check "codex-flow $sub still accepts no $flag" "$?"
+    done
+    # A rejected value must fail loudly rather than fall back to a default.
+    ! codex-flow "$sub" --total-timeout 0 /dev/null >/dev/null 2>&1
+    check "codex-flow $sub rejects a non-positive --total-timeout" "$?"
+done
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

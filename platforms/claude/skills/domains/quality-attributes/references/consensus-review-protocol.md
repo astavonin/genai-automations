@@ -74,12 +74,16 @@ Providers are not interchangeable slots. Each difference below has already dropp
 
 | Provider | Constraint |
 |---|---|
-| `codex-flow` | accepts no `--output`, `--model`, `--total-timeout`, or `--idle-timeout`; writes to the request's `Output File` field, and `verify-config-consistency.sh` pins their absence. **Reads the request document directly — it resolves no evidence paths** |
+| `codex-flow` | accepts `--idle-timeout` and `--total-timeout`, and no `--output` or `--model`; writes to the request's `Output File` field. `verify-codex-flow-contract.sh` asserts that surface **by invoking `--help`**, not by grepping this sentence — the previous version of this row claimed a pin that did not exist, and so went silently false the day the timeout flags were added. **Reads the request document directly — it resolves no evidence paths** |
 | `kimi-flow`, `claude-flow` | **resolve evidence from paths, not from the request's prose.** One of `working-tree`, a Git revision/range, a readable `Review bundle`, or a readable `Design doc` must be present, or the slot is rejected at launch |
 | `kimi-flow` | schema compliance is advisory — `kimi` has no `--json-schema` equivalent, so a run can return substantive findings that fail validation |
 | `claude-flow` | idle detection cannot work against its own `--output-format json`; `total_timeout` is the only real bound |
 
-**An outer supervisor's deadline must exceed what it wraps:** `outer timeout > provider total timeout + shutdown grace + reporting margin`. Record all four values. An equal or smaller outer deadline is a configuration error, not a safety margin — it erases the provider's own diagnostic and cleanup, so the run reports a timeout with nothing explaining it.
+**An outer supervisor's deadline must exceed what it wraps:** `outer timeout > provider total timeout + shutdown grace + reporting margin`. Record all four values.
+
+**The Monitor tool caps at one hour, so it cannot wrap a long provider run** — `timeout_ms` maxes at 3600000. A watch armed over an implementation run expires while the run is still healthy, and its expiry says nothing about the run. Pass `persistent: true` instead, and treat the provider's own completion notification as the authority either way.
+
+**Bound a provider by silence, not by elapsed time, wherever its output stream permits.** A total ceiling cannot tell an hour of honest work from a run that stopped making progress, so it has to be set high enough to be useless as a hang detector. Measured on one Codex implementation run: 260 progress events, median gap 0.01s, worst gap 202.5s — an idle bound of 900s catches a stuck run in minutes and never fires on a healthy one, while the total stays a backstop for the one case idle cannot see, a run looping forever on a tool that keeps emitting. An equal or smaller outer deadline is a configuration error, not a safety margin — it erases the provider's own diagnostic and cleanup, so the run reports a timeout with nothing explaining it.
 
 **Launch each provider as its own tracked background task.** One call that spawns three subshells and then returns loses them: when the launching shell exits, its children are killed with it. A Kimi review died mid-retry that way, after the schema-rejection retry had already started, and its exit code was never written — so the channel read as "running" with no process alive. One task per provider also gives one completion notification per provider, which is what makes a missing slot visible instead of silent.
 

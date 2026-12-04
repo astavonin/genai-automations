@@ -72,7 +72,7 @@ else
 fi
 ```
 
-Run via the Monitor tool — each parsed line appears as a notification. The Monitor exits when Codex emits `workflow_complete`. The background task completion notification confirms the output file is ready.
+Run via the Monitor tool with **`persistent: true`** — each parsed line appears as a notification. Without it the watch dies at the tool's 1h `timeout_ms` ceiling while a healthy run is still going, and that expiry says nothing about the run. The Monitor exits when Codex emits `workflow_complete`. The background task completion notification confirms the output file is ready.
 
 Both guards are load-bearing. `codex-flow progress-dir` is what scopes the search to *this* repository — progress logs are stored per repository under a `sha256` key, so globbing every repository's directory attaches the monitor to whichever run on the machine wrote most recently and reports its `workflow_complete` as this run's success. The freshness test then rejects a *previous* run of the same repository, which matters because a request rejected during validation is parsed before any log exists, so this run may have written nothing at all.
 

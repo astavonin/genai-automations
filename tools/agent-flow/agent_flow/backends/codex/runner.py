@@ -62,7 +62,18 @@ CODEX_LINE_BREAK = re.compile(r"\s*[\r\n]+\s*")
 
 # Kimi and Claude both default to 3600s; Codex had no bound at all, so a provider that stopped
 # emitting without exiting hung the round and the slot read as "running" with nothing to report.
-DEFAULT_TOTAL_TIMEOUT = 3600.0
+# Measured on a real implementation run that this module's own first ceiling killed: 260 progress
+# events over 3600s, median gap 0.01s, worst gap 202.5s. Codex emits on every tool call, so
+# *silence* is the signal that a run has stopped making progress -- not elapsed time. An idle
+# bound catches the hang this module exists to stop (a run that stops emitting and never exits)
+# within minutes, where a total ceiling cannot distinguish it from an hour of honest work.
+DEFAULT_IDLE_TIMEOUT = 900.0  # 4.4x the worst observed healthy gap
+
+# Total is only the backstop for a run that keeps emitting forever -- a tool call stuck in a
+# retry loop, which idle can never catch. Implementation is open-ended work and legitimately
+# exceeds an hour; a 3600s total killed one at 3600.2s with 40 files already modified.
+DEFAULT_TOTAL_TIMEOUT = 28800.0  # 8h, implement
+DEFAULT_REVIEW_TOTAL_TIMEOUT = 14400.0  # 4h, review reads a frozen bundle
 DEFAULT_SHUTDOWN_GRACE = 5.0
 
 
@@ -73,10 +84,13 @@ class CodexBackend:
 
     def __init__(
         self,
-        total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
+        total_timeout: float | None = None,
         shutdown_grace: float = DEFAULT_SHUTDOWN_GRACE,
+        idle_timeout: float = DEFAULT_IDLE_TIMEOUT,
     ) -> None:
+        # None means "pick by mode at invoke": implement gets the longer backstop.
         self.total_timeout = total_timeout
+        self.idle_timeout = idle_timeout
         self.shutdown_grace = shutdown_grace
 
     def prepare_implementation(self, request: ImplementationRequest) -> PreparedInvocation:
@@ -106,29 +120,57 @@ class CodexBackend:
             sandbox="danger-full-access" if prepared.mode == "implement" else "read-only",
             reporter=reporter,
             on_started=on_started,
-            total_timeout=self.total_timeout,
+            total_timeout=(
+                self.total_timeout
+                if self.total_timeout is not None
+                else (
+                    DEFAULT_TOTAL_TIMEOUT
+                    if prepared.mode == "implement"
+                    else DEFAULT_REVIEW_TOTAL_TIMEOUT
+                )
+            ),
+            idle_timeout=self.idle_timeout,
             shutdown_grace=self.shutdown_grace,
         )
+
+
+def _backend(idle_timeout: float | None, total_timeout: float | None) -> "CodexBackend":
+    """Build the backend, letting an unset timeout fall through to its own default."""
+    kwargs: dict[str, float] = {}
+    if idle_timeout is not None:
+        kwargs["idle_timeout"] = idle_timeout
+    if total_timeout is not None:
+        kwargs["total_timeout"] = total_timeout
+    return CodexBackend(**kwargs)
 
 
 def run_implementation(
     request_path: Path | ImplementationRequest,
     progress_config: ProgressConfig | None = None,
+    idle_timeout: float | None = None,
+    total_timeout: float | None = None,
 ) -> Path:
     request = (
         parse_implementation_request(request_path)
         if isinstance(request_path, Path)
         else request_path
     )
-    return _run_implementation(request, CodexBackend(), progress_config)
+    return _run_implementation(request, _backend(idle_timeout, total_timeout), progress_config)
 
 
 def run_review(
     request_path: Path | ReviewRequest,
     progress_config: ProgressConfig | None = None,
+    idle_timeout: float | None = None,
+    total_timeout: float | None = None,
 ) -> Path:
     request = parse_review_request(request_path) if isinstance(request_path, Path) else request_path
-    return _run_review(request, CodexBackend(), request.output_path, progress_config)
+    return _run_review(
+        request,
+        _backend(idle_timeout, total_timeout),
+        request.output_path,
+        progress_config,
+    )
 
 
 def resolve_progress_dir(request_path: Path) -> Path:
@@ -144,6 +186,7 @@ def _invoke_codex(
     on_started: Callable[[], None] | None = None,
     total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
     shutdown_grace: float = DEFAULT_SHUTDOWN_GRACE,
+    idle_timeout: float = DEFAULT_IDLE_TIMEOUT,
 ) -> dict:
     if sandbox not in VALID_CODEX_SANDBOXES:
         raise WorkflowViolationError(f"Unsupported Codex sandbox mode: {sandbox}")
@@ -226,7 +269,9 @@ def _invoke_codex(
             writer.start()
             deadline = time.monotonic() + total_timeout
             try:
-                diagnostics = _stream_codex_progress(process.stdout, reporter, deadline)
+                diagnostics = _stream_codex_progress(
+                    process.stdout, reporter, deadline, idle_timeout
+                )
                 # Bounded too: an unbounded wait here re-opens the hang one step later, with
                 # the stream already at EOF and nothing left to interrupt it.
                 return_code = process.wait(timeout=max(deadline - time.monotonic(), 0))
@@ -234,9 +279,18 @@ def _invoke_codex(
                 # Terminate and build the record synchronously, on this thread. The record is
                 # the deliverable of this path, so it must exist before the message is formed.
                 record = _terminate(process, shutdown_grace, primary_failed=True)
+                kind = getattr(error, "kind", "total")
+                if kind == "idle":
+                    bound = f"stopped producing output for {idle_timeout:g}s"
+                else:
+                    bound = f"ran past its total timeout of {total_timeout:g}s"
+                # Name the surviving work. The artifact is never written on this path, so
+                # without this the operator is told the run failed and not that whatever Codex
+                # already changed is sitting uncommitted in the working tree.
                 raise WorkflowViolationError(
-                    f"codex exec exceeded its total timeout of {total_timeout:g}s and was "
-                    f"terminated; {record}"
+                    f"codex exec {bound} and was terminated; {record}. Any changes Codex had "
+                    f"already made are uncommitted in the working tree — inspect `git status` "
+                    f"before re-running, which starts from the current tree"
                 ) from error
             writer.join(timeout=1)
         except BaseException:
@@ -326,12 +380,22 @@ class CodexDiagnostics:
 
 
 class CodexTimeout(Exception):
-    """The read passed its deadline. Raised by the reader, handled by `_invoke_codex`."""
+    """The read passed a deadline. Raised by the reader, handled by `_invoke_codex`."""
+
+    def __init__(self, kind: str = "total") -> None:
+        super().__init__(kind)
+        self.kind = kind
 
 
-def _deadline_bounded_lines(stdout: Any, deadline: float | None):
-    """Yield complete lines until EOF, raising CodexTimeout once `deadline` passes."""
-    if deadline is None:
+def _deadline_bounded_lines(stdout: Any, deadline: float | None, idle_timeout: float | None = None):
+    """Yield complete lines until EOF, raising CodexTimeout on the total or idle deadline.
+
+    Idle is measured from the last byte read, so an hour of honest work keeps resetting it while
+    a run that stops emitting trips it in `idle_timeout`. `CodexTimeout.kind` says which fired,
+    because the two mean different things to an operator: `idle` is a stuck run, `total` is a
+    run that never stopped working.
+    """
+    if deadline is None and idle_timeout is None:
         yield from stdout
         return
     try:
@@ -343,16 +407,24 @@ def _deadline_bounded_lines(stdout: Any, deadline: float | None):
         yield from stdout
         return
     buffer = b""
+    last_activity = time.monotonic()
     while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise CodexTimeout()
-        ready, _, _ = select.select([descriptor], [], [], remaining)
+        now = time.monotonic()
+        total_remaining = float("inf") if deadline is None else deadline - now
+        idle_remaining = (
+            float("inf") if idle_timeout is None else idle_timeout - (now - last_activity)
+        )
+        if idle_remaining <= 0:
+            raise CodexTimeout("idle")
+        if total_remaining <= 0:
+            raise CodexTimeout("total")
+        ready, _, _ = select.select([descriptor], [], [], min(total_remaining, idle_remaining))
         if not ready:
             continue
         chunk = os.read(descriptor, 65536)
         if not chunk:
             break
+        last_activity = time.monotonic()
         buffer += chunk
         while b"\n" in buffer:
             line, buffer = buffer.split(b"\n", 1)
@@ -384,6 +456,7 @@ def _stream_codex_progress(
     stdout: Any,
     reporter: ProgressReporter,
     deadline: float | None = None,
+    idle_timeout: float | None = None,
 ) -> CodexDiagnostics:
     """Read Codex's event stream, bounded by `deadline` (a `time.monotonic()` value).
 
@@ -395,7 +468,7 @@ def _stream_codex_progress(
     """
     diagnostics = CodexDiagnostics()
     unknown_events = 0
-    for line in _deadline_bounded_lines(stdout, deadline):
+    for line in _deadline_bounded_lines(stdout, deadline, idle_timeout):
         stripped = line.strip()
         if not stripped:
             continue

@@ -17,10 +17,18 @@ def test_review_cli_passes_progress_config_and_keeps_output_path_on_stdout(
     request.write_text("# Review\n", encoding="utf-8")
     output = tmp_path / "review-output.md"
 
-    def fake_run_review(path: Path, progress_config: ProgressConfig) -> Path:
+    def fake_run_review(
+        path: Path,
+        progress_config: ProgressConfig,
+        idle_timeout: float | None = None,
+        total_timeout: float | None = None,
+    ) -> Path:
         assert path == request
         assert progress_config.mode == "json"
         assert progress_config.log_enabled is False
+        # Unset on the CLI means "fall through to the backend's own default", which is how a
+        # mode-dependent total (8h implement, 4h review) stays reachable.
+        assert idle_timeout is None and total_timeout is None
         return output
 
     monkeypatch.setattr(cli, "run_review", fake_run_review)
