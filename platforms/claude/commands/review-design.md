@@ -9,7 +9,8 @@ description: Review design before implementation using reviewer agent
 
 ## Agents
 
-**3 × reviewer (opus)** — run in parallel per consensus protocol
+**3 provider slots, one agent each** — Claude (`reviewer` (opus) Agent call), Codex (`codex-flow`), Kimi (`kimi-flow`), launched in one message over identical frozen evidence.
+**2 adjudicators** — one call each over the whole unresolved set, per §5. Never two per finding.
 
 ## Setup
 
@@ -34,20 +35,19 @@ Read ~/.claude/skills/workflows/design-open-questions-gate/SKILL.md
 Only proceed when the gate passes.
 
 1. Load design document from `planning/<goal>/milestone-XX/issues/<NNN-name>/design.md`, **and its sibling `analysis.md` if one exists** — pass both inline in every agent prompt. The Design-Level Constraint below tells each agent to corroborate the header's `**Class:**` against `analysis.md` → `## Change Class` and to raise a disagreement as its own finding; agents may not call Read themselves, so without the file inline that rule cannot fire in the one review where the class is first declared. `analysis.md` also carries `## Ticket Constraints`, which the Ticket Constraint Guardrail depends on.
-2. Run the **Consensus Review Protocol** (Steps 0, A–E and **Step G**; skip Step F and Step H — those two are code/fix/MR-only) against the design document. Step G uses its **design-review verifier variant**; single-agent and Codex-only findings are adversarially reverified before they reach the report.
+2. Run the **Review Protocol** (`~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md`) §1–§6 against the design document. There is no stage to skip: a design has no tests, so §2's gate is the document gate and §3's providers grade the document.
 
    ```
    Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
    ```
-   (`test_coverage = no`)
 
-   - **Step 0 review-request document, two parts:** populate its `## Constraints` → `**Class:**` line with the **higher** of the design doc header's `**Class:**` value and `analysis.md` → `## Change Class` (either alone where only one is set), **and** paste the Change Class Calibration table beneath that section's bullet list, fresh from `~/.claude/skills/domains/quality-attributes/references/review-checklist.md`. Codex runs with `--ignore-user-config --ignore-rules`, so the pasted table is the only grading scale it receives — the bundled reviewer skill carries a pointer to it plus the two carve-outs, never the table itself. A request with a class and no table falls back to `PRODUCT-NEW` with compatibility at `PRODUCT-SHIPPED`, which is the over-rigor this mechanism exists to remove
-   - **Launch simultaneously:** 3 Claude reviewer agents (Steps A–D) **and** Codex (Step E) in parallel — skip Step F (no code or tests to evaluate)
-   - Do not wait for Claude agents to finish before starting Codex — they are independent
-   - Aggregate: Steps B–D (Claude consensus) → Step E (Codex cross-aggregate) → **Step G** (adversarial reverification, design criteria). Single-agent Claude findings and Codex-only findings are reverified 2-of-2; survivors land in `## Reverified Findings`, and nothing unreverified reaches the report. Skip Steps F and H.
-   - **Each agent prompt must include the full "Design-Level Constraint" section below** — paste it verbatim before the review checklist so agents know what to flag and what to skip. **This applies to the Step G verifiers too**, not only the three primary reviewers: a verifier without the flag list and the Ticket Constraint Guardrail applies different scope rules than the reviewer whose finding it is adjudicating.
-   - **Each of the three primary reviewer prompts must also carry the full "Premise Question" section below**, pasted verbatim — the three primary reviewer prompts, not the Step G verifier prompts: a verifier's output contract is a `VERDICT:` line per finding, with no slot for a non-finding answer, so pasting the question there produces an instruction a verifier can satisfy only by ignoring it. (`tests/verify-config-consistency.sh` reads this bullet.)
-   - **Before launching Step G verifiers**, resolve absolute paths for `design.md`, its sibling `analysis.md` (pass `none` only if the file genuinely does not exist), and the repository root via the Step 0 review-request `Repository:` value or `pwd`. Relative paths do not resolve in a verifier agent, and the failure is silent — both verifiers fail their reads, both return REFUTED, and rule 3 discards every finding with no warning. If any path cannot be resolved, do not launch: surface the Step G warning and treat all eligible findings as discarded-with-warning.
+   What this command supplies that the protocol cannot:
+
+   - **§2's gate for a design** — `doc-metrics`, plus template-field validation against `DESIGN-TEMPLATE.md`'s parser. Where the design header declares a `**Contract pack:**`, `check.py` over its `rules.json` and `cases.json` instead.
+   - **Provider request document, two parts:** populate its `## Constraints` → `**Class:**` line with the **higher** of the design doc header's `**Class:**` value and `analysis.md` → `## Change Class` (either alone where only one is set), **and** paste the Change Class Calibration table beneath that section's bullet list, fresh from `~/.claude/skills/domains/quality-attributes/references/review-checklist.md`. Codex runs with `--ignore-user-config --ignore-rules`, so the pasted table is the only grading scale it receives — the bundled reviewer skill carries a pointer to it plus the two carve-outs, never the table itself. A request with a class and no table falls back to `PRODUCT-NEW` with compatibility at `PRODUCT-SHIPPED`, which is the over-rigor this mechanism exists to remove
+   - **Every §3 provider prompt and both §5 adjudicator prompts carry the full "Design-Level Constraint" section below**, pasted verbatim before the review checklist. An adjudicator without the flag list and the Ticket Constraint Guardrail applies different scope rules than the provider whose finding it is settling.
+   - **The three provider prompts also carry the full "Premise Question" section below**, pasted verbatim — providers only, never the adjudicators: an adjudicator's output contract is a `VERDICT:` line per finding, with no slot for a non-finding answer, so pasting the question there produces an instruction it can satisfy only by ignoring. (`tests/verify-config-consistency.sh` reads this bullet.)
+   - **Before launching the adjudicators**, resolve absolute paths for `design.md`, its sibling `analysis.md` (pass `none` only if the file genuinely does not exist), and the repository root via the request's `Repository:` value or `pwd`. Relative paths do not resolve in an adjudicator agent and the failure is silent — both fail their reads, both return REFUTED, and every finding is discarded with no warning. If any path cannot be resolved, do not launch: report `✗ not run` and send the unresolved set to `## Unadjudicated`.
 3. Format consolidated findings as a markdown review report (see Output Format below); lift each PREMISE: block into ## Premise Answers verbatim, writing `no answer returned` where a reviewer omitted its block. (`tests/verify-config-consistency.sh` reads this line.)
 4. **Write the report to `planning/<goal>/milestone-XX/issues/<NNN-name>/design-review.md`**
 
@@ -71,7 +71,7 @@ Only proceed when the gate passes.
 
 8. After writing, ask the user if they want to `open <path>` the review file
 
-9. **Report the outcome in the conversation:** the status marker, finding counts by severity, and the single most severe finding as one line. Nothing else — the report file holds the detail. This is a ceiling, not a template: a review aggregates 3–5 parallel agents, and without it the aggregate lands in the conversation instead of the file.
+9. **Report the outcome in the conversation:** the status marker, finding counts by severity, and the single most severe finding as one line. Nothing else — the report file holds the detail. This is a ceiling, not a template: a review aggregates three providers plus two adjudicators, and without it the aggregate lands in the conversation instead of the file.
 
 ```
 Read ~/.claude/skills/workflows/round-verdict/SKILL.md
@@ -81,7 +81,7 @@ State its line, unprompted: **`Another round: yes|no — <reason>`**. The fragme
 
 10. **Phase gate (MANDATORY):** Do not auto-invoke `/implement`. Wait for the user to explicitly invoke `/implement` or an equivalent explicit directive. Reviewer `APPROVED` is NOT authorization — it is a precondition for asking the user. Conversational acknowledgements (see Definitions in CLAUDE.md) are NOT authorization. See CLAUDE.md Critical Rules for the two-part test.
 
-## Design-Level Constraint (MANDATORY — pass to every reviewer agent)
+## Design-Level Constraint (MANDATORY — pass to every provider and every adjudicator prompt)
 
 This is a **design review**, not a code review. Reviewers must stay at the architectural level.
 
@@ -123,7 +123,7 @@ Before flagging a design for violating a ticket restriction, consult `analysis.m
 
 **Finding descriptions must name the architectural concern, not the fix.** The fix direction must also stay at concept level — "define an error propagation contract for write failures" not "change return type to `[[nodiscard]] bool`."
 
-## Premise Question (MANDATORY — pass to the three primary reviewer prompts)
+## Premise Question (MANDATORY — pass to the three provider prompts, never the adjudicators)
 
 **Should this design exist in this shape?** Answer this before you list findings, in one paragraph.
 
@@ -158,55 +158,65 @@ Produce a markdown report:
 
 **Subject:** <feature name>
 **Assessment:** ✅ Approve | ⚠️ Request Changes | ❌ Reject
-**Codex:** ✓ ran | ✗ not run — <reason if skipped>
-**Step G:** <N> eligible → <C> confirmed, <R> refuted, <U> unparseable | ✗ not run — <reason if skipped>
+**Fingerprint:** <digest recorded at §1, before any provider launched>
+**Providers:** Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>
+**Adjudication:** <N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>
 **Class:** <value> (declared | defaulted)
 
-## Findings (<N total — consensus of 3 reviewers>)
+## Findings (<N> — ranked by §4 workflow effect)
 
 ### Critical
-- **C1** [attribute] Description of the architectural concern — fix direction at concept level only, no code or language constructs
+- **C1** [attribute] [mechanical | corroborated | judgment] [Claude, Codex] Description of the architectural concern — fix direction at concept level only, no code or language constructs
+  **Trigger:** / **Correction:** / **Regression case:**
 
 ### High
-- **H1** [attribute] Description...
+- **H1** [attribute] [class] [providers] Description...
 
 ### Medium
-- **M1** [attribute] Description...
+- **M1** [attribute] [class] [providers] Description...
 
 ### Low
-- **L1** [attribute] Description...
+- **L1** [attribute] [class] [providers] Description...
 
-## Reverified Findings
+## Unadjudicated
 
-Single-agent Claude findings and Codex-only findings that survived Step G adversarial reverification — both verifiers returned `VERDICT: CONFIRMED`. These carry the same weight as consensus findings and count toward the assessment. Include even if 0 — write "None."
+Include even if 0 — write "None."
 
-- **V1** [severity] [Reverified] Description...
+- **U1** [severity] [split | author-provider] <verdict A> / <verdict B> — Description...
+
+## Gate
+
+**Executed:** <doc-metrics result, template-field validation, contract-pack case IDs if a pack is declared>
+**Unchecked:** <every rule not executed; citation resolution until `doc-metrics --citations` exists>
+**Refuted:** <findings both adjudicators refuted, each with the reason>
 
 ## Premise Answers (advisory — not graded)
 
-Each reviewer's answer to the Premise Question, verbatim and unmerged. These are not findings: no severity, no IDs, no consensus, and outside the approval bar. One row per reviewer, always — write `no answer returned` where a reviewer omitted its `PREMISE:` block.
+Each provider's answer to the Premise Question, verbatim and unmerged. Not findings: no severity, no IDs, no consensus, outside the approval bar. One row per provider, always — write `no answer returned` where a provider omitted its `PREMISE:` block.
 
-- **Reviewer 1** — <answer verbatim>
-- **Reviewer 2** — <answer verbatim>
-- **Reviewer 3** — <answer verbatim>
+- **Claude** / **Codex** / **Kimi** — <answer verbatim>
+
+## Approval Checklist
+
+§6's six conditions, each marked `✓` or `✗`. A `✗` anywhere forbids recommending approval.
 
 ## Recommendation
 <rationale and required actions — concept level only; no implementation specifics>
 ```
 
-IDs are prefixed by severity for the main Findings section (C = Critical, H = High, M = Medium, L = Low) and by `V` for Reverified Findings. Number sequentially within each section (e.g., `V1`, `V2`). IDs are stable within a review session.
+IDs are prefixed by severity for the main Findings section (C = Critical, H = High, M = Medium, L = Low) and by `U` for `## Unadjudicated`. Number sequentially within each section. IDs are stable within a review session.
 
-**The Step G report line above has its alternation pinned byte-for-byte against the other two sites** — see `~/.claude/skills/workflows/review-output-format/SKILL.md`'s shared-alternation paragraph for the rule and the fourth-site guard it describes. (`tests/verify-config-consistency.sh` reads this line.)
+**The Adjudication report line above has its alternation pinned byte-for-byte against the other two sites** — see `~/.claude/skills/workflows/review-output-format/SKILL.md`'s shared-alternation paragraph for the rule and the fourth-site guard it describes. (`tests/verify-config-consistency.sh` reads this line.)
 
 ## Assessment
 
-- ✅ **Approve:** Zero Critical and zero High findings **across `## Findings` and `## Reverified Findings` combined**, and every Medium fixed — reverified findings carry the same weight, so an approval that ignores them is wrong → proceed to implementation
+- ✅ **Approve:** Zero Critical and zero High findings in `## Findings`, and every Medium fixed. `## Unadjudicated` entries carry no settled verdict and do not block — but an unadjudicated Critical or High is reported to the user as an open question, never silently passed → proceed to implementation
 - ⚠️ **Request Changes:** One or more Critical or High findings → fix and re-review
 - ❌ **Reject:** One or more Critical findings → return to Phase 2
 
 **A Medium costs a fix, not a round.** Zero Critical and zero High with Mediums open takes `CHANGES REQUESTED` here, since this command only reports; the Mediums are then fixed and the approval follows without a second review. `/review-design-fix-loop` does both in one run.
 
-**`## Premise Answers` sits outside this bar.** The three bullets above read `## Findings` and `## Reverified Findings` and nothing else. A premise answer carries no severity and no ID, so it cannot move the assessment — the operator reads the section and decides what to do with it. (`tests/verify-config-consistency.sh` reads this paragraph.)
+**`## Premise Answers` sits outside this bar.** The three bullets above read `## Findings` and nothing else. A premise answer carries no severity and no ID, so it cannot move the assessment — the operator reads the section and decides what to do with it. (`tests/verify-config-consistency.sh` reads this paragraph.)
 
 ## After Resolving CHANGES REQUESTED Findings
 

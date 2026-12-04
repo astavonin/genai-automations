@@ -14,7 +14,15 @@
 
 Brief description of what was changed and why.
 
-**Design doc:** `planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/design.md` *(if applicable)*
+**Design doc:** `planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/design.md`
+
+**Required unless `Review Scope` is `working-tree` or a Git revision/range** — those two produce a diff, and this field is the only other evidence source. A repo-relative path to a readable regular file, backtick-quoted; write `none` where the review genuinely has no design document.
+
+**Pasting the document inline into `## Context` does not satisfy it.** The field is resolved as a path: `agent_flow/evidence.py` → `prepare_review_evidence` stages the file, and a request with no diff-producing scope and no readable path raises *"Review requires working-tree, a validated Git revision/range, a readable Review bundle, or a readable Design doc."* That is a **launch rejection, not a failed review** — the slot exits non-zero before reading anything.
+
+**The providers do not fail the same way, which is why this is easy to miss.** Codex reads this document directly and never resolves evidence, so a request that is fine for Codex loses the Claude and Kimi slots at launch. §3's three-provider floor is two; a request that silently drops two slots voids the round.
+
+**Review bundle:** `<repo-relative path>` · **lines: `<N>`** *(alternative evidence source; the line count is required when the field is present)*
 
 ---
 

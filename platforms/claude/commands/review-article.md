@@ -32,7 +32,9 @@ how to confirm it, and severity.
 
 ## Agents
 
-**2 × reviewer (opus)** — focused, in parallel; with Codex below this is the protocol's three-agent cap
+**3 × reviewer (opus)** — scope-differentiated, in parallel, plus Codex. The count its own Step 2 launches, and what its 2-of-3 consensus rule requires.
+
+**The sanctioned exception to §3's three-provider rule.** `agent_flow/evidence.py` → `prepare_review_evidence` raises on any request carrying `Article` or `Companion code repo`, so the Kimi and Claude backends cannot serve a factual-accuracy review at all. Three scope-differentiated Claude agents plus Codex is the conforming shape here, and the protocol's Agent cap table records it. The scopes hold genuinely different evidence — source files, the live web, the audience baseline — which is the cap's own stated justification for running more than one. Do not "fix" this by adding a Kimi slot: the launch is rejected before it reads anything.
 **1 × codex-flow** — Scopes 1 and 2 cross-check, background
 
 Focus assignments:
@@ -167,7 +169,6 @@ Write the populated document to `<issue-folder>/article-codex-review-request.md`
 ```
 Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
 ```
-(`test_coverage = no`)
 
 Launch simultaneously:
 - **Agent 1** — Scope 1 for a `main` page; article + source files inline; include full Scope 1 criteria from SCOPES.md. For an `appendix` page, Scope 1 is suppressed entirely per `SCOPES.md` Scope 2A — an A-page never cites code — so Agent 1 instead takes **Scope 2A**, assigned to both Agent 1 and Agent 2 so a 2A finding can reach the 2-of-3 consensus threshold a single assignee cannot reach; pass the resolved page type, article, `spec.md`, and `brief.md` inline, and include the full Scope 2A criteria from SCOPES.md.
@@ -185,7 +186,7 @@ Wait for all 3 agents to complete. Then wait for Codex (Monitor tool; fall back 
 polling the output file with 10-minute timeout). Read Codex output at
 `<issue-folder>/article-codex-review.md`. If absent or empty,
 apply the **Codex-failure handler** from
-`~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md` → Step E:
+`~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md` → §3 "When a provider fails":
 read the exit code from the background Bash notification before deciding. A **repairable**
 failure — most often a rejected review request, since `codex-flow` validates required sections
 and refuses the whole run if one is missing — must be fixed and re-run, not annotated away.

@@ -113,7 +113,7 @@ Do not invent new phase labels. If a transition is not listed here, leave the Ph
 
     ## <YYYY-MM-DD> <the dropped finding, restated in one line>
     **Round:** <review command, round N>
-    **Dropped by:** <Step G, 2-of-2 refuted | Step G, 1-1 split | orchestrator | Codex>
+    **Dropped by:** <§5, both refuted | §5, split | orchestrator | provider>
     **Why:** <free text — the refuting ground, or why this is recorded though still believed live>
 
     ## <YYYY-MM-DD> No findings dropped

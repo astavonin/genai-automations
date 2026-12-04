@@ -22,7 +22,7 @@ The same algorithm serves design, code, spec and MR reviews. Design evidence is 
 
 ## 1. Freeze the subject
 
-Record a fingerprint of the subject and every supporting document before launching anything. A finding is adjudicated against the bytes that were reviewed, so editing the subject mid-review invalidates the round rather than improving it. Preserve every provider's raw output under its own path; never overwrite a review or reconstruct one from memory.
+Record a fingerprint of the subject and every supporting document before launching anything — `sha256sum` over the subject plus each supporting document in sorted path order, or `git rev-parse HEAD` plus a hash of `git diff` where the subject is a working tree. Name the input set in the report beside the digest; a digest over an unnamed set cannot be re-checked, which is what §6's condition 4 compares against. A finding is adjudicated against the bytes that were reviewed, so editing the subject mid-review invalidates the round rather than improving it. Preserve every provider's raw output under its own path; never overwrite a review or reconstruct one from memory.
 
 ## 2. Local gate — before any provider
 
@@ -49,13 +49,16 @@ Author one when the subject declares states, transitions, schemas, limits, or re
 
 ### Gate the harness, not only the subject
 
+**Preflight the request's evidence before launching anything.** Two of the three providers resolve evidence from paths and the third does not, so a request that satisfies Codex can lose the other two at launch — which is a rejected launch, not a failed review, and leaves a one-provider round that §3's floor voids. A design or spec review names a document rather than a diff, so for it the `Design doc` path is the only evidence source; pasting the document into the request's prose does not supply it. Resolve the field to a readable regular file first.
+
 **Dry-validate every provider invocation before any of them runs — by invocation, never by grepping help text.** A substring search is not a check: grepping `codex-flow review --help` for `output` matched the line *"Progress output mode"* and reported a flag that does not exist. Match a flag exactly (`^\s+--output\b`) or attempt the call and read its exit code. A provider lost at launch turns a three-provider round into a two-provider round, and §6's approval condition 1 catches that only at the end — after the survivors have been paid for.
 
 Providers are not interchangeable slots. Each difference below has already dropped a run:
 
 | Provider | Constraint |
 |---|---|
-| `codex-flow` | accepts no `--output`, `--model`, `--total-timeout`, or `--idle-timeout`; writes to the request's `Output File` field, and `verify-config-consistency.sh` pins their absence |
+| `codex-flow` | accepts no `--output`, `--model`, `--total-timeout`, or `--idle-timeout`; writes to the request's `Output File` field, and `verify-config-consistency.sh` pins their absence. **Reads the request document directly — it resolves no evidence paths** |
+| `kimi-flow`, `claude-flow` | **resolve evidence from paths, not from the request's prose.** One of `working-tree`, a Git revision/range, a readable `Review bundle`, or a readable `Design doc` must be present, or the slot is rejected at launch |
 | `kimi-flow` | schema compliance is advisory — `kimi` has no `--json-schema` equivalent, so a run can return substantive findings that fail validation |
 | `claude-flow` | idle detection cannot work against its own `--output-format json`; `total_timeout` is the only real bound |
 
@@ -64,6 +67,8 @@ Providers are not interchangeable slots. Each difference below has already dropp
 **Retain every provider's stderr.** Clear any per-provider result or exit-code file *before* launch. A stale file from an earlier run reads as this run's outcome — it did, and the first status report of a round was a dead run's results.
 
  Never pair `--progress quiet` with a discarded error stream: a launch failure then arrives as a bare exit code with no diagnosis, and the run has to be repeated to learn why.
+
+**Invoke each provider bare — never pipe `codex-flow` into `head`, `tail`, or any other command.** A pipeline reports the *last* command's status, so a rejected request exits 0 through `tail` and the round records a review that never ran. Where output must be trimmed, set `pipefail` first or capture to a file and trim the file.
 
 ## 3. Three providers, one agent each
 
@@ -163,6 +168,8 @@ Corroboration is not proof and a single source is not doubt. Preserve dissent: n
 
 Send **the entire unresolved set to two independent agents in one call each** — not two agents per finding. Each returns a verdict per finding with the decisive evidence it checked.
 
+Launch both adjudicators in the turn that reaches this section. An empty unresolved set and an unresolved required path are the only two routes out of §5 without adjudicators. Announcing this stage in prose and leaving the launch for a later turn has happened twice in one session, and the report it produces is indistinguishable from one where the adjudicators ran and refuted everything.
+
 Both prompts are identical, so the quorum means something. Include with each: the frozen subject, the repository, and the instruction to check each finding's citation rather than judge its plausibility. A finding whose cited evidence does not exist is refuted however reasonable it sounds; one whose evidence holds is confirmed however cheap the fix.
 
 **Authorship independence.** A provider cannot settle a judgment finding against work its own model authored. Where **any** adjudicator shares the author's provider, that adjudicator's verdict does not settle a judgment finding — it is recorded as one voice, and the finding needs a non-author adjudicator to confirm it or it goes to `## Unadjudicated` with both verdicts and the reason. Requiring *both* adjudicators to share the provider before the rule fires would exempt the common case: one Claude adjudicator on Claude-authored work. Mechanical findings are exempt: provenance does not affect whether a flag exists.
@@ -196,6 +203,7 @@ Approval requires all of:
 | Stage | Agents | Differentiated by |
 |---|---|---|
 | Review (§3) | 3 | provider — Claude, Codex, Kimi |
+| Review of an **article** | 3 Claude + Codex | `prepare_review_evidence` refuses any request carrying `Article` or `Companion code repo`, so the Kimi and Claude backends cannot serve a factual-accuracy review at all. Its three agents are differentiated by **scope** — source files, the live web, the audience baseline — which is this table's own stated justification for more than one. The only sanctioned departure; `/review-article` and `review-hard-gate/SKILL.md` both state it |
 | Adjudication (§5) | 2 | nothing; identical prompts are what make a quorum mean something |
 | A command's own quorum | ≤3 | evidence, never items |
 

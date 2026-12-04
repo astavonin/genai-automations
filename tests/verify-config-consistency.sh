@@ -463,7 +463,7 @@ fi
 echo "== SP-9 section lists agree with the templates they name =="
 
 # Both SP-9 criteria in commands/review-spec.md hardcode their template's §1-§5 section list.
-# The block cannot point at the template instead — it is pasted whole into reviewer and Step G
+# The block cannot point at the template instead — it is pasted whole into provider and adjudicator
 # verifier prompts, which hold no other document — so this is a real mirror, and SP-9 is the
 # only blocker-severity criterion in the command: a retitled or renumbered template section
 # silently changes what a spec review blocks on, in the one criterion that can stop an approval.
@@ -1014,6 +1014,7 @@ echo "== doc-metrics: shipped corpus measures, and the published constants match
 DESIGN_TEMPLATE="$CLAUDE/skills/workflows/planning/DESIGN-TEMPLATE.md"
 AGENT_DOC="$CLAUDE/agents/architecture-research-planner.md"
 CODEX_DOC="$ROOT/platforms/codex/skills/architecture-research-planner/SKILL.md"
+KIMI_DOC="$ROOT/platforms/kimi/skills/architecture-research-planner/SKILL.md"
 
 # Value of a `NAME: <n> ...` summary line in doc-metrics output. Empty when the command did
 # not run at all, which every caller below treats as a failure rather than as a zero.
@@ -1065,28 +1066,28 @@ else
          "$bad$(printf '\n%s' "$tmpl_out" | tail -8)"
 fi
 
-# I2: three copies of the detector list — the package constant plus the two authoring skills.
-# Discovery is by the loose `deliberately|...` line shape, so a fourth publication site joins
+# I2: four copies of the detector list — the package constant plus the three authoring skills.
+# Discovery is by the loose `deliberately|...` line shape, so another publication site joins
 # the comparison by existing rather than by being remembered; the exact-match count then
 # catches a detector added to one copy alone, in either direction.
 detector_list=$(python3 -c 'from docgate.metrics import REGISTER_DETECTOR_LIST; print(REGISTER_DETECTOR_LIST)' 2>/dev/null)
 if [ -z "$detector_list" ]; then
-    fail "the detector list is published verbatim in exactly the two authoring skills" \
+    fail "the detector list is published verbatim in exactly the three authoring skills" \
          "importing REGISTER_DETECTOR_LIST from docgate.metrics produced nothing — is tools/docgate installed?"
 else
     bad=""
-    for doc in "$AGENT_DOC" "$CODEX_DOC"; do
+    for doc in "$AGENT_DOC" "$CODEX_DOC" "$KIMI_DOC"; do
         n=$($GREP -c -x -F "$detector_list" "$doc" || true)
         [ "$n" = "1" ] || bad="$bad${doc#"$ROOT"/}: $n verbatim copy(ies), want 1; "
     done
-    declared=$(printf '%s\n%s\n' "${AGENT_DOC#"$ROOT"/}" "${CODEX_DOC#"$ROOT"/}" | sort)
+    declared=$(printf '%s\n%s\n%s\n' "${AGENT_DOC#"$ROOT"/}" "${CODEX_DOC#"$ROOT"/}" "${KIMI_DOC#"$ROOT"/}" | sort)
     discovered=$($GREP -rl -xE 'deliberately\|.*' --include='*.md' "$ROOT/platforms" 2>/dev/null \
         | sed "s#^$ROOT/##" | sort)
     [ "$declared" = "$discovered" ] || bad="${bad}publication sites differ: $(diff <(printf '%s\n' "$declared") <(printf '%s\n' "$discovered") | tr '\n' ' '); "
     if [ -z "$bad" ]; then
-        pass "the detector list imported from docgate.metrics is published verbatim, exactly once, in exactly the two authoring skills"
+        pass "the detector list imported from docgate.metrics is published verbatim, exactly once, in exactly the three authoring skills"
     else
-        fail "the detector list imported from docgate.metrics is published verbatim, exactly once, in exactly the two authoring skills" "$bad"
+        fail "the detector list imported from docgate.metrics is published verbatim, exactly once, in exactly the three authoring skills" "$bad"
     fi
 fi
 
@@ -1540,7 +1541,7 @@ VERIFY_DOC="$CLAUDE/commands/verify.md"
 # wrong under the old form, and every consumer below already needs `"${T1_ROOTS[@]}"` quoting.
 T1_ROOTS=("$ROOT/platforms" "$ROOT/tools/agent-flow/agent_flow/resources")
 
-# Declared here, not inside T7's guarded branch below: the Premise Question and Step G blocks
+# Declared here, not inside T7's guarded branch below: the Premise Question and Adjudication blocks
 # (near the end of this file) dereference this unconditionally under `set -u`, so a scalar
 # assigned only inside a conditional is the wrong shape for something read unconditionally —
 # unlike T1_ROOTS (an array), a never-set `$REVIEW_DESIGN_DOC` has no nounset exemption and
@@ -2572,9 +2573,9 @@ fi
 
 echo "== In-command step execution: two turn-binding sentences plus the below-cap converse =="
 
-# Observed 2026-11-18, twice in one session: Step G of a review command was announced in prose
-# with no verifier batch launched, and inside a fix loop, Step 3's below-cap round was announced
-# rather than executed. Pin 1 binds Step G's own launch verb ("Run") to the turn that reaches it;
+# Observed 2026-11-18, twice in one session: the adjudication stage of a review command was
+# announced in prose with no agents launched, and inside a fix loop, Step 3's below-cap round was
+# announced rather than executed. Pin 1 binds §5's own launch verb ("Launch") to the turn that reaches it;
 # pin 2 binds The Round's own branching verb ("Take") to the below-cap row's re-entry; pin 3
 # states the converse Who states it omitted — a below-cap round states no verdict line — which is
 # what let occurrence 2 print an "Another round:" line on a route that is not an exit. Each
@@ -2582,27 +2583,27 @@ echo "== In-command step execution: two turn-binding sentences plus the below-ca
 tbs_bad=""
 
 # Each of the three turn-binding literals below must also occur exactly once per extracted section (a same-section decoy copy stays invisible under a bare -qF match) and resolve to no second copy under either config root; FR-2's own carve-out is pinned separately under Pin 1 below, since it is a scope clause with no verb of its own to count.
-TBS_STEP_G_LIT='Run the verifiers for every eligible finding in the turn that reaches this step'
-TBS_FR2_LIT='An empty eligible set and an unresolved required path are the only two routes out of Step G without verifiers'
+TBS_ADJ_LIT='Launch both adjudicators in the turn that reaches this section'
+TBS_FR2_LIT='An empty unresolved set and an unresolved required path are the only two routes out of §5 without adjudicators'
 TBS_THE_ROUND_LIT='Take the below-cap row in the turn that reaches it'
 TBS_WHO_STATES_LIT='A below-cap round states no verdict line'
 
 # Branch on the captured exit status, not emptiness — rows 1-6 above use the same idiom: a
 # renamed anchor (exit 1) and a real-but-empty section (exit 0) are different failures.
-tbs_step_g_raw=$(extract-section "$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md" '### Step G' 2>&1)
-tbs_step_g_status=$?
-if [ "$tbs_step_g_status" -ne 0 ]; then
-    tbs_bad="${tbs_bad}consensus-review-protocol.md Step G did not extract (exit $tbs_step_g_status): $tbs_step_g_raw; "
-elif [ -z "$tbs_step_g_raw" ]; then
-    tbs_bad="${tbs_bad}consensus-review-protocol.md Step G anchor found, section body is empty; "
+tbs_adj_raw=$(extract-section "$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md" '## 5. Two agents adjudicate, once' 2>&1)
+tbs_adj_status=$?
+if [ "$tbs_adj_status" -ne 0 ]; then
+    tbs_bad="${tbs_bad}consensus-review-protocol.md §5 did not extract (exit $tbs_adj_status): $tbs_adj_raw; "
+elif [ -z "$tbs_adj_raw" ]; then
+    tbs_bad="${tbs_bad}consensus-review-protocol.md §5 anchor found, section body is empty; "
 else
-    tbs_step_g_n=$(printf '%s\n' "$tbs_step_g_raw" | $GREP -oF "$TBS_STEP_G_LIT" | wc -l | tr -d ' ')
-    [ "$tbs_step_g_n" -eq 1 ] \
-        || tbs_bad="${tbs_bad}Step G's launch-binding sentence occurs $tbs_step_g_n time(s) in its own section, want exactly 1 (expected '$TBS_STEP_G_LIT'); "
+    tbs_adj_n=$(printf '%s\n' "$tbs_adj_raw" | $GREP -oF "$TBS_ADJ_LIT" | wc -l | tr -d ' ')
+    [ "$tbs_adj_n" -eq 1 ] \
+        || tbs_bad="${tbs_bad}§5's launch-binding sentence occurs $tbs_adj_n time(s) in its own section, want exactly 1 (expected '$TBS_ADJ_LIT'); "
 
     # FR-2's companion clause, pinned separately so deleting only this clause still reds the block.
-    printf '%s\n' "$tbs_step_g_raw" | $GREP -qF "$TBS_FR2_LIT" \
-        || tbs_bad="${tbs_bad}Step G does not name the two no-launch routes FR-2 requires (expected '$TBS_FR2_LIT'); "
+    printf '%s\n' "$tbs_adj_raw" | $GREP -qF "$TBS_FR2_LIT" \
+        || tbs_bad="${tbs_bad}§5 does not name the two no-launch routes FR-2 requires (expected '$TBS_FR2_LIT'); "
 fi
 
 tbs_the_round_raw=$(extract-section "$CLAUDE/skills/workflows/fix-loop-round/SKILL.md" '## The Round' 2>&1)
@@ -2643,9 +2644,9 @@ if [ "${T1_ROOTS+set}" = set ]; then
     if [ "$n_tbs_scanned" -eq 0 ]; then
         tbs_bad="${tbs_bad}0 Markdown files found under the config roots — the absence-half scan ran over nothing; "
     else
-        tbs_step_g_files=$($GREP -rliF "$TBS_STEP_G_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
-        [ "$tbs_step_g_files" = "$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md" ] \
-            || tbs_bad="${tbs_bad}Step G's launch-binding sentence resolves outside consensus-review-protocol.md: $(printf '%s' "$tbs_step_g_files" | tr '\n' ' '); "
+        tbs_adj_files=$($GREP -rliF "$TBS_ADJ_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
+        [ "$tbs_adj_files" = "$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md" ] \
+            || tbs_bad="${tbs_bad}§5's launch-binding sentence resolves outside consensus-review-protocol.md: $(printf '%s' "$tbs_adj_files" | tr '\n' ' '); "
 
         tbs_the_round_files=$($GREP -rliF "$TBS_THE_ROUND_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
         [ "$tbs_the_round_files" = "$CLAUDE/skills/workflows/fix-loop-round/SKILL.md" ] \
@@ -2659,7 +2660,7 @@ else
     tbs_bad="${tbs_bad}T1_ROOTS is unset — the absence-half scan cannot run; "
 fi
 
-TBS_MSG="Step G's batch launch and The Round's below-cap re-entry are each bound to their own site's verb in the turn that reaches it, Step G also names the two no-launch routes, Who states it states the below-cap converse on its own line apart from the section's closing classification sentence, and each of the three turn-binding literals occurs exactly once in its own section and resolves to exactly one file under either config root"
+TBS_MSG="§5's adjudicator launch and The Round's below-cap re-entry are each bound to their own site's verb in the turn that reaches it, §5 also names the two no-launch routes, Who states it states the below-cap converse on its own line apart from the section's closing classification sentence, and each of the three turn-binding literals occurs exactly once in its own section and resolves to exactly one file under either config root"
 if [ -z "$tbs_bad" ]; then
     pass "$TBS_MSG"
 else
@@ -3819,8 +3820,8 @@ $GREP -qF 'After Resolving a Mediums-Only Review' "$CLAUDE/commands/review-spec.
 $GREP -qF 'Unless the resolved findings were Mediums only' "$CLAUDE/commands/review-article.md" \
     || bad="${bad}review-article.md lost the standalone Mediums-only writer paragraph; "
 $GREP -m1 -F '✅ **Approve:**' "$CLAUDE/commands/review-design.md" \
-    | $GREP -qF 'across `## Findings` and `## Reverified Findings` combined' \
-    || bad="${bad}review-design.md's Approve bullet drops the Findings+Reverified scope clause; "
+    | $GREP -qF 'an unadjudicated Critical or High is reported to the user as an open question' \
+    || bad="${bad}review-design.md's Approve bullet no longer routes an unadjudicated Critical or High to the user — it would pass silently; "
 # Branch 2's design.md header write must sit after Step 5's revision bump, not at Step 1.
 $GREP -qF 'write the `design.md` header now — after the bump, never before it' "$CLAUDE/commands/review-design-fix-loop.md" \
     || bad="${bad}review-design-fix-loop.md: branch 2's design.md header write is not placed after the revision bump; "
@@ -3912,7 +3913,7 @@ echo "== Premise Question: section, paste instruction, report template, assessme
 # text exists and that a pointer resolves.
 premise_bad=""
 
-PREMISE_HEADING="## Premise Question (MANDATORY — pass to the three primary reviewer prompts)"
+PREMISE_HEADING="## Premise Question (MANDATORY — pass to the three provider prompts, never the adjudicators)"
 PREMISE_QUESTION_TEXT="Should this design exist in this shape?"
 
 # Pin 1 (FR-1): the section exists with a non-empty body, extracted on the full heading —
@@ -3930,7 +3931,7 @@ printf '%s' "$premise_section" | $GREP -qF 'PREMISE:' \
     || premise_bad="${premise_bad}Premise Question section does not carry the PREMISE: answer label; "
 
 # Pin 3 (FR-1, FR-5): Step 2's paste instruction carries the scope and the exclusion as one
-# contiguous literal — the same way STEPG_ALTERNATION below is pinned byte-for-byte — rather
+# contiguous literal — the same way ADJUDICATION_ALTERNATION below is pinned byte-for-byte — rather
 # than as three independent token checks. Three independent checks pass on a bullet inverted
 # to say no prompt carries the section (all three words still present), on a pointer stub, and
 # on the bullet relocated elsewhere in ## Actions: none of those keep the feature working, and
@@ -3952,7 +3953,7 @@ else
     if [ -z "$premise_step2_body" ]; then
         premise_bad="${premise_bad}extraction found no Step 2 body inside '## Actions' — the numbered-item boundary may have moved; "
     else
-        PREMISE_PASTE_NEEDLE='must also carry the full "Premise Question" section below**, pasted verbatim — the three primary reviewer prompts, not the Step G verifier prompts'
+        PREMISE_PASTE_NEEDLE='also carry the full "Premise Question" section below**, pasted verbatim — providers only, never the adjudicators'
         printf '%s\n' "$premise_step2_body" | $GREP -qF "$PREMISE_PASTE_NEEDLE" \
             || premise_bad="${premise_bad}Step 2's own body does not carry the paste-scope-and-exclusion literal verbatim; "
     fi
@@ -4019,35 +4020,35 @@ else
     fail "the Premise Question section exists with the question and PREMISE: label, Step 2 pastes it to the three reviewers only, the report template and Assessment carry the answers section and its exclusion, the question resolves to exactly one file and one occurrence, and Step 3 carries the lift clause" "$premise_bad"
 fi
 
-echo "== Step G's not-run alternation, the codex-flow no-pipe clause, and the within-command-turn sentence =="
+echo "== The Adjudication not-run alternation, the codex-flow no-pipe clause, and the within-command-turn sentence =="
 
 # Three failures that actually happened (see planning/genai-automations/premise-findings/
-# observed-failures.md): Step G had no honest "did not run" form at any site, `codex-flow
+# observed-failures.md): the adjudication line had no honest "did not run" form at any site, `codex-flow
 # review` piped into `tail` masked a rejected request as exit 0, and a step inside a command
 # was announced in prose without launching. Existence-and-pointer pins only, same convention
 # as the Premise Question block above.
 delivb_bad=""
 
-# B1: **Step G:** gains the same alternation **Codex:** already carries, at the three sites
-# that report a Step G counter line — review-design.md, review-spec.md, and the shared
-# review-output-format/SKILL.md fragment (serves /review-code and /review-fix, which both run
-# Step G through the shared protocol). /review-mr posts a YAML instead of this Markdown
-# template, so it is checked separately below (M9), against its own step_g: field.
-stepg_sites=(
+# B1: **Adjudication:** gains the same alternation **Providers:** already carries, at the three
+# sites that report an adjudication counter line — review-design.md, review-spec.md, and the
+# shared review-output-format/SKILL.md fragment (serves /review-code and /review-fix, which both
+# run §5 through the shared protocol). /review-mr posts a YAML instead of this Markdown
+# template, so it is checked separately below (M9), against its own adjudication field.
+adjudication_sites=(
     "$REVIEW_DESIGN_DOC"
     "$CLAUDE/commands/review-spec.md"
     "$CLAUDE/skills/workflows/review-output-format/SKILL.md"
 )
 # The full alternation, pinned as one contiguous literal rather than three independent tokens —
-# a line keeping '<N> eligible', '✗ not run' and '<reason if skipped>' but rearranging or
+# a line keeping '<N> unresolved', '✗ not run' and '<reason if skipped>' but rearranging or
 # negating the text between them (e.g. "...unparseable — never ✗ not run...") would satisfy
 # three separate token checks while reversing what the line says.
-STEPG_ALTERNATION='<N> eligible → <C> confirmed, <R> refuted, <U> unparseable | ✗ not run — <reason if skipped>'
-CODEX_ALTERNATION='✓ ran | ✗ not run — <reason if skipped>'
-n_stepg_ok=0
-stepg_lines=()
-for i in "${!stepg_sites[@]}"; do
-    f="${stepg_sites[$i]}"
+ADJUDICATION_ALTERNATION='<N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>'
+PROVIDERS_ALTERNATION='Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>'
+n_adj_ok=0
+adjudication_lines=()
+for i in "${!adjudication_sites[@]}"; do
+    f="${adjudication_sites[$i]}"
     name="${f#"$ROOT"/}"
     if [ ! -s "$f" ]; then
         delivb_bad="${delivb_bad}$name: file missing or empty; "
@@ -4056,82 +4057,83 @@ for i in "${!stepg_sites[@]}"; do
     # A stale copy must redden this wherever it sits — count occurrences rather than using
     # `-m1` first-match (hides behind whichever copy sorts first) or `grep -c` (counts matching
     # lines, so a duplicate appended to the same line as the real one stays invisible).
-    stepg_count=$($GREP -oF '**Step G:**' "$f" | wc -l | tr -d ' ')
-    if [ "$stepg_count" -ne 1 ]; then
-        delivb_bad="${delivb_bad}$name: '**Step G:**' occurs $stepg_count time(s), want exactly 1; "
+    adj_count=$($GREP -oF '**Adjudication:**' "$f" | wc -l | tr -d ' ')
+    if [ "$adj_count" -ne 1 ]; then
+        delivb_bad="${delivb_bad}$name: '**Adjudication:**' occurs $adj_count time(s), want exactly 1; "
         continue
     fi
-    # Anchored on the counter-form's own 'eligible' token, not a bare '**Step G:**' match, so a
-    # prose bullet using the same bolded field name (consensus-review-protocol.md's How It Works
-    # entry, for one) can never be mistaken for this report-line form.
-    stepg_line=$($GREP -E '\*\*Step G:\*\*.*eligible' "$f")
-    if [ -z "$stepg_line" ]; then
-        delivb_bad="${delivb_bad}$name: the sole '**Step G:**' line is not the eligible/confirmed/refuted/unparseable counter form; "
+    # Anchored on the counter-form's own 'unresolved' token, not a bare '**Adjudication:**'
+    # match, so a prose bullet using the same bolded field name can never be mistaken for this
+    # report-line form.
+    adj_line=$($GREP -E '\*\*Adjudication:\*\*.*unresolved' "$f")
+    if [ -z "$adj_line" ]; then
+        delivb_bad="${delivb_bad}$name: the sole '**Adjudication:**' line is not the unresolved/confirmed/refuted/split counter form; "
         continue
     fi
     # Anchored on the field's exact value, not a substring match — a substring check still
     # passes when a negation is prefixed to the alternation ("never ✗ not run" inverts the
     # line's meaning while still containing every token the substring check looks for).
-    [ "$stepg_line" = "**Step G:** $STEPG_ALTERNATION" ] \
-        || delivb_bad="${delivb_bad}$name: '**Step G:**' line does not equal the alternation verbatim; "
-    stepg_lines[i]="$stepg_line"
+    [ "$adj_line" = "**Adjudication:** $ADJUDICATION_ALTERNATION" ] \
+        || delivb_bad="${delivb_bad}$name: '**Adjudication:**' line does not equal the alternation verbatim; "
+    adjudication_lines[i]="$adj_line"
 
-    # L1: the '**Codex:**' line carries the same not-run shape — nothing previously checked
-    # that the parity this row claims with **Codex:** actually holds.
-    # Occurrences, not lines — same reason the Step G count above uses grep -oF: a second
-    # '**Codex:**' appended to the real line keeps a line count at 1 and stays invisible.
-    codex_count=$($GREP -oF '**Codex:**' "$f" | wc -l | tr -d ' ')
-    if [ "$codex_count" -ne 1 ]; then
-        delivb_bad="${delivb_bad}$name: '**Codex:**' occurs $codex_count time(s), want exactly 1; "
+    # L1: the '**Providers:**' line carries the same not-run shape for all three slots — one
+    # field naming every provider, never one field per provider, because a per-provider field
+    # reads as complete when two of three are missing.
+    # Occurrences, not lines — a second '**Providers:**' appended to the real line keeps a line
+    # count at 1 and stays invisible.
+    prov_count=$($GREP -oF '**Providers:**' "$f" | wc -l | tr -d ' ')
+    if [ "$prov_count" -ne 1 ]; then
+        delivb_bad="${delivb_bad}$name: '**Providers:**' occurs $prov_count time(s), want exactly 1; "
     else
-        codex_line=$($GREP -F '**Codex:**' "$f")
-        printf '%s' "$codex_line" | $GREP -qF "$CODEX_ALTERNATION" \
-            || delivb_bad="${delivb_bad}$name: '**Codex:**' line does not carry its not-run alternation verbatim; "
+        prov_line=$($GREP -F '**Providers:**' "$f")
+        printf '%s' "$prov_line" | $GREP -qF "$PROVIDERS_ALTERNATION" \
+            || delivb_bad="${delivb_bad}$name: '**Providers:**' line does not carry all three slots' not-run alternation verbatim; "
     fi
 
-    n_stepg_ok=$((n_stepg_ok + 1))
+    n_adj_ok=$((n_adj_ok + 1))
 done
-[ "$n_stepg_ok" -eq 3 ] \
-    || delivb_bad="${delivb_bad}only $n_stepg_ok of 3 Step G sites resolved at all — the site list or an anchor may be broken; "
+[ "$n_adj_ok" -eq 3 ] \
+    || delivb_bad="${delivb_bad}only $n_adj_ok of 3 adjudication sites resolved at all — the site list or an anchor may be broken; "
 
-# M5: the three sites' Step G lines must be byte-identical, the way T7 already compares its
+# M5: the three sites' Adjudication lines must be byte-identical, the way T7 already compares its
 # shared domain clause — three independent per-site checks cannot catch one copy drifting from
 # the other two while each still passes on its own.
-for i in "${!stepg_sites[@]}"; do
-    if [ -n "${stepg_lines[0]:-}" ] && [ -n "${stepg_lines[i]:-}" ] \
-        && [ "${stepg_lines[i]}" != "${stepg_lines[0]}" ]; then
-        delivb_bad="${delivb_bad}${stepg_sites[$i]#"$ROOT"/}: '**Step G:**' line differs from ${stepg_sites[0]#"$ROOT"/} — not byte-identical; "
+for i in "${!adjudication_sites[@]}"; do
+    if [ -n "${adjudication_lines[0]:-}" ] && [ -n "${adjudication_lines[i]:-}" ] \
+        && [ "${adjudication_lines[i]}" != "${adjudication_lines[0]}" ]; then
+        delivb_bad="${delivb_bad}${adjudication_sites[$i]#"$ROOT"/}: '**Adjudication:**' line differs from ${adjudication_sites[0]#"$ROOT"/} — not byte-identical; "
     fi
 done
 
-# L2: the three sites order their header fields the same way — Step G immediately follows
+# L2: the three sites order their header fields the same way — Adjudication immediately follows
 # Codex, with no other **Field:** line between them, in all three templates.
-for f in "${stepg_sites[@]}"; do
+for f in "${adjudication_sites[@]}"; do
     name="${f#"$ROOT"/}"
-    order_pair=$($GREP -A1 -E '^\*\*Codex:\*\*' "$f" | $GREP -oE '^\*\*[A-Za-z -]+:\*\*' | tr '\n' '>')
-    [ "$order_pair" = "**Codex:**>**Step G:**>" ] \
-        || delivb_bad="${delivb_bad}$name: header field order is not Codex immediately followed by Step G (found: $order_pair); "
+    order_pair=$($GREP -A1 -E '^\*\*Providers:\*\*' "$f" | $GREP -oE '^\*\*[A-Za-z]+:\*\*' | tr '\n' '>')
+    [ "$order_pair" = "**Providers:**>**Adjudication:**>" ] \
+        || delivb_bad="${delivb_bad}$name: header field order is not Providers immediately followed by Adjudication (found: $order_pair); "
 done
 
-# Cross-root absence half: the Step G counter-form line must resolve to exactly these three
-# files under both config roots. Matched on the '**Step G:**' prefix plus either half of the
-# alternation — 'eligible' for a live copy, the not-run phrase for a copy edited down to only
-# that half — rather than requiring 'eligible' alone, so a fourth site carrying only the
+# Cross-root absence half: the Adjudication counter-form line must resolve to exactly these three
+# files under both config roots. Matched on the '**Adjudication:**' prefix plus either half of the
+# alternation — 'unresolved' for a live copy, the not-run phrase for a copy edited down to only
+# that half — rather than requiring 'unresolved' alone, so a fourth site carrying only the
 # not-run half is no longer invisible to this scan (L4). Excludes a bare descriptive mention of
-# '**Step G:**' with neither half, such as consensus-review-protocol.md's How It Works entry,
-# which names the step without quoting its report-line form — a plain '\*\*Step G:\*\*' regex
+# '**Adjudication:**' with neither half, such as a prose mention of the stage,
+# which names the stage without quoting its report-line form — a plain '\*\*Adjudication:\*\*' regex
 # would match that prose line too and false-red every clean run. Same guard and positive control
 # as T1/T7/the Premise Question block, since this suite runs `set -uo pipefail` and an unbound
 # T1_ROOTS aborts the whole run with no summary.
 if [ "${T1_ROOTS+set}" = set ]; then
-    n_stepg_scanned=$(find "${T1_ROOTS[@]}" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$n_stepg_scanned" -eq 0 ]; then
-        delivb_bad="${delivb_bad}0 Markdown files found under the config roots — the Step G absence-half scan ran over nothing; "
+    n_adj_scanned=$(find "${T1_ROOTS[@]}" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$n_adj_scanned" -eq 0 ]; then
+        delivb_bad="${delivb_bad}0 Markdown files found under the config roots — the adjudication absence-half scan ran over nothing; "
     else
-        stepg_counter_files=$($GREP -rlE '\*\*Step G:\*\*.*(eligible|not run)' "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
-        expected_stepg_files=$(printf '%s\n' "${stepg_sites[@]}" | sort -u)
-        [ "$stepg_counter_files" = "$expected_stepg_files" ] \
-            || delivb_bad="${delivb_bad}the Step G counter-form line resolves outside the three named sites — carry the full eligible/not-run alternation there, or add the file to stepg_sites above if it is a genuine fourth site — found: $(printf '%s' "$stepg_counter_files" | tr '\n' ' '); "
+        adj_counter_files=$($GREP -rlE '\*\*Adjudication:\*\*.*(unresolved|not run)' "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
+        expected_adj_files=$(printf '%s\n' "${adjudication_sites[@]}" | sort -u)
+        [ "$adj_counter_files" = "$expected_adj_files" ] \
+            || delivb_bad="${delivb_bad}the Adjudication counter-form line resolves outside the three named sites — carry the full unresolved/not-run alternation there, or add the file to adjudication_sites above if it is a genuine fourth site — found: $(printf '%s' "$adj_counter_files" | tr '\n' ' '); "
     fi
 else
     delivb_bad="${delivb_bad}T1_ROOTS is unset — this block must run after the T1 block, which declares it; "
@@ -4144,13 +4146,13 @@ PROTOCOL_DOC="$CLAUDE/skills/domains/quality-attributes/references/consensus-rev
 if [ ! -s "$PROTOCOL_DOC" ]; then
     delivb_bad="${delivb_bad}consensus-review-protocol.md missing or empty; "
 else
-    step_a_body=$(extract-section "$PROTOCOL_DOC" "### Step A: Launch 3 Independent Reviewers, Codex, and test-coverage agent simultaneously" 2>/dev/null)
+    step_a_body=$(extract-section "$PROTOCOL_DOC" "### Gate the harness, not only the subject" 2>/dev/null)
     if [ -z "$step_a_body" ]; then
-        delivb_bad="${delivb_bad}extract-section found no Step A body in consensus-review-protocol.md — extraction broken; "
+        delivb_bad="${delivb_bad}extract-section found no harness-gate body in consensus-review-protocol.md — extraction broken; "
     else
         nopipe_line=$(printf '%s\n' "$step_a_body" | $GREP -m1 -iE 'never pipe|do not pipe')
         if [ -z "$nopipe_line" ]; then
-            delivb_bad="${delivb_bad}Step A's bare-invocation paragraph has no clause against piping codex-flow into another command; "
+            delivb_bad="${delivb_bad}the harness-gate section has no clause against piping codex-flow into another command; "
         else
             printf '%s' "$nopipe_line" | $GREP -qiF 'codex-flow' || delivb_bad="${delivb_bad}the no-pipe clause is not attached to codex-flow; "
             printf '%s' "$nopipe_line" | $GREP -qiF 'head' || delivb_bad="${delivb_bad}the no-pipe clause does not name 'head'; "
@@ -4173,7 +4175,7 @@ if [ -z "$critical_rules_body" ]; then
 else
     printf '%s\n' "$critical_rules_body" | $GREP -qF 'is not a phase boundary' \
         || delivb_bad="${delivb_bad}CLAUDE.md's Critical Rules does not state the within-command converse ('is not a phase boundary'); "
-    # "within the same turn the command was invoked in" cannot hold for Step G, which runs
+    # "within the same turn the command was invoked in" cannot hold for §5, which runs
     # after a background codex-flow completion notification — a later turn by construction.
     printf '%s\n' "$critical_rules_body" | $GREP -qF 'execute in the turn that reaches it' \
         || delivb_bad="${delivb_bad}CLAUDE.md's Critical Rules does not require the step to execute in the turn that reaches it ('execute in the turn that reaches it'); "
@@ -4238,9 +4240,9 @@ else
     fi
 fi
 
-# M9: /review-mr posts a YAML report, not a Markdown **Step G:** template, so its Step G
-# reachability is reported through its own field spec rather than joining stepg_sites above.
-# Matched directly on the field's own "step_g:" key rather than through an extract-section
+# M9: /review-mr posts a YAML report, not a Markdown **Adjudication:** template, so its
+# adjudication reachability is reported through its own field spec rather than joining
+# adjudication_sites above. Matched on the field's own "adjudication:" key rather than through an extract-section
 # heading scope — the YAML Schema fence is the first block in the file to declare this key, so
 # the plain first-match is unambiguous without needing a section boundary.
 REVIEW_MR="$CLAUDE/commands/review-mr.md"
@@ -4249,19 +4251,31 @@ if [ ! -s "$REVIEW_MR" ]; then
 else
     # Three occurrences: the field spec plus both example report blocks. FR-14 requires all
     # three, and a reviewer copying an example block is how a REQUIRED field goes missing.
-    stepg_n=$($GREP -cE '^step_g:' "$REVIEW_MR" || true)
-    [ "$stepg_n" -eq 3 ] \
-        || delivb_bad="${delivb_bad}review-mr.md carries ${stepg_n} '^step_g:' line(s), want 3 (field spec + both example blocks); "
-    stepg_field_line=$($GREP -m1 -E '^step_g:' "$REVIEW_MR")
-    if [ -z "$stepg_field_line" ]; then
-        delivb_bad="${delivb_bad}review-mr.md has no step_g: field — a skipped Step G on an MR review stays unreportable; "
+    adj_n=$($GREP -cE '^adjudication:' "$REVIEW_MR" || true)
+    [ "$adj_n" -eq 3 ] \
+        || delivb_bad="${delivb_bad}review-mr.md carries ${adj_n} '^adjudication:' line(s), want 3 (field spec + both example blocks); "
+    prov_n=$($GREP -cE '^providers:' "$REVIEW_MR" || true)
+    [ "$prov_n" -eq 3 ] \
+        || delivb_bad="${delivb_bad}review-mr.md carries ${prov_n} '^providers:' line(s), want 3 (field spec + both example blocks); "
+    adj_field_line=$($GREP -m1 -E '^adjudication:' "$REVIEW_MR")
+    if [ -z "$adj_field_line" ]; then
+        delivb_bad="${delivb_bad}review-mr.md has no adjudication: field — a skipped adjudication on an MR review stays unreportable; "
     else
-        printf '%s' "$stepg_field_line" | $GREP -qF 'REQUIRED' \
-            || delivb_bad="${delivb_bad}review-mr.md's step_g: field is not marked REQUIRED, unlike the codex: field it mirrors; "
-        printf '%s' "$stepg_field_line" | $GREP -qiF 'eligible' \
-            || delivb_bad="${delivb_bad}review-mr.md's step_g: field has no eligible/confirmed/refuted/unparseable counter form; "
-        printf '%s' "$stepg_field_line" | $GREP -qF 'not run:' \
-            || delivb_bad="${delivb_bad}review-mr.md's step_g: field has no not-run fallback, unlike the codex: field it mirrors; "
+        printf '%s' "$adj_field_line" | $GREP -qF 'REQUIRED' \
+            || delivb_bad="${delivb_bad}review-mr.md's adjudication: field is not marked REQUIRED, unlike the providers: field it mirrors; "
+        printf '%s' "$adj_field_line" | $GREP -qiF 'unresolved' \
+            || delivb_bad="${delivb_bad}review-mr.md's adjudication: field has no unresolved/confirmed/refuted/split counter form; "
+        printf '%s' "$adj_field_line" | $GREP -qF 'not run:' \
+            || delivb_bad="${delivb_bad}review-mr.md's adjudication: field has no not-run fallback, unlike the providers: field it mirrors; "
+    fi
+    prov_field_line=$($GREP -m1 -E '^providers:' "$REVIEW_MR")
+    if [ -z "$prov_field_line" ]; then
+        delivb_bad="${delivb_bad}review-mr.md has no providers: field — a two-provider round stays indistinguishable from a three-provider one; "
+    else
+        for slot in claude codex kimi; do
+            printf '%s' "$prov_field_line" | $GREP -qF "$slot" \
+                || delivb_bad="${delivb_bad}review-mr.md's providers: field does not name the $slot slot; "
+        done
     fi
 fi
 
@@ -4282,9 +4296,9 @@ for f in "${VIA_DESIGN_SITES[@]}"; do
 done
 
 if [ -z "$delivb_bad" ]; then
-    pass "Step G's not-run alternation is present at all 3 sites and the counter form resolves nowhere else, review-mr.md's step_g: field mirrors codex:, 'via design review' holds at both sites, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse"
+    pass "The Adjudication not-run alternation is present at all 3 sites and the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at both sites, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse"
 else
-    fail "Step G's not-run alternation is present at all 3 sites and the counter form resolves nowhere else, review-mr.md's step_g: field mirrors codex:, 'via design review' holds at both sites, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse" "$delivb_bad"
+    fail "The Adjudication not-run alternation is present at all 3 sites and the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at both sites, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse" "$delivb_bad"
 fi
 
 echo "== FR-8: the ledger-class exemption, the entry-format block, and all three loops' drop clause — each inside its own span (mechanism-proportionality step 5) =="
@@ -4581,7 +4595,7 @@ else
         "**6b — Confirm what it found.**|**6c — Apply, or ask.**|T3's sentence-count half is included directly too"
         "**6b — Confirm what it found.**|**6c — Apply, or ask.**|T1, T2 and T3's redundancy half go to a quorum"
         "12. **Review the draft before showing it**|Each example shows the required output|T4, T5 and T3's sentence count are decidable by reading and are included directly"
-        "12. **Review the draft before showing it**|Each example shows the required output|T1, T2 and T3's redundancy half go to Step G's 2-of-2 quorum"
+        "12. **Review the draft before showing it**|Each example shows the required output|T1, T2 and T3's redundancy half go to §5's two-adjudicator quorum"
     )
     for row in "${db_rows[@]}"; do
         IFS='|' read -r db_s db_e db_lit <<< "$row"
@@ -4591,8 +4605,8 @@ else
     # The pre-fix wording, which is what one-sided drift looks like on re-introduction: an
     # unsplit "T1, T2 and T3" with no "redundancy half" qualifier. Matching the bare phrase
     # would hit both corrected lines, so the absence check carries the clause that follows it.
-    ! $GREP -qF 'T1, T2 and T3 go to Step G' "$TICKET_DOC" \
-        || db_bad="${db_bad}an unsplit 'T1, T2 and T3 go to Step G' statement is back — T3's count would face the quorum again; "
+    ! $GREP -qF 'T1, T2 and T3 go to §5' "$TICKET_DOC" \
+        || db_bad="${db_bad}an unsplit 'T1, T2 and T3 go to §5' statement is back — T3's count would face the quorum again; "
 fi
 
 if [ -z "$db_bad" ]; then
@@ -5026,18 +5040,18 @@ else
     # second occurrence would silently feed the wrong line through -m1. Count occurrences
     # directly rather than lines: never `-cF`, since this corpus bans manual line wrapping
     # and several statements can share one line.
-    # FR-7's reach to the Step G verifiers. A code-side minimality finding is a presence claim,
-    # so Step B's direct-inclusion exception does not cover it and it routes to Step G — where a
-    # verifier without the criterion defaults to refute. The clause closing that is rule text in
-    # a live file, so it is pinned like any other; without this it can be trimmed with nothing red.
-    $GREP -qF -- 'pasted the same way it reached the three primary reviewers' "$DF_CODE_DOC" \
-        || df_bad="${df_bad}commands/review-code.md no longer pastes the Review Scope section into the Step G verifier prompts — a single-agent code-side minimality finding meets default-to-refute with no criterion in hand; "
+    # FR-7's reach to the §5 adjudicators. A code-side minimality finding is a presence claim,
+    # so §4's mechanical class does not cover it and it reaches the adjudicators — where one
+    # holding no criterion defaults to refute. The clause closing that is rule text in a live
+    # file, so it is pinned like any other; without this it can be trimmed with nothing red.
+    $GREP -qF -- 'pasted the way they reached the providers' "$DF_CODE_DOC" \
+        || df_bad="${df_bad}commands/review-code.md no longer pastes the Review Scope section into the adjudicator prompts — a code-side minimality finding meets default-to-refute with no criterion in hand; "
 
-    df_mandate_n=$($GREP -oF 'Every Claude agent prompt must include' "$DF_CODE_DOC" | wc -l | tr -d ' ')
+    df_mandate_n=$($GREP -oF 'Every provider prompt must include' "$DF_CODE_DOC" | wc -l | tr -d ' ')
     if [ "$df_mandate_n" -ne 1 ]; then
-        df_bad="${df_bad}'Every Claude agent prompt must include' occurs $df_mandate_n time(s) in commands/review-code.md, want exactly 1 — the -m1 extraction below cannot be trusted to grab the delivery-mandate line; "
+        df_bad="${df_bad}'Every provider prompt must include' occurs $df_mandate_n time(s) in commands/review-code.md, want exactly 1 — the -m1 extraction below cannot be trusted to grab the delivery-mandate line; "
     fi
-    df_mandate_line=$($GREP -m1 -F 'Every Claude agent prompt must include' "$DF_CODE_DOC")
+    df_mandate_line=$($GREP -m1 -F 'Every provider prompt must include' "$DF_CODE_DOC")
     if [ -z "$df_mandate_line" ] || ! printf '%s' "$df_mandate_line" | $GREP -qF 'Review Scope'; then
         df_bad="${df_bad}commands/review-code.md's must-include enumeration ('$df_mandate_line') no longer names the Review Scope section — FR-7's delivery mandate is trimmed, reopening the code-side delivery gap; "
     fi
@@ -5194,7 +5208,7 @@ echo "== Premise-gap fix 2: the three-row artifact-to-pending-work relation tabl
 # treatment cell is the entire instruction, so each row is pinned as a WHOLE line and the two
 # carriers are compared byte-for-byte — a subject-only pin admitted rewriting the treatment to
 # "Finding — mark the divergence and keep the rule" with this suite green, which is the mutation
-# that re-enacts the failure. Same idiom as t7_domain_clauses / stepg_lines / fr8_add_lines.
+# that re-enacts the failure. Same idiom as t7_domain_clauses / adjudication_lines / fr8_add_lines.
 PG_ROW_DELETES='| Describes something the pending work **deletes** | Do not teach it as part of the model — the rule is moot, not merely unmarked |'
 PG_BINARY_TEST='A divergence that is marked is not a finding'
 
@@ -5232,7 +5246,7 @@ if [ "$pg_actions_rc" -ne 0 ] || [ -z "$pg_actions" ]; then
     pg2_bad="${pg2_bad}extract-section on review-code.md '## Actions' failed or returned empty (rc=$pg_actions_rc): $pg_actions; "
 else
     printf '%s\n' "$pg_actions" | $GREP -qF 'the scheduled-deletion list, the three-row relation table' \
-        || pg2_bad="${pg2_bad}review-code.md's must-include enumeration no longer names both new artifacts, so neither reaches any Claude prompt; "
+        || pg2_bad="${pg2_bad}review-code.md's must-include enumeration no longer names both new artifacts, so neither reaches any provider prompt; "
 fi
 if [ -n "$pg_setup" ]; then
     printf '%s\n' "$pg_setup" | $GREP -qF 'Paste this table into every prompt' \
@@ -5260,67 +5274,47 @@ else
     fail "fix 2: both carriers hold the three relation rows as exact whole lines inside their own sections, the two carriers agree byte-for-byte, both artifacts are routed into every prompt, and the superseded binary test resolves nowhere in the shipped config" "$pg2_bad"
 fi
 
-echo "== Premise-gap fix 4: the frame-free simplicity channel =="
+echo "== Premise-gap fix 4: the subtraction question survives the agent cap =="
 
-# The channel's whole contribution is independence from the round's frame, and every site below
-# is load-bearing for that: the charter withholds the frame on the way in, the Step G verifier
-# rule withholds it on the way out, the hard gate and Step A make a conforming run launch it,
-# and the report field makes a skipped run visible. The ## Agents roster line is deliberately
-# NOT pinned — both Step G verifiers found it subsumed by the launch-bullet pin, since a
-# declared-but-unlaunched channel already reds there and an undeclared-but-launched one runs.
+# The frame-free simplicity channel was its own agent until the three-provider cap removed the
+# slot. Its question survives as a Required Check in every provider prompt, which is strictly
+# weaker — a defect visible only from outside the round's frame can now be missed in all three
+# slots at once. These pins keep the question itself, the record of what the weaker form costs,
+# and the scheduled-deletions field the channel shared. They do NOT pin a separate agent: a
+# gate requiring a fourth agent would contradict the cap, which outranks every command's count.
 pg4_bad=""
 for pg_f in "$PG_PROTOCOL" "$PG_GATE" "$PG_OUTFMT"; do
     [ -s "$pg_f" ] || pg4_bad="${pg4_bad}${pg_f#"$CLAUDE"/} is missing or empty; "
 done
 
-if [ -n "$pg_setup" ]; then
-    printf '%s\n' "$pg_setup" | $GREP -qF 'It does not receive the relation table above' \
-        || pg4_bad="${pg4_bad}review-code.md Setup's Simplicity Channel charter no longer withholds the round-authored frame — the seat stops being independent; "
-    # The routing claim must not contradict the protocol, which scopes direct inclusion to the
-    # test-coverage agent alone. Both Step G verifiers caught the earlier "aggregate the way
-    # Step F's do" wording against that rule.
-    printf '%s\n' "$pg_setup" | $GREP -qF 'route to Step G like any other single-agent finding' \
-        || pg4_bad="${pg4_bad}review-code.md Setup does not state the channel's Step G routing in the protocol's own terms; "
-fi
-if [ -n "$pg_actions" ]; then
-    printf '%s\n' "$pg_actions" | $GREP -qF '+ simplicity channel (Setup → Simplicity Channel) + Codex' \
-        || pg4_bad="${pg4_bad}review-code.md's Launch-simultaneously bullet does not name the simplicity channel between the test-coverage agent and Codex, so a declared agent never runs; "
-    printf '%s\n' "$pg_actions" | $GREP -qF 'never the relation table' \
-        || pg4_bad="${pg4_bad}review-code.md's Step G verifier clause does not withhold the relation table from a verifier adjudicating a simplicity-channel finding — the exemption would end at the channel's output; "
-    printf '%s\n' "$pg_actions" | $GREP -qF 'simplicity_channel = yes' \
-        || pg4_bad="${pg4_bad}review-code.md does not pass simplicity_channel = yes to the hard gate, so the gate does not require the channel; "
-fi
-
-$GREP -qF 'simplicity_channel' "$PG_GATE" \
-    || pg4_bad="${pg4_bad}review-hard-gate/SKILL.md has no simplicity_channel parameter — a channel the gate does not require is one a conforming run omits; "
-$GREP -qF '3 reviewers + test-coverage + simplicity channel' "$PG_GATE" \
-    || pg4_bad="${pg4_bad}review-hard-gate/SKILL.md's gate block does not count the simplicity channel toward its condition 1; "
-# Two protocol sites, pinned separately — a file-wide grep for the channel's name passed with the
-# overview line stripped, because the Step A body bullet still carried the phrase. Verified by
-# probe: that mutation was the one GREEN in this block's red proof before this split.
-$GREP -q '^- \*\*Step A:\*\*.*simplicity channel' "$PG_PROTOCOL" \
-    || pg4_bad="${pg4_bad}consensus-review-protocol.md's How-It-Works Step A line does not enumerate the simplicity channel; "
-$GREP -q '^- For \*\*code reviews only, where the invoking command charters one:\*\*' "$PG_PROTOCOL" \
-    || pg4_bad="${pg4_bad}consensus-review-protocol.md's Step A launch list has no simplicity-channel bullet, so the authoritative launch list omits it; "
-$GREP -qF 'Its findings are single-agent and route to Step G' "$PG_PROTOCOL" \
-    || pg4_bad="${pg4_bad}consensus-review-protocol.md gives the channel's findings no landing route; "
-$GREP -qF '**Simplicity:** ✓ ran | ✗ not run' "$PG_OUTFMT" \
-    || pg4_bad="${pg4_bad}review-output-format/SKILL.md has no Simplicity reachability field — an unlaunched channel produces a byte-identical report to a correct run; "
+$GREP -qF '## Provider Prompt — Required Checks' "$PG_OUTFMT" \
+    || pg4_bad="${pg4_bad}review-output-format/SKILL.md has no Required Checks section — the items the cap left without their own agent have nowhere to live; "
+$GREP -qF '**The subtraction question**' "$PG_OUTFMT" \
+    || pg4_bad="${pg4_bad}review-output-format/SKILL.md's Required Checks no longer carry the subtraction question, so no slot asks whether the subject should exist; "
+# The caveat is the finding this block was written for: deleting it turns a known, accepted
+# weakening into a silent one, which is exactly what the channel's removal must not become.
+$GREP -qF 'weaker than what it replaces' "$PG_OUTFMT" \
+    || pg4_bad="${pg4_bad}review-output-format/SKILL.md no longer records that the folded-in question is weaker than the frame-free agent it replaced — an accepted loss becomes a silent one; "
 $GREP -qF '**Scheduled deletions:**' "$PG_OUTFMT" \
     || pg4_bad="${pg4_bad}review-output-format/SKILL.md has no scheduled-deletions header field, so a skipped manifest stays invisible in the output; "
-$GREP -qF '## Simplicity Findings' "$PG_OUTFMT" \
-    || pg4_bad="${pg4_bad}review-output-format/SKILL.md gives the channel no report section, so its findings have nowhere to land; "
+# The cap is what removed the slot, so it must still be the authority that outranks a command
+# reintroducing a fourth agent.
+$GREP -qF 'overrides every command' "$PG_PROTOCOL" \
+    || pg4_bad="${pg4_bad}consensus-review-protocol.md no longer carries the agent cap that outranks a command's own count — nothing then stops a fourth review agent returning; "
+$GREP -qF 'Required Checks' "$CLAUDE/commands/review-code.md" \
+    || pg4_bad="${pg4_bad}review-code.md does not route its providers at the Required Checks, so the subtraction question reaches no slot; "
 
+PG4_MSG="fix 4: review-output-format/SKILL.md carries the Required Checks section with the subtraction question and the recorded cost of folding it in, the scheduled-deletions field is intact, review-code.md points at the section, and the agent cap still outranks any command reintroducing a fourth review agent"
 if [ -z "$pg4_bad" ]; then
-    pass "fix 4: the simplicity channel is chartered frame-free on input and on Step G adjudication, required by the hard gate and the protocol's Step A, routed to Step G in both carriers' terms, and reportable as ran/not-run with its own findings section"
+    pass "$PG4_MSG"
 else
-    fail "fix 4: the simplicity channel is chartered frame-free on input and on Step G adjudication, required by the hard gate and the protocol's Step A, routed to Step G in both carriers' terms, and reportable as ran/not-run with its own findings section" "$pg4_bad"
+    fail "$PG4_MSG" "$pg4_bad"
 fi
 
 echo "== Subject tags: the rule exists and both callers read it =="
 
 # planning/genai-automations/status-line-tags/code-review.md, finding V5 (CONFIRMED by both
-# Step G verifiers). The first version of this block carried six prose greps over the rule's
+# §5 adjudicators). The first version of this block carried six prose greps over the rule's
 # own wording. Mutation showed it reproduced the failure mode recorded above the next-round
 # verdict block — three rounds of pinning a prose rule's MEANING with greps, each evadable:
 # renaming `ceiling` to `upper bound` reddened it on a semantically identical edit, while
@@ -5343,7 +5337,7 @@ if [ "$st_rc" -ne 0 ] || [ -z "$st_section" ]; then
 fi
 
 # Both fragments print a tagged line and are read at the point of use by commands that never
-# read the owner file — verified at Step G: no *-fix-loop.md, tasks-sync.md or mr.md contains a
+# read the owner file — verified at adjudication: no *-fix-loop.md, tasks-sync.md or mr.md contains a
 # Read of communication/SKILL.md, so each fragment's in-band definition is the only resolvable
 # one there. That is why these are pointers AND restatements, and why the two must agree.
 ST_DEF='the issue-folder leaf name where one resolves, carried verbatim and never re-derived, otherwise the subject in one to three words'

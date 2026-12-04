@@ -20,9 +20,9 @@ Phase map for the 8-phase workflow. **Each command file is the authoritative pro
 | 0 | Start Work | `/start` | — | context loaded, drift checked, stale tickets flagged |
 | 1 | Research | `/research` | architecture-research-planner | `issues/<NNN-name>/analysis.md` |
 | 2 | Design | `/design` | Q&A in main conversation, then architecture-research-planner | `issues/<NNN-name>/design.md` |
-| 3 | Design Review | `/review-design` | 3 × reviewer + Codex | `issues/<NNN-name>/design-review.md` |
+| 3 | Design Review | `/review-design` | Claude + Codex + Kimi, then 2 adjudicators | `issues/<NNN-name>/design-review.md` |
 | 4 | Implementation | `/implement` | coder **or** devops-engineer | code + tests |
-| 5 | Code Review | `/review-code` | 3 × reviewer + test-coverage + Codex | `issues/<NNN-name>/code-review.md` |
+| 5 | Code Review | `/review-code` | Claude + Codex + Kimi, then 2 adjudicators | `issues/<NNN-name>/code-review.md` |
 | 6 | Verification | `/verify` | — | linters → tests → static analysis → ledger gate |
 | 7 | Commit | — | — | user commits; single-line message |
 | 8 | Completion | `/complete` | — | `progress.md` updated, planning pushed |

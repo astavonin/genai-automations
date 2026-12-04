@@ -132,7 +132,7 @@ Two rules on top of the table. Demanding rigor the class does not warrant is its
 - [ ] Self-documenting where possible
 
 #### Testability
-- [ ] Unit tests exist and pass
+- [ ] Unit tests exist and pass — new code shipping with no test at all is `High`, not a coverage note
 - [ ] Unit tests complete in ≤ 3 seconds each — no network, disk I/O, external processes, or real databases
 - [ ] Test coverage is adequate (critical paths covered)
 - [ ] When a numeric coverage target can be extracted from repo policy, CI, or surrounding context, the expected minimum is `>= 80%` unless the project defines a stricter rule — scaled by the change's class per Change Class Calibration above; a `CI` or `TEST` change may fall under 80% where the gap is stated in design §6 → Tests Not Written

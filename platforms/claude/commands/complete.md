@@ -20,7 +20,7 @@ Before running this command:
 - ✅ Code review approved
 - ✅ All verification checks passed
 - ✅ On-device verification settled — the `progress.md` Active entry carries an `on-device:` line written by `/verify` Step 7a, reading `run`, `declined by user`, or `not asked (no interactive user)`. On `run`, verification passed locally or passing CI/HIL device evidence is recorded (`/verify` Step 7e). A missing line means `/verify` never asked: send it back rather than assuming the answer
-- ✅ Observed-failure regression coverage: every entry in the issue folder's `observed-failures.md` (path per `~/.claude/skills/workflows/issue-folder-resolve/SKILL.md`) is resolved — covered, waived with user approval, or justified as out-of-scope (from `/verify` Steps 6a–6d, or from `/review-fix`'s Step F gate for hotfixes that never entered Phase 6)
+- ✅ Observed-failure regression coverage: every entry in the issue folder's `observed-failures.md` (path per `~/.claude/skills/workflows/issue-folder-resolve/SKILL.md`) is resolved — covered, waived with user approval, or justified as out-of-scope (from `/verify` Steps 6a–6d, or from `/review-fix`'s provider-prompt regression gate for hotfixes that never entered Phase 6)
 - ✅ User confirms issue is complete
 - ✅ User handled git commits (Phase 7)
 

@@ -35,7 +35,8 @@ That rule owns the precondition, the argument fallback, and the ambiguity handli
 
 ## Agents
 
-**3 × reviewer (opus)** — run in parallel per consensus protocol, plus Codex (Step E).
+**3 provider slots, one agent each** — Claude (`reviewer` (opus) Agent call), Codex (`codex-flow`), Kimi (`kimi-flow`), launched in one message over identical frozen evidence.
+**2 adjudicators** — one call each over the whole unresolved set, per §5. Never two per finding.
 
 ## Setup
 
@@ -93,9 +94,9 @@ Keying on §5's presence instead would let an appendix spec that lost or retitle
 
 A header field the resolved page type contradicts is the same blocker on the same grounds — two sources naming different sets, with no rule that settles which wins. An appendix spec carrying `**Article:**` selects the main set, so SP-1 to SP-6 never run and SP-7 and SP-8 grade against a companion repo an appendix page does not have; the likely outcome is zero findings and `Approved`. The stop writes no report, so Step 2 item 3 never runs — clearing the field here is what keeps an `Approved` earned under the old convention from standing on a spec no reviewer could grade.
 
-**3. Write the Codex review request** to `<review-request-path>` per Step 0 of the consensus protocol, from `~/.claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md`. Paste the selected criteria set into its `## Requirements` section.
+**3. Write the provider review request** to `<review-request-path>` per §1 of the protocol, from `~/.claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md`. Paste the selected criteria set into its `## Requirements` section.
 
-A spec review takes the silent `PRODUCT-NEW` default per `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` → Change Class Calibration: write `**Class:** PRODUCT-NEW (defaulted)` and paste that section's table beneath the `## Constraints` bullet list, fresh. Codex runs with `--ignore-user-config --ignore-rules` and the bundled reviewer skill carries only a pointer to the table, so leaving it out has Codex grading on a different scale from the Claude agents in the same review.
+A spec review takes the silent `PRODUCT-NEW` default per `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` → Change Class Calibration: write `**Class:** PRODUCT-NEW (defaulted)` and paste that section's table beneath the `## Constraints` bullet list, fresh. Codex runs with `--ignore-user-config --ignore-rules` and the bundled reviewer skill carries only a pointer to the table, so leaving it out has Codex grading on a different scale from the other two slots in the same review.
 
 A spec review has no diff, so the ledger section carries the reason on the same line rather than the template's bare placeholder: `No ledger exists for this work — spec review, no diff to regress.` Codex reads only this document, and its bundled reviewer skill runs the observed-failure regression pass unconditionally, so a bare absence reads as an unresolved gap and returns a High that no spec edit can clear. The template's own rule says it — an absence is defensible only when the reason travels with it.
 
@@ -108,25 +109,25 @@ This settles the pass for *this review*, not for the spec's subject matter. A fa
 **Companion code repo:** <absolute path, or "n/a — appendix spec">
 ```
 
-Codex is the only one of the four reviewers whose instructions are a document rather than a prompt, so the paths the other three receive at launch reach it only here.
+Codex is the only one of the three provider slots whose instructions are a document rather than a prompt, so the paths the other two receive at launch reach it only here.
 
 ### Step 1: Run the review
 
-Run the **Consensus Review Protocol** (Steps 0, A–E and **Step G**; skip Step F and Step H — both presuppose code and tests a spec does not contain) against `<issue-folder>/spec.md`.
+Run the **Review Protocol** (`~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md`) §1–§6 against `<issue-folder>/spec.md`. No stage is skipped: a spec has no tests, so §2's gate is `spec-verify` plus the citation scan and §3's providers grade the document.
 
 ```
 Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
 ```
-(`test_coverage = no`)
 
-- **Launch simultaneously:** 3 Claude reviewer agents (Steps A–D) **and** Codex (Step E) in parallel.
-- **Every reviewer prompt carries the selected criteria set pasted whole**, plus the agent's emphasis row below and the `spec-verify` counters. Never paste the other branch's set, and never paste a subset.
-- **The criteria set replaces the eight quality attributes `~/.claude/agents/reviewer.md` mandates**, and each agent returns a raw findings list rather than its own `# Review Summary` document. A reviewer that keeps the attribute mandate grades a document those attributes were not written for, and the focus-split rule then carries every such finding into a report no criterion defines.
-- **Resolve absolute paths before launching** — `spec.md`, and on the main branch the companion repo — and carry both in every reviewer prompt, in the same form Step G below requires. SP-7 and SP-8 are graded against that tree and nothing else; a reviewer holding no path grades mechanism claims from recall, which is the failure this command exists to remove.
-- **Every reviewer fetches the sources its assigned claims cite, using its own tools.** Reading a claim's source is what separates this review from grading it from recall — no source text is stored anywhere, and no fetched document, on-device output or intermediate file survives the run.
-- Aggregate: Steps B–D (Claude consensus) → Step E (Codex cross-aggregate) → **Step G** (adversarial reverification, spec-review variant below).
-- **Before launching Step G verifiers**, resolve absolute paths for `spec.md`, its sibling `analysis.md` (pass `none` only if the file genuinely does not exist), the repository root, and — on the main branch — the companion repo. Relative paths do not resolve in a verifier agent and the failure is silent: both verifiers fail their reads, both return REFUTED, and every eligible finding is discarded with no warning. If any path cannot be resolved, do not launch; surface the Step G warning and treat all eligible findings as discarded-with-warning.
-- **Each Step G verifier prompt carries the same selected criteria set *and* the two questions from "Step G — Spec-Review Verifier Variant" below, both pasted whole.** A verifier without the criteria block grades by different rules than the reviewer whose finding it is adjudicating. One without the two questions falls back to the skeleton's closing default — "if you cannot definitively confirm, output `VERDICT: REFUTED`" — which discards every entailment finding, the class this command exists to produce.
+What this command supplies that the protocol cannot:
+
+- **§2's gate for a spec** — `spec-verify`, which re-runs the spec's §5 verification rows and checks its §2↔§5 claim graph, plus the citation scan. Record the executed counters.
+- **Every provider prompt carries the selected criteria set pasted whole**, plus the `spec-verify` counters. Never paste the other branch's set, and never paste a subset.
+- **The criteria set replaces the eight quality attributes `~/.claude/agents/reviewer.md` mandates**, and each slot returns a raw findings list rather than its own `# Review Summary` document. A provider that keeps the attribute mandate grades a document those attributes were not written for, and every such finding then lands in a report no criterion defines.
+- **Resolve absolute paths before launching** — `spec.md`, and on the main branch the companion repo — and carry both in every provider prompt, in the same form the adjudicators require. SP-7 and SP-8 are graded against that tree and nothing else; a provider holding no path grades mechanism claims from recall, which is the failure this command exists to remove.
+- **Every provider fetches the sources its assigned claims cite, using its own tools.** Reading a claim's source is what separates this review from grading it from recall — no source text is stored anywhere, and no fetched document, on-device output or intermediate file survives the run.
+- **Before launching the adjudicators**, resolve absolute paths for `spec.md`, its sibling `analysis.md` (pass `none` only if the file genuinely does not exist), the repository root, and — on the main branch — the companion repo. Relative paths do not resolve in an adjudicator agent and the failure is silent: both fail their reads, both return REFUTED, and every finding is discarded with no warning. If any path cannot be resolved, do not launch; report `✗ not run` and send the unresolved set to `## Unadjudicated`.
+- **Each adjudicator prompt carries the same selected criteria set *and* the two questions from "Adjudicator Variant — Spec Review" below, both pasted whole.** An adjudicator without the criteria block grades by different rules than the provider whose finding it is settling. One without the two questions has no criterion for an entailment judgment and refutes it for having nothing measurable to survive with, which discards the class this command exists to produce.
 
 ### Step 2: Write and gate the report
 
@@ -168,7 +169,7 @@ State its line, unprompted: **`Another round: yes|no — <reason>`**. The fragme
 
 8. **Phase gate (MANDATORY):** do not auto-invoke `/write`, `/spec`, or any other command. Wait for the user. Reviewer `APPROVED` is NOT authorization — it is a precondition for asking. Conversational acknowledgements (see Definitions in CLAUDE.md) are NOT authorization.
 
-## Appendix-Spec Criteria (MANDATORY — paste whole into every reviewer and every Step G verifier prompt)
+## Appendix-Spec Criteria (MANDATORY — paste whole into every provider and every adjudicator prompt)
 
 Selected when the header carries `**Page:**`.
 
@@ -185,7 +186,7 @@ No criterion names a claim, a row, or a string from any spec. A reviewer handed 
 
 SR6, SR7 and SR8 are not re-graded here — `spec-verify` executes all three and both its call sites block on a non-zero `FAIL:`. No `FAIL` row is cited as a finding on its own either: a `FAIL` is as often a stale corpus as a wrong spec, so it directs attention without settling anything.
 
-## Main-Spec Criteria (MANDATORY — paste whole into every reviewer and every Step G verifier prompt)
+## Main-Spec Criteria (MANDATORY — paste whole into every provider and every adjudicator prompt)
 
 Selected when the header carries `**Article:**`.
 
@@ -207,13 +208,13 @@ One prompt contract: every reviewer and every verifier receives the selected bra
 
 **Criteria maintenance.** A change to either criteria block is re-checked by hand, by whoever edits the block: dry runs over a spec with known defects, over one whose equivalent construct is correct, and over each stop condition, with each outcome recorded. No command schedules them and no shell assertion detects a criterion that starts firing where it should not — the dry runs are the only falsifier the blocks have, and skipping them leaves an over-firing criterion undetectable.
 
-## Step G — Spec-Review Verifier Variant
+## Adjudicator Variant — Spec Review
 
-The standard verifier asks whether a finding survives an attempt to refute it, which resolves against an entailment finding every time — an entailment judgment has nothing measurable behind it to survive with. Two questions replace it, selected per finding:
+The standard adjudicator asks whether a finding survives an attempt to refute it, which resolves against an entailment finding every time — an entailment judgment has nothing measurable behind it to survive with. Two questions replace it, selected per finding:
 
 **Entailment findings — SP-1, SP-2, SP-7, SP-8.** The `Location:` form and the reading both branch on spec type, because only an appendix spec has a §5 Verification Procedure to name.
 
-| Spec type | `Location:` names | The verifier reads |
+| Spec type | `Location:` names | The adjudicator reads |
 |---|---|---|
 | appendix — SP-1, SP-2 | the §2 claim ID plus every §5 row its `Verified by` names | the claim and those rows side by side, asking whether the recorded output plus the cited documents establish the claim **as stated** |
 | main — SP-7, SP-8 | the §2 or §3 requirement identifier the assertion sits in, or a distinctive quoted token from it where the spec numbers nothing | that requirement against the **companion repository as it stands now**, at the absolute path Step 1 resolved |
@@ -224,11 +225,11 @@ The standard verifier asks whether a finding survives an attempt to refute it, w
 
 **Any other finding** — one the criteria sets do not cover, which the focus-split rule still requires reported — keeps the standard survives-refutation question.
 
-**`analysis.md` is context, never evidence.** The protocol supplies it so a verifier can see what the spec means and what was already asked. It never establishes that a claim holds: `~/.claude/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md` → `## Rules` puts it plainly — prior research predates the spec it sits beside, and anything carried across is re-verified rather than inherited. A verifier that refutes an entailment finding because `analysis.md` restates the same over-reaching assertion has located where the defect came from, not a reason to discard it.
+**`analysis.md` is context, never evidence.** The protocol supplies it so an adjudicator can see what the spec means and what was already asked. It never establishes that a claim holds: `~/.claude/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md` → `## Rules` puts it plainly — prior research predates the spec it sits beside, and anything carried across is re-verified rather than inherited. An adjudicator that refutes an entailment finding because `analysis.md` restates the same over-reaching assertion has located where the defect came from, not a reason to discard it.
 
-**Step B direct-inclusion split.** SP-4, SP-5, SP-6 and SP-9 are decidable by reading, so a **single-agent** finding on one of them is included directly per the protocol's direct-inclusion exceptions and never reaches Step G. A **Codex-only** finding on the same criteria still reaches Step G, on the protocol's stated symmetry.
+**Classification split.** SP-4, SP-5, SP-6 and SP-9 are decidable by reading the text the finding cites, so a finding on one of them is `mechanical` under §4 — settled locally, never sent to §5. SP-1, SP-2, SP-7 and SP-8 are entailment judgments: `corroborated` where two providers agree, `judgment` otherwise, and only the judgment class reaches the adjudicators.
 
-Everything else is inherited from the protocol: default REFUTED, 2-of-2 to include, one REFUTED discards, `READ FAILED:` retried rather than counted as a refutation, and the batched design form — **one verifier pair for the whole set**, emitting one `VERDICT: <ID> CONFIRMED|REFUTED` line per finding.
+Everything else is inherited from §5, which states it: both confirm to include, both refute to drop with the reason recorded, a split to `## Unadjudicated` — and the batched form, **one adjudicator pair for the whole set**, emitting one `VERDICT: <ID> CONFIRMED|REFUTED` line per finding.
 
 ## Output Format
 
@@ -240,11 +241,12 @@ Everything else is inherited from the protocol: default REFUTED, 2-of-2 to inclu
 **Subject:** <spec title>
 **Spec type:** appendix | main
 **Assessment:** ✅ Approve | ⚠️ Request Changes | ❌ Reject
-**Codex:** ✓ ran | ✗ not run — <reason if skipped>
-**Step G:** <N> eligible → <C> confirmed, <R> refuted, <U> unparseable | ✗ not run — <reason if skipped>
+**Fingerprint:** <digest recorded at §1, before any provider launched>
+**Providers:** Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>
+**Adjudication:** <N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>
 **spec-verify:** <PASS/FAIL/SKIP counts, or "not applicable — main spec">
 
-## Findings (<N total — consensus of 3 reviewers>)
+## Findings (<N> — ranked by §4 workflow effect)
 
 ### Blocker
 - **B1** [SP-9] The sections named here are absent from the spec: <list>   (omit this subsection when there is no blocker)
@@ -261,25 +263,35 @@ Everything else is inherited from the protocol: default REFUTED, 2-of-2 to inclu
 ### Low
 - **L1** [criterion] Description...
 
-## Reverified Findings
+## Unadjudicated
 
-Single-agent Claude findings and Codex-only findings that survived Step G adversarial reverification — both verifiers returned `VERDICT: CONFIRMED`. These carry the same weight as consensus findings and count toward the assessment. Include even if 0 — write "None."
+§5 splits, and judgment findings whose only confirming adjudicator shares the spec's authoring provider. Include even if 0 — write "None."
 
-- **V1** [severity] [Reverified] Description...
+- **U1** [severity] [split | author-provider] <verdict A> / <verdict B> — Description...
+
+## Gate
+
+**Executed:** <spec-verify counters, citation scan>
+**Unchecked:** <every property not executed>
+**Refuted:** <findings both adjudicators refuted, each with the reason>
+
+## Approval Checklist
+
+§6's six conditions, each marked `✓` or `✗`. A `✗` anywhere forbids recommending approval.
 
 ## Recommendation
 <required actions — each naming what falls short in that spec type's terms: the claim and its row on an appendix spec, the requirement identifier on a main spec>
 ```
 
-IDs are prefixed by severity in `## Findings` (B = Blocker, C = Critical, H = High, M = Medium, L = Low) and by `V` in `## Reverified Findings`. Number sequentially within each section. IDs are stable within a review session.
+IDs are prefixed by severity in `## Findings` (B = Blocker, C = Critical, H = High, M = Medium, L = Low) and by `U` in `## Unadjudicated`. Number sequentially within each section. IDs are stable within a review session.
 
-**The Step G report line above has its alternation pinned byte-for-byte against the other two sites** — see `~/.claude/skills/workflows/review-output-format/SKILL.md`'s shared-alternation paragraph for the rule and the fourth-site guard it describes. (`tests/verify-config-consistency.sh` reads this line.)
+**The Adjudication report line above has its alternation pinned byte-for-byte against the other two sites** — see `~/.claude/skills/workflows/review-output-format/SKILL.md`'s shared-alternation paragraph for the rule and the fourth-site guard it describes. (`tests/verify-config-consistency.sh` reads this line.)
 
-**A confirmed SP-9 blocker is filed under `## Findings` → `### Blocker` whatever its provenance** — consensus, single-agent direct inclusion, or a Codex-only finding that survived Step G. Never as a `V` entry in `## Reverified Findings`: a blocker carries no severity in the ladder, so a bar reading Critical, High and Medium counts it as zero of each and returns `APPROVED` for the spec it was raised against.
+**A confirmed SP-9 blocker is filed under `## Findings` → `### Blocker` whatever its provenance** — corroborated, settled locally as mechanical, or adjudicated. Never as a `U` entry in `## Unadjudicated`: a blocker carries no severity in the ladder, so a bar reading Critical, High and Medium counts it as zero of each and returns `APPROVED` for the spec it was raised against.
 
 ## Assessment
 
-- ✅ **Approve:** zero Critical and zero High **across `## Findings` and `## Reverified Findings` combined**, and every Medium fixed — reverified findings carry the same weight, so an approval that ignores them is wrong. Sets the spec's `**Status:**` field per Step 2 item 3.
+- ✅ **Approve:** zero Critical and zero High in `## Findings`, and every Medium fixed. `## Unadjudicated` entries carry no settled verdict and do not block, but an unadjudicated Critical or High is reported to the user as an open question rather than silently passed. Sets the spec's `**Status:**` field per Step 2 item 3.
 - ⚠️ **Request Changes:** one or more Critical or High findings, or open Mediums. **Critical or High → fix and re-run.** Mediums only → fix them and close it without a second review, per the paragraph below; a Medium costs a fix, not a round.
 - ❌ **Reject:** one or more Critical findings → the spec is re-authored.
 

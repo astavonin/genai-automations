@@ -1,10 +1,10 @@
 ---
 name: review-output-format
-description: Shared fragment — markdown output format template for code review and fix review reports. Includes findings structure, Reverified, Library Reuse, Test-coverage, Manual Pass, Assessment, and ID conventions. Codex-only findings route through Step G in every review type this protocol covers and land in Reverified (there is no separate Codex-Only section). Not used for design reviews (different structure).
+description: Shared fragment — markdown output format template for code review and fix review reports. Carries the report header fields, the findings structure ranked by workflow effect, Unadjudicated, the Gate section, the Approval Checklist, Library Reuse, Assessment and ID conventions. Every finding reaches the ranked list regardless of which provider raised it; §5 splits land in Unadjudicated. Not used for design reviews (different structure).
 allowed-tools: Bash
 compatibility: claude-code
 metadata:
-  version: 1.0.0
+  version: 2.0.0
   category: workflows
   tags: [workflow, review, output, format, template]
 ---
@@ -12,6 +12,8 @@ metadata:
 # Review Output Format — Shared Fragment
 
 Markdown report template for **code reviews** and **fix reviews**. Design and spec reviews use their own templates (see `review-design.md` and `review-spec.md`).
+
+Shape is owned by `~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md` → §Report shape, which requires four sections: confirmed findings ranked by workflow effect, `## Unadjudicated`, the gate's executed and unchecked case IDs, and the approval checklist with each item marked.
 
 **`## Assessment Criteria` below is the exception — it is the canonical approval bar for every review type**, including the design, spec and article reviews whose report templates live elsewhere. Those commands restate it; this is the copy to edit.
 
@@ -33,68 +35,65 @@ Markdown report template for **code reviews** and **fix reviews**. Design and sp
 **Problem:** <what was broken>
 <!-- End fix review only -->
 **Assessment:** ✅ Approve | ⚠️ Request Changes | ❌ Reject
-**Codex:** ✓ ran | ✗ not run — <reason if skipped>
-**Step G:** <N> eligible → <C> confirmed, <R> refuted, <U> unparseable | ✗ not run — <reason if skipped>
-**Simplicity:** ✓ ran | ✗ not run — <reason if skipped> | n/a — not chartered by this command
+**Fingerprint:** <digest recorded at §1, before any provider launched>
+**Providers:** Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>
+**Adjudication:** <N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>
 **Scheduled deletions:** <N> listed | none scheduled — <reason> | ✗ not supplied
 **Class:** <value> (declared | defaulted)
 
-## Findings (<N total — consensus of 3 reviewers>)
+## Findings (<N> — ranked by §4 workflow effect)
+
+Severity sets the approval bar; §4's ranking sets the reading order. Every finding carries its class and the providers that raised it.
 
 ### Critical
-- **C1** [attribute] Description...
-  **Required test:** <what input triggers the bug and what the test asserts> *(only for behavioral bugs)*
+- **C1** [attribute] [mechanical | corroborated | judgment] [Claude, Codex] Description...
+  **Trigger:** <the concrete input or state that produces it>
+  **Correction:** <the minimal change>
+  **Regression case:** <the discriminating case that fails before and passes after>
 
 ### High
-- **H1** [attribute] Description...
-  **Required test:** <description> *(only for behavioral bugs)*
+- **H1** [attribute] [class] [providers] Description...
+  **Trigger:** / **Correction:** / **Regression case:**
 
 ### Medium
-- **M1** [attribute] Description...
+- **M1** [attribute] [class] [providers] Description...
 
 ### Low
-- **L1** [attribute] Description...
+- **L1** [attribute] [class] [providers] Description...
 
-## Reverified Findings
+**`Regression case:` is the `Required test:` obligation** that `behavioral-bug-test/SKILL.md`, `review-checklist.md` → Testability, and the fix loops' discharge rule all name. One obligation, one field — a finding does not carry both.
 
-Single-agent Claude findings and Codex-only findings that survived Step G adversarial reverification (both verifiers returned `VERDICT: CONFIRMED`; any REFUTED or unparseable-after-retry is discarded — the latter with a warning to the main conversation). Include even if 0 — write "None." This section is emitted by code, fix, and MR reviews. Design and spec reviews also run Step G and carry an equivalent section — see the templates in `~/.claude/commands/review-design.md` and `~/.claude/commands/review-spec.md`, each authoritative for its own report shape.
+**A finding that cannot name all three of trigger, correction and regression case is not included here** — it goes to `## Unadjudicated` with what it does have. That rule is §4's, and it is what stops a correction pass becoming an append.
 
-- **V1** [severity] [Reverified] Description...
+## Unadjudicated
 
-The `[Reverified]` prefix at the start of the description is required so downstream consumers (MR YAML posting, code review report readers, GitLab comment readers who see the finding stripped from its section) can distinguish reverified findings from consensus findings without relying on section membership. Section membership alone is not sufficient because the MR YAML output flattens all findings into a single list.
+§5 splits, and judgment findings whose only confirming adjudicator shares the author's provider. Include even if 0 — write "None."
 
-## Unadjudicated Single-Source Findings
+- **U1** [severity] [split | author-provider] <verdict A> / <verdict B> — Description...
 
-Single-source findings the Step G severity gate deferred — every Medium and Low raised by one channel alone. Include even if 0 — write "None." Emitted by every review type that runs Step G.
-
-- **U1** [severity] [Unadjudicated] [channel] Description...
-
-These are **not** findings of this review. They carry no verdict, do not count toward the totals in `## Findings` and `## Reverified Findings`, and never block an assessment — a deferred Medium is not an open Medium under `## Assessment Criteria`, which reads adjudicated findings only. The `[Unadjudicated]` prefix is required for the same flattening reason as `[Reverified]`, and the channel name is required because a reader deciding whether to act on one needs to know whether it came from the simplicity channel, a primary reviewer, or Codex.
+These are **not** findings of this review. They carry no settled verdict and do not count toward the totals in `## Findings` — an unadjudicated Medium is not an open Medium under `## Assessment Criteria`, which reads settled findings only. **They are not thereby harmless:** §6's condition 5 forbids recommending approval while judgment dissent stands unresolved, so an unadjudicated Critical or High is reported to the user as an open question rather than silently passed.
 
 A fix loop copies this section into `<issue-folder>/dropped-findings.md` under its existing Protocol Deviation. Standalone reviews leave it in the report, which is its only home.
 
-## Simplicity Findings
+## Gate
 
-<!-- Code reviews only, where the invoking command charters the frame-free simplicity channel. Include even if 0 — write "None." Omit the section entirely where the command charters no channel, and set the header field to `n/a`. -->
+**Executed:** <case IDs, suite names, or commands that actually ran, with results>
+**Unchecked:** <every rule or property not executed, named individually>
+**Refuted:** <findings both adjudicators refuted, each with the reason>
 
-Subtraction findings from the frame-free simplicity channel — what could be deleted or collapsed, and what breaks if it is. The channel receives no scope frame the orchestrator authored for the round, so its findings are single-agent and route through Step G; survivors land here, refusals in the Step G discard record. A `None.` here and a `✗ not run` in the header are different facts and must not be conflated.
+An empty `Unchecked` is a claim that every mechanical rule ran. Write it only when that is true.
 
-- **S1** [severity] Description...
+**A Required Check not carried into a provider prompt is named here too.** `Unchecked` already demands every unexecuted rule be named individually, and the three checks have no agent of their own to go missing — so without this, a run that never asked produces a report identical to one that asked and found nothing.
 
 ## Library Reuse Findings
 
 <!-- Omit this section and the next for fix reviews -->
 
-Findings where new code duplicates functionality from the project's own common/utility modules or from available ecosystem libraries. Reviewers MUST check:
+Findings where new code duplicates functionality from the project's own common/utility modules or from available ecosystem libraries:
 
-- **Project-internal duplication** — new functions/classes that replicate logic already present in the project's shared utilities, base classes, or helper modules. Flag as `High` if the duplicated code handles correctness-critical logic (parsing, serialization, crypto, error propagation).
-- **Ecosystem library substitution** — custom implementations of functionality covered by standard or widely-adopted libraries. Flag as `Medium` unless security-sensitive, then `High`.
+- **Project-internal duplication** — new functions/classes that replicate logic already present in the project's shared utilities, base classes, or helper modules. `High` if the duplicated code handles correctness-critical logic (parsing, serialization, crypto, error propagation).
+- **Ecosystem library substitution** — custom implementations of functionality covered by standard or widely-adopted libraries. `Medium` unless security-sensitive, then `High`.
 - **Vendored or pinned library ignored** — the project already vendors or pins a library that covers the use case but the new code does not use it.
-
-Severity guidance:
-- `High` — duplication in security, crypto, parsing, or data-integrity paths; or ignoring an already-vendored library
-- `Medium` — general algorithmic duplication that a standard library covers; minor helper reimplementation
-- `Low` — style-level preference
 
 - **R1** [severity] Description...
 
@@ -112,39 +111,32 @@ A candidate qualifies when ALL are true: domain-neutral, self-contained, stable 
 **Suggested home:** <proposed module/package path in the common library>
 ```
 
-## Test-coverage Findings
+## Approval Checklist
 
-<!-- Always include for fix reviews — this is where the observed-failure regression gate reports. Write "None." if Step F returned nothing. Omitting it because the fix touched no test file would discard the exact finding the gate exists to produce. -->
-
-Findings from the Step F test-coverage agent not already present in the consensus section. Reviewers MUST check:
-- **New code without dedicated test file** — flag as `High` if missing
-- **Missing failure scenarios** — flag each uncovered failure mode separately
-- **Vacuous assertions** — assertions that pass even when implementation is wrong
-- **Name/assertion mismatch** — test name describes a scenario the assertions do not verify
-- **Under-specified error assertions** — only asserts "an error occurred" without type/code/message
-
-Severity guidance: `High` = security/data integrity/resource management; `Medium` = non-critical paths; `Low` = easy-to-add type/message checks.
-
-- **T1** [severity] Description...
-
-## Manual Pass Findings
-
-<!-- Always include, including for fix reviews — they run Steps B–H. -->
-
-Findings from the Step H manual passes (Cross-Site Consistency Pass and Test Quality Pass). Include even if 0 — write "None."
-
-- **P1** [severity] Description...
+§6's six conditions, each marked `✓` or `✗`. A `✗` anywhere forbids recommending approval.
 
 ## Recommendation
 
 <rationale and required actions if not approved; reference findings by ID e.g. "Fix C1, H2 before proceeding">
 ```
 
-**The Step G report line's alternation is shared verbatim across three sites** — this template, `review-design.md`, and `review-spec.md` — and pinned byte-for-byte. A file introducing that line must carry the full `<N> eligible → <C> confirmed, <R> refuted, <U> unparseable | ✗ not run — <reason if skipped>` alternation and be added to `stepg_sites` in `tests/verify-config-consistency.sh`; a copy carrying only one half of the alternation is treated as an uncontrolled fourth site by that scan. A bare field with no alternation text at all, reading only `✓ ran` with no eligible/confirmed/refuted/unparseable counts, resolves to neither half and is invisible to it — catching that is a review responsibility, not this guard's.
+**The Adjudication report line's alternation is shared verbatim across three sites** — this template, `review-design.md`, and `review-spec.md` — and pinned byte-for-byte. A file introducing that line must carry the full `<N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>` alternation and be added to `adjudication_sites` in `tests/verify-config-consistency.sh`; a copy carrying only one half of the alternation is treated as an uncontrolled fourth site by that scan. A bare field with no alternation text at all, reading only `✓ ran` with no unresolved/confirmed/refuted/split counts, resolves to neither half and is invisible to it — catching that is a review responsibility, not this guard's.
+
+**The Providers line is one field naming all three slots, never one field per provider.** A per-provider field reads as complete when two of three are missing, which is the exact condition §6's approval condition 1 exists to catch.
+
+## Provider Prompt — Required Checks
+
+Not report sections. Items every §3 provider prompt carries, because the cap leaves no separate agent to carry them. All three providers answer all three.
+
+1. **Test quality and the regression gate** — the review checklist's Test Quality Pass Step 3, which carries its own criteria and severity table inline. Every observed-failure regression is `High`. An absent `observed-failures.md` ledger is not an exemption: where the diff shows evidence of a failure that occurred, a missing entry is itself a `High`.
+2. **The subtraction question** — could the whole approach be smaller, and should the subject matter exist at all. Answer it against the subject, not against the scope frame this prompt also carries.
+3. **The §2 gate's own validity** — an unexecuted rule, a non-discriminating case, a presence-grep standing in for a gate.
+
+**Item 2 is weaker than what it replaces, and the loss is real.** It was previously a separate agent receiving no orchestrator-authored scope frame, because a frame that cannot express a defect suppresses that defect in every prompt carrying it. The cap leaves no slot for it, so a defect visible only from outside the frame can now be missed in all three slots at once.
 
 ## ID Conventions
 
-IDs are prefixed by severity: `C` = Critical, `H` = High, `M` = Medium, `L` = Low. Number sequentially within each severity (`C1`, `C2`, `H1`, `H2`, `M1`, …). IDs are stable within a review session and used when discussing or resolving findings.
+IDs are prefixed by severity: `C` = Critical, `H` = High, `M` = Medium, `L` = Low; `U` for `## Unadjudicated`, `R` for Library Reuse. Number sequentially within each prefix (`C1`, `C2`, `H1`, …). IDs are stable within a review session and used when discussing or resolving findings.
 
 ## Assessment Criteria
 

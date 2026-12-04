@@ -10,8 +10,8 @@ to a previous implementation. Scope is the fix only, not surrounding unchanged c
 
 ## Agents
 
-**2 × reviewer (opus)** — run in parallel per the protocol; with Codex below this is the three-agent cap
-**1 × reviewer (opus)** — test-coverage agent (Step F), mandatory: the observed-failure regression gate applies to every fix review
+**3 provider slots, one agent each** — Claude (`reviewer` (opus) Agent call), Codex (`codex-flow`), Kimi (`kimi-flow`), launched in one message. The observed-failure regression gate is an item in all three prompts, mandatory in every fix review.
+**2 adjudicators** — one call each over the whole unresolved set, per §5.
 
 ## Setup
 
@@ -65,15 +65,15 @@ This anchors the review — findings irrelevant to the fix are out of scope.
 
 ### Step 3: Multi-Agent Consensus Review
 
-Run the **Consensus Review Protocol** (Steps 0, A–H) from:
+Run the **Review Protocol** (§1–§6) from:
 `~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md`
 
-**Pre-read context** before launching agents — pass all of it inline to **every** agent, including the Step F test-coverage agent:
+**Pre-read context** before launching agents — pass all of it inline to **every** provider slot:
 - **Interface files not in the diff:** for each changed `.cc`/`.cpp`/`.c` file, also read its `.h`/`.hpp` if not in the diff
 - **Full design doc** if one exists — pass the entire file
-- **The observed-failure ledger** (`<issue-folder>/observed-failures.md`) if one exists. All four agents are asked to validate its entries; an agent without it will report a valid waiver as a missing test. State explicitly in the prompt when no ledger exists.
+- **The observed-failure ledger** (`<issue-folder>/observed-failures.md`) if one exists. All three provider slots are asked to validate its entries; a slot without it will report a valid waiver as a missing test. State explicitly in the prompt when no ledger exists.
 
-**Step 0 (do first, before any agents):** Write `<issue-folder>/fix-review-request.md`
+**Do first, before any provider launches:** write `<issue-folder>/fix-review-request.md`
 from the review request template:
 - **Repository:** absolute path to the current repo
 - **Review Scope:** the fix diff range established in Step 1
@@ -81,25 +81,22 @@ from the review request template:
 - **Output File:** `<issue-folder>/codex-fix-review.md`
 - **Requirements:** what the fix was supposed to solve (from Step 2)
 - **Observed-Failure Ledger:** the contents of `<issue-folder>/observed-failures.md`, pasted **inside the template's `~~~markdown` fence** (its `## <date>` entry headings would otherwise end the section), or the literal `No ledger exists for this work.` Codex sees only this document; without the section it flags a user-approved waiver as a missing test, producing a High that no coder can clear. This matters most here — in a fix review every regression finding is High.
-- **Class, and the calibration table beneath the bullet list:** a fix review takes the silent `PRODUCT-NEW` default per `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` → Change Class Calibration, so write `**Class:** PRODUCT-NEW (defaulted)` and paste that section's table fresh. Codex runs with `--ignore-user-config --ignore-rules` and the bundled reviewer skill carries only a pointer, so an unpasted table leaves Codex grading on a different scale from the four Claude agents in the same review.
+- **Class, and the calibration table beneath the bullet list:** a fix review takes the silent `PRODUCT-NEW` default per `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` → Change Class Calibration, so write `**Class:** PRODUCT-NEW (defaulted)` and paste that section's table fresh. Codex runs with `--ignore-user-config --ignore-rules` and the bundled reviewer skill carries only a pointer, so an unpasted table leaves Codex grading on a different scale from the other two slots in the same review.
 - **Evidence:** run the project's build and test commands; capture exit codes + last 40 lines of output and paste here
 - **Review Focus:** correctness, completeness, regressions, root cause, tests
 
 ```
 Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
 ```
-(`test_coverage = yes`)
-
-**Step A (single message):** Launch simultaneously:
-- 2 × reviewer (opus) Agent calls with:
+**§3 — launch all three provider slots in one message:**
+- 1 × reviewer (opus) Agent call — the Claude slot — with:
   - The fix diff (scoped per Step 1)
   - The problem statement (from Step 2)
   - Interface files and design doc (pre-read above)
-  - The review checklist
+  - The review checklist, which is not optional here: its Test Quality Pass Step 3 is what enforces the regression gate in this command
   - Instruction: **review the fix only** — do not flag pre-existing issues outside the diff
-- 1 × reviewer (opus) test-coverage agent (Step F) with:
-  - The fix diff, the problem statement, the review checklist, and the pre-read context above (including the ledger). The checklist is not optional here: Step F's prompt item 8 runs its Test Quality Pass Step 3, which is what enforces the regression gate in this command.
   - Instruction: run the checklist's Test Quality Pass **including Step 3 (observed-failure regression coverage)** — the fix under review resolves a failure that actually happened, so Step 3 always applies, and every Step 3 finding is High in a fix review
+- `kimi-flow` Bash call with `run_in_background: true`, same request document
 - `codex-flow` Bash call with `run_in_background: true`:
   ```bash
   codex-flow review <issue-folder>/fix-review-request.md
@@ -114,7 +111,7 @@ Focus areas for a fix review:
 - **Regression test (hard gate):** Every fix reviewed here addresses a failure that actually happened, so the observed-failure rule always applies. Verify a test reproducing the failure is present **in this diff** and recorded as resolved in `<issue-folder>/observed-failures.md`. Apply the fragment's Review Severities table — note its `/review-fix` rule: **every finding in that table is High here**, because a Medium would approve the exact gap this review exists to catch.
 - **On-device verification (when `analysis.md ## On-Device Scope` is YES or YES-UNKNOWN — authoritative trigger; do not key off design doc section presence):** Verify the entry-point script is still present on disk and covers all documented build/deploy/verify steps; flag if the fix could break the entry point or invalidate the expected outcome stated in the design doc; if the design doc is missing the On-Device Verification section despite YES or YES-UNKNOWN scope, flag that absence as a separate finding.
 
-Aggregate per protocol Steps B–H. Step F (test-coverage agent) is **mandatory** for fix reviews — its Step 3 pass is what enforces the observed-failure regression gate, and that gate applies whether or not the fix touched a test file. Its absence is precisely the case Step F must catch.
+Aggregate per protocol §4–§6. The Test Quality Pass Step 3 item is **mandatory in every provider prompt** for a fix review — it is what enforces the observed-failure regression gate, and that gate applies whether or not the fix touched a test file. A fix that touched no test file is precisely the case the gate exists to catch, so its absence from a prompt voids the review rather than narrowing it.
 
 ### Step 4: Output
 

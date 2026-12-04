@@ -9,11 +9,12 @@ description: Review code after implementation using reviewer agent
 
 ## Agents
 
-**3 agents maximum, per the protocol's Agent cap.** Test quality is part of the full-checklist charter, not a fourth agent.
+**3 provider slots, one agent each**, per the protocol's Agent cap. Test quality and the subtraction question are items in every slot's prompt, not additional agents.
 
-**1 × reviewer (opus)** — full checklist, test quality included
-**1 × reviewer (opus)** — simplicity channel, frame-free (see Setup → Simplicity Channel)
-**1 × codex-flow** — Codex cross-check, background Bash call (no approval prompt with `codex-flow` in allow list)
+**1 × reviewer (opus)** — the Claude slot
+**1 × codex-flow** — the Codex slot, background Bash call (no approval prompt with `codex-flow` in allow list)
+**1 × kimi-flow** — the Kimi slot, background Bash call
+**2 adjudicators** — one call each over the whole unresolved set, per §5. Never two per finding.
 
 ## Setup
 
@@ -44,7 +45,7 @@ Typical files to pack:
 
 **Prior review:** If `planning/<goal>/milestone-XX/issues/<NNN-name>/code-review.md` exists from a previous review cycle, read it. Include it in every agent prompt with the instruction: "A prior review exists. For each finding previously marked CHANGES REQUESTED or REJECTED, verify whether it has been addressed in the current implementation. Re-raise unaddressed findings at their original severity; note addressed ones explicitly."
 
-**Evidence for Codex:** Before writing the Step 0 review-request document, run the project's build and test commands and capture their output (exit codes + last 40 lines). Populate the Evidence section with this data. If the build or tests fail, note this prominently — Codex must factor it into its assessment.
+**Evidence for Codex:** Before writing the provider review-request document, run the project's build and test commands and capture their output (exit codes + last 40 lines). Populate the Evidence section with this data. If the build or tests fail, note this prominently — Codex must factor it into its assessment.
 
 **Ledger for Codex:** Populate the review-request's `## Observed-Failure Ledger` section with the contents of `<issue-folder>/observed-failures.md` **inside the template's `~~~markdown` fence** — a pasted ledger's own `## <date>` entry headings would otherwise end the section and read as empty — or the literal `No ledger exists for this work.` Codex sees only this document — omitting the section makes it flag user-approved waivers as missing tests.
 
@@ -62,7 +63,7 @@ Typical files to pack:
 | Describes the target state, tree differs, divergence unmarked | Finding |
 | Describes something the pending work **deletes** | Do not teach it as part of the model — the rule is moot, not merely unmarked |
 
-**Simplicity Channel.** One reviewer agent asks only whether the whole approach could be smaller, and that question includes whether the subject matter should exist at all — a section, an abstraction, or a model axis whose only example is being removed. Its prompt carries everything the `## Actions` must-include line lists — the ledger included, since a channel without it reports a user-approved waiver as a missing test — **except the relation table above, and any other scope frame the orchestrator authored for this round. It does not receive the relation table above.** The exclusion is the point: every other channel grades inside the same pasted frame, so a frame that cannot express a defect suppresses it in all of them at once. Its findings are single-agent and route to Step G like any other single-agent finding, under the verifier rule stated in `## Actions` — not by Step F's direct-inclusion exception, which the protocol scopes to the test-coverage agent alone.
+**The subtraction question** — whether the whole approach could be smaller, and whether the subject matter should exist at all — is item 2 of `review-output-format/SKILL.md` → Provider Prompt — Required Checks, carried by all three slots. It was once its own frame-free agent; the cap removed that slot, and the fragment records what the weaker form costs.
 
 ## Status Marker Convention
 
@@ -76,18 +77,14 @@ This skill always writes a **single** file `code-review.md` inside the issue fol
 
 ## Actions
 
-1. Run the **Consensus Review Protocol** (Steps A–H) against the implementation
+1. Run the **Review Protocol** (`~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md`) §1–§6 against the implementation
 
    ```
    Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
    ```
-   (`test_coverage = yes`, `simplicity_channel = yes`)
-
-   - **Launch simultaneously:** 3 focus-differentiated Claude reviewer agents + test-coverage agent (Step F) + simplicity channel (Setup → Simplicity Channel) + Codex (Step E) in parallel — see protocol for agent focus assignments
-   - **Every Claude agent prompt must include** the bundle path and its `lines` count, the two quoted `analysis.md` sections (plus the orchestrator-supplied entry-point existence result when on-device scope applies), the ledger, the Review Scope section, the scheduled-deletion list, the three-row relation table, and the review checklist — the checklist carries Test Quality Pass Step 3 and its severity table, so no separate paste is needed. See the Observed-Failure Regression Requirement section below. **The simplicity channel is the one exception:** everything on this line except the relation table and any other round-authored frame, per Setup.
-   - Do not wait for Claude agents to finish before starting Codex — they are independent
-   - Aggregate per protocol: Steps B–D (Claude consensus) → Step E (Codex cross-aggregate) → Step F (test-coverage cross-aggregate) → Step G (single-finding adversarial reverification, which every simplicity-channel finding enters as single-agent) → Step H (manual passes)
-   - **Before launching Step G verifier agents:** reuse the `Repository:` value from the Step 0 Codex review-request document if one was written (same value Codex used); otherwise obtain it by running `pwd` in the main conversation's shell. Supply this path as the `Repository:` field in each verifier prompt (see protocol §Step G "How the main conversation obtains Repository"), alongside the Review Scope section pasted the same way it reached the three primary reviewers. Without that path, relative paths in a finding's location cannot be resolved and Step G findings will be silently REFUTED-and-discarded. **Paste the scheduled-deletion list and the three-row relation table into each verifier prompt as well, with one exception: a verifier adjudicating a simplicity-channel finding receives the deletion list and that channel's charter, never the relation table.** A verifier holding neither criterion defaults to refute, and a verifier holding the frame a finding was raised outside of refutes it on the frame's terms — either way the report reads as though the finding was wrong rather than unadjudicated, which is indistinguishable in the output.
+   - **§2's gate for code** — the project's tests, lint, type checks and existing verification suites. Record what ran and what did not.
+   - **Every provider prompt must include** the bundle path and its `lines` count, the two quoted `analysis.md` sections (plus the orchestrator-supplied entry-point existence result when on-device scope applies), the ledger, the Review Scope section, the scheduled-deletion list, the three-row relation table, and the review checklist — the checklist carries Test Quality Pass Step 3 and its severity table, so no separate paste is needed. See the Observed-Failure Regression Requirement section below, and the three Required Checks in `review-output-format/SKILL.md`.
+   - **Before launching the adjudicators:** reuse the `Repository:` value from the provider request document if one was written; otherwise run `pwd` in the main conversation's shell. Supply it as the `Repository:` field in each adjudicator prompt, alongside the Review Scope section, the scheduled-deletion list and the relation table, pasted the way they reached the providers. Without the path, a finding's relative locations cannot be resolved and every finding is silently refuted and discarded — the report then reads as though the findings were wrong rather than unadjudicated, which is indistinguishable in the output.
 2. Format consolidated findings as a markdown review report:
    ```
    Read ~/.claude/skills/workflows/review-output-format/SKILL.md
@@ -102,7 +99,7 @@ This skill always writes a **single** file `code-review.md` inside the issue fol
 
 5. After writing, ask the user if they want to `open <path>` the review file
 
-5b. **Report the outcome in the conversation:** the status marker, finding counts by severity, and the single most severe finding as one line. Nothing else — the report file holds the detail. This is a ceiling, not a template: a review aggregates 3–5 parallel agents plus Codex, and without it the aggregate lands in the conversation instead of the file.
+5b. **Report the outcome in the conversation:** the status marker, finding counts by severity, and the single most severe finding as one line. Nothing else — the report file holds the detail. This is a ceiling, not a template: a review aggregates three providers plus two adjudicators, and without it the aggregate lands in the conversation instead of the file.
 
 ```
 Read ~/.claude/skills/workflows/round-verdict/SKILL.md
@@ -146,7 +143,7 @@ If any part of the diff fixes a failure that actually happened, a test reproduci
 Read ~/.claude/skills/workflows/regression-test/SKILL.md
 ```
 
-Applicability and the trigger list live in that fragment — do not work from a paraphrase. Instruct **all** agents (the 3 consensus reviewers and the Step F test-coverage agent) to run the checklist's Test Quality Pass Step 3, which carries the criteria and the severity table inline. An absent ledger is not an exemption: when the diff shows evidence of an observed failure, a missing entry is itself a High finding.
+Applicability and the trigger list live in that fragment — do not work from a paraphrase. Instruct **all three provider slots** to run the checklist's Test Quality Pass Step 3, which carries the criteria and the severity table inline. An absent ledger is not an exemption: when the diff shows evidence of an observed failure, a missing entry is itself a High finding.
 
 ## Assessment
 

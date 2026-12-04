@@ -98,7 +98,7 @@ Before launching any agents, gather inline context to pass in agent prompts:
 
 ### Step 4: Multi-Agent Consensus Review
 
-Run the **Consensus Review Protocol** (Steps 0, A–H) from:
+Run the **Review Protocol** (§1–§6) from:
 `~/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md`
 
 **Step 0 (do first, before any agents):** Write `planning/<epic-slug>/reviews/MR<number>-review-request.md`
@@ -116,24 +116,25 @@ from the review request template:
 ```
 Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
 ```
-(`test_coverage = yes`)
 
 Every agent launched below also receives the three Step 3b inputs — the prior-context locator table (with its three-line header), the ticket description, and the wiring instruction — framed explicitly as **inputs, not gates**: a hit in the `failure` or `alternative` tier is prior art to weigh, not a directive, and a reviewer handed unframed prior art treats it as authority and stops reasoning instead.
 
-**Step A (single message):** Launch simultaneously:
-- 3 × reviewer (opus) Agent calls with the full diff, MR title/description, review checklist, the prior-context locator table, the ticket description, the wiring instruction, and the **Writing Style** rules from this skill (sound human, be friendly, never blame, focus on the problem not the person — full rules are under "YAML Schema → Writing style" below). Add the same MR carve-out given to the Step F agent below: **no issue folder and no `observed-failures.md` ledger exists for an external MR** — skip the ledger and waiver checkboxes in Test Quality Pass Step 3, and raise any missing regression test as a question to the author rather than a blocker.
-- 1 × test-coverage reviewer (opus) Agent call per **Step F** of the consensus protocol — use the exact prompt defined there, passing the full diff as the subject under review, the review checklist inline (its Test Quality Pass Step 3 is what prompt item 8 runs), and the same prior-context locator table, ticket description, and wiring instruction given to the three agents above. Add two instructions. First: **this is an external MR with no issue folder and no `observed-failures.md` ledger.** Step 3's ledger and waiver checks do not apply; if the MR fixes a failure that occurred and ships no regression test, raise it as a question to the author, not as a blocker citing a waiver they have no mechanism to record. Second — this overrides the protocol prompt's coverage-enumeration items for MR reviews: **test-correctness over test-coverage.** Report tests that lie — vacuous assertions, mirrors of the production logic they claim to verify, timing races, order dependence — at full severity; report missing coverage only where the untested path's failure would ship to production undetected, at Low; do not report naming or file-convention issues in test files. An author reviewing eight coverage nags stops reading before the one finding that matters.
+**§3 — launch all three provider slots in one message:** the Claude slot as a `reviewer` (opus) Agent call, Codex via `codex-flow`, Kimi via `kimi-flow`. Every prompt carries the full diff, MR title/description, review checklist, the prior-context locator table, the ticket description, the wiring instruction, and the **Writing Style** rules from this skill (sound human, be friendly, never blame, focus on the problem not the person — full rules are under "YAML Schema → Writing style" below).
+
+Two MR carve-outs apply to all three prompts:
+
+- **No issue folder and no `observed-failures.md` ledger exists for an external MR.** Skip the ledger and waiver checkboxes in Test Quality Pass Step 3; where the MR fixes a failure that occurred and ships no regression test, raise it as a question to the author, not as a blocker citing a waiver they have no mechanism to record.
+- **Test-correctness over test-coverage**, overriding the checklist's coverage-enumeration items. Report tests that lie — vacuous assertions, mirrors of the production logic they claim to verify, timing races, order dependence — at full severity; report missing coverage only where the untested path's failure would ship to production undetected, at Low; do not report naming or file-convention issues in test files. An author reviewing eight coverage nags stops reading before the one finding that matters.
 - `codex-flow` Bash call with `run_in_background: true`:
   ```bash
   codex-flow review planning/<epic-slug>/reviews/MR<number>-review-request.md
   ```
 
-Aggregate once all five have returned per protocol Steps B–H:
-- Test-coverage findings that also appear in Claude consensus: mark as corroborated
-- Test-coverage-only findings: merge into the YAML findings list as regular findings (no separate section — YAML format has no sections), after the who-suffers filter: a test finding earns its place by naming the production defect that would slip through; drop coverage-for-coverage's-sake and test-file pedantry. If test findings outnumber production findings after merging, re-triage the test set before writing the YAML — that ratio is the signature of enumeration, not review.
-- Step G reverified findings: merge into the YAML findings list. Prefix the finding description with exactly `[Reverified] ` (bracketed literal, single trailing space) so downstream consumers can distinguish findings that survived the adversarial pass from consensus findings. This prefix is required, not optional.
+Aggregate once all three provider slots have returned, per protocol §4–§6:
+- Test findings merge into the YAML findings list as regular findings (no separate section — YAML format has no sections), after the who-suffers filter: a test finding earns its place by naming the production defect that would slip through; drop coverage-for-coverage's-sake and test-file pedantry. If test findings outnumber production findings after merging, re-triage the test set before writing the YAML — that ratio is the signature of enumeration, not review.
+- §5-confirmed findings: merge into the YAML findings list. Prefix the finding description with exactly `[Adjudicated] ` (bracketed literal, single trailing space) so downstream consumers can distinguish findings a quorum settled from findings `mechanical` or `corroborated` classification included directly. This prefix is required, not optional.
 
-**Before launching Step G verifier agents:** reuse the `Repository:` absolute path already written into `planning/<epic-slug>/reviews/MR<number>-review-request.md` (Step 0) — this is the same value Codex used. If Step 0 was skipped or the `Repository:` field is missing/empty, fall back to running `pwd` in the main conversation's shell. If both fail, do NOT launch Step G verifier agents — surface the warning defined in protocol §Step G "How the main conversation obtains Repository" and treat all Step G-eligible findings as discarded-with-warning under rule 4 semantics. Supply the resolved path as the `Repository:` field in each verifier prompt.
+**Before launching the two §5 adjudicators:** reuse the `Repository:` absolute path already written into `planning/<epic-slug>/reviews/MR<number>-review-request.md` — the same value Codex used. If that step was skipped or the field is missing or empty, fall back to running `pwd` in the main conversation's shell. If both fail, do NOT launch — report the adjudication as `✗ not run` and surface the whole unresolved set in the user-facing cut table, which is where an MR review's unsettled findings go. **The YAML has no unadjudicated section and no gate field, and `projctl comment` ignores keys it does not know**, so a finding written to one would never reach the MR. Supply the resolved path as the `Repository:` field in each adjudicator prompt.
 
 Severity scale:
 - `Critical` - Must fix before merge (security, data loss, crashes)
@@ -149,7 +150,7 @@ GitLab will interpret these as real user mentions and send notifications.
 **5a. Generate YAML**
 
 Write the review to `planning/<epic-slug>/reviews/MR<number>-review.yaml` following the schema below.
-Include ALL findings from the aggregation pipeline in this order: consensus findings first, then Step G `[Reverified]` survivors (single-agent Claude and Codex-only findings that both verifiers CONFIRMED — Step G rejects — REFUTED and unparseable-after-retry — MUST NOT appear in the YAML; rule 4 warnings surface unparseable-after-retry cases to the user, not the YAML), then Step F test-coverage-only findings. Do NOT prefix titles with `[Codex]` or any other source label — all findings appear identically regardless of origin; use only the `[Reverified]` description prefix defined in Step 4 for Step G survivors.
+Include ALL findings in §4's workflow-effect rank order: `mechanical` and `corroborated` findings first, then the `[Adjudicated]` survivors both §5 agents confirmed. A finding both adjudicators refuted MUST NOT appear in the YAML — report it with its reason in the conversation. A split verdict goes to the cut table with both verdicts, never silently into the findings. Do NOT prefix titles with `[Codex]`, `[Kimi]` or any other source label — all findings appear identically regardless of which slot raised them; provenance belongs in the per-finding provider list, and `[Adjudicated]` in the description is the only prefix.
 
 **Before writing each finding description:** rewrite it to follow the Writing Style rules below — sound human, friendly, no blame, focus on the problem not the person. Raw reviewer agent wording may not follow these rules; the aggregation step is where style is enforced. **Every finding opens on the stake — the guarantee this MR exists to provide and now fails to — then one sentence of mechanism; see "Description shape" below for the form and the two worked contrasts.** Agents return mechanism-first prose by default, so this is a rewrite, not a tidy-up: if a description's first clause names a function rather than something the author loses, it is not done. Target two sentences, 40 words at most; where you cannot name a guarantee the change was supposed to provide, one plain sentence is finished. Trim call-chain re-derivations, framework classification meta, and MR-description quotes. A reader scrolling eight findings drops off after two dense ones — brevity is a correctness concern, not a style preference.
 
@@ -160,7 +161,7 @@ is not preserved. Copy the file manually before re-running if you need to keep i
 
 Before saving, parse and verify:
 1. Valid YAML syntax (no parse errors)
-2. Required top-level fields present: `mr_number`, `title`, `review_date`, `codex`, `step_g`, `approval`, `findings`; `approval` must be one of `"approved"`, `"changes_requested"`, `"none"`. An absent `approval` is a validation failure, not a default — `projctl comment` reads a missing key as `"approved"` and approves the MR
+2. Required top-level fields present: `mr_number`, `title`, `review_date`, `providers`, `adjudication`, `approval`, `findings`; `approval` must be one of `"approved"`, `"changes_requested"`, `"none"`. An absent `approval` is a validation failure, not a default — `projctl comment` reads a missing key as `"approved"` and approves the MR
 3. `mr_number` is an integer (not a string)
 4. Each finding has required fields: `severity`, `title`, `description`
 5. Every finding carries `location` or `locations`, and every line named is an ADDED (`+`) line in the diff — never `:1` as a placeholder, and never an unchanged context line. An unanchored finding is dropped by `projctl comment` with only a `WARNING`, so this check is the last place it is visible. Resolve the added-line set per file from the diff itself rather than by eye
@@ -198,7 +199,7 @@ Do NOT keep them around "just in case" — the final YAML carries the aggregated
 
 Where either test is genuinely arguable, classify `substantive`. An under-cut review costs the author one extra comment; an over-cut one drops the finding the review exists to deliver.
 
-**A finding whose description carries the `[Reverified]` prefix is never `theoretical`.** Step G's two verifiers already asked whether its precondition is reachable and both said yes, so relabelling it here reverses a 2-of-2 adversarial verdict on no new evidence — and the row the user answers from shows only severity, title, location, and class, so the reversal would be invisible at the moment of the cut.
+**A finding whose description carries the `[Adjudicated]` prefix is never `theoretical`.** §5's two agents already asked whether its precondition is reachable and both said yes, so relabelling it here reverses a quorum verdict on no new evidence — and the row the user answers from shows only severity, title, location, and class, so the reversal would be invisible at the moment of the cut.
 
 Show the user:
 - **One row per finding**, in YAML order: `<severity> · <title> · <location> · <class>` — render `<location>` as the first entry where the finding uses `locations:`. A finding carrying neither field renders as `— WILL NOT POST`, since `projctl comment` skips it; Step 5b check 5 should already have caught it, so treat the marker appearing here as that check having been skipped rather than as a display case
@@ -337,8 +338,8 @@ When drafting replies to reviewer comments (for posting via `projctl comment` wi
 mr_number: 134                          # integer, REQUIRED
 title: "Brief MR title"                 # string, REQUIRED (match MR title)
 review_date: "2026-02-11"               # YYYY-MM-DD, REQUIRED
-codex: ran                              # REQUIRED: "ran" | "not run: <reason>"
-step_g: 3 eligible, 2 confirmed, 1 refuted, 0 unparseable  # REQUIRED: "<N> eligible, <C> confirmed, <R> refuted, <U> unparseable" | "not run: <reason>"
+providers: claude ran, codex ran, kimi ran   # REQUIRED: one entry per slot, "<name> ran" | "<name> not run: <reason>"
+adjudication: 3 unresolved, 2 confirmed, 1 refuted, 0 split  # REQUIRED: "<N> unresolved, <C> confirmed, <R> refuted, <S> split" | "not run: <reason>"
 approval: changes_requested              # REQUIRED: "approved" | "changes_requested" | "none" — must agree with the findings below
                                         # Write it explicitly — the default is "approved", so omitting the key
                                         # approves a third party's merge request as the price of posting findings.
@@ -391,8 +392,8 @@ findings:
 mr_number: 134
 title: "Brief MR title"
 review_date: "2026-02-11"
-codex: ran
-step_g: 0 eligible, 0 confirmed, 0 refuted, 0 unparseable
+providers: claude ran, codex ran, kimi ran
+adjudication: 0 unresolved, 0 confirmed, 0 refuted, 0 split
 approval: approved
 findings: []
 ```
@@ -405,8 +406,8 @@ findings: []
 mr_number: 156
 title: "Add adaptive cache invalidation"
 review_date: "2026-02-11"
-codex: ran
-step_g: 2 eligible, 1 confirmed, 1 refuted, 0 unparseable
+providers: claude ran, codex ran, kimi ran
+adjudication: 2 unresolved, 1 confirmed, 1 refuted, 0 split
 approval: changes_requested
 
 findings:
