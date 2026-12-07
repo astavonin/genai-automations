@@ -215,9 +215,25 @@ def test_claude_implementation_uses_full_local_coding_tools(
     )
 
     assert output.name == "design.claude-implementation-output.md"
-    argv = json.loads((home / "fake-log.json").read_text(encoding="utf-8"))["argv"]
+    log = json.loads((home / "fake-log.json").read_text(encoding="utf-8"))
+    argv = log["argv"]
     assert argv[argv.index("--tools") + 1] == "Bash,Read,Grep,Glob,Edit,Write"
     assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
+    assert "Implement behavior" in log["prompt"]
+
+
+def test_claude_empty_prompt_fails_before_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _install_fake_claude(tmp_path, monkeypatch)
+    monkeypatch.setattr(claude_runner, "build_implementation_prompt", lambda *args: "")
+
+    with pytest.raises(WorkflowViolationError, match="prompt is empty"):
+        run_implementation(
+            _implementation_request(tmp_path), ProgressConfig(namespace="claude-flow")
+        )
+
+    assert not (home / "fake-log.json").exists()
 
 
 @pytest.mark.parametrize(
@@ -399,7 +415,5 @@ def test_claude_cli_leaves_idle_timeout_unset_unless_requested(
     assert seen["idle"] is None
     assert seen["total"] == 3600.0
 
-    assert (
-        claude_cli.main(["review", "--idle-timeout", "45", str(tmp_path / "request.md")]) == 0
-    )
+    assert claude_cli.main(["review", "--idle-timeout", "45", str(tmp_path / "request.md")]) == 0
     assert seen["idle"] == 45.0

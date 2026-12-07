@@ -278,11 +278,30 @@ def _revision_tree(repository: Path, scope: str, directory: Path) -> EvidenceEnt
 def _working_tree(repository: Path, directory: Path) -> list[EvidenceEntry]:
     payload = _run_git(
         repository,
-        ["diff", "--no-ext-diff", "--unified=80", "--end-of-options", "HEAD", "--"],
+        [
+            "diff",
+            "--no-ext-diff",
+            "--unified=80",
+            "--end-of-options",
+            "HEAD",
+            "--",
+            ".",
+            ":(exclude)**/round-reviews/**",
+        ],
     )
     staged = directory / "working-tree.diff"
     staged.write_bytes(payload)
-    untracked = _run_git(repository, ["ls-files", "--others", "--exclude-standard"])
+    untracked = _run_git(
+        repository,
+        [
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "--",
+            ".",
+            ":(exclude)**/round-reviews/**",
+        ],
+    )
     untracked_path = directory / "untracked-files.txt"
     untracked_path.write_bytes(untracked)
     snapshot = _working_tree_snapshot(repository, directory / "working-tree")
@@ -294,7 +313,19 @@ def _working_tree(repository: Path, directory: Path) -> list[EvidenceEntry]:
 
 
 def _working_tree_snapshot(repository: Path, destination: Path) -> EvidenceEntry:
-    listing = _run_git(repository, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
+    listing = _run_git(
+        repository,
+        [
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            ".",
+            ":(exclude)**/round-reviews/**",
+        ],
+    )
     symlinks = {}
     for raw_path in listing.split(b"\0"):
         if not raw_path:

@@ -112,6 +112,10 @@ def load_schema(mode: str) -> dict:
     raise ValueError(f"Unsupported mode: {mode}")
 
 
+def schema_prompt(mode: str) -> str:
+    return "Required response JSON schema:\n" + json.dumps(load_schema(mode), indent=2)
+
+
 def build_implementation_prompt(
     request: ImplementationRequest,
     backend_name: str = "codex-flow",

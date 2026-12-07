@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .contracts import ImplementationRequest, ReviewRequest
+from .contracts import ImplementationRequest, ReviewRequest, RoundRequest
 from .exceptions import ValidationError
 
 FIELD_PATTERN = re.compile(r"^\*\*(?P<name>[^*]+):\*\*\s*(?P<value>.*)$")
@@ -150,6 +150,24 @@ def parse_review_request(request_path: Path) -> ReviewRequest:
     except ValueError as err:
         raise ValidationError(str(err)) from err
     return request
+
+
+def parse_round_request(request_path: Path) -> RoundRequest:
+    review = parse_review_request(request_path)
+    raw_issue = _optional_global_field(review.raw_markdown.splitlines(), "Issue Folder")
+    if not raw_issue:
+        raise ValidationError("Issue Folder is required for a neutral three-provider review.")
+    relative_issue = Path(raw_issue)
+    if relative_issue.is_absolute():
+        raise ValidationError("Issue Folder must be repository-relative.")
+    issue_folder = (review.repository / relative_issue).resolve()
+    try:
+        issue_folder.relative_to(review.repository.resolve())
+    except ValueError as error:
+        raise ValidationError("Issue Folder must resolve under Repository.") from error
+    if not issue_folder.is_dir():
+        raise ValidationError(f"Issue Folder is not a readable directory: {issue_folder}")
+    return RoundRequest(review=review, issue_folder=issue_folder)
 
 
 def _extract_ledger_section(lines: list[str]) -> list[str]:

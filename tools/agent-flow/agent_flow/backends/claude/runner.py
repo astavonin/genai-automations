@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ...contracts import ImplementationRequest, ReviewRequest
-from ...evidence import evidence_prompt, prepare_review_evidence
+from ...evidence import EvidencePlan, evidence_prompt, prepare_review_evidence
 from ...exceptions import WorkflowViolationError
 from ...invocation import PreparedInvocation
 from ...markdown_parser import parse_implementation_request, parse_review_request
@@ -72,12 +72,33 @@ class ClaudeBackend:
             shutil.rmtree(run_directory, ignore_errors=True)
             raise
 
+    def prepare_round_review(
+        self,
+        request: ReviewRequest,
+        run_directory: Path,
+        plan: EvidencePlan,
+        prompt: str,
+    ) -> PreparedInvocation:
+        return PreparedInvocation(
+            mode="review",
+            repository=request.repository,
+            prompt=prompt,
+            cwd=request.repository,
+            manifest_path=plan.manifest_path,
+            evidence=plan.entries,
+            additional_directories=(run_directory,),
+        )
+
     def invoke(
         self,
         prepared: PreparedInvocation,
         reporter: ProgressReporter,
         on_started: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
+        if not prepared.prompt.strip():
+            raise WorkflowViolationError(
+                "claude prompt is empty; no provider process was launched."
+            )
         review = prepared.mode == "review"
         argv = [
             "claude",

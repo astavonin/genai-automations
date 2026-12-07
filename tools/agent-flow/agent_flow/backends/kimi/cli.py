@@ -27,15 +27,13 @@ def build_parser() -> argparse.ArgumentParser:
     # Review only. Implementation goes to Codex; Kimi is an independent review
     # voice, and an implement subcommand here would run with Bash/Write/Edit
     # against the user's own Kimi home.
-    for command, help_text in (
-        ("review", "Run a review workflow from a review request."),
-    ):
+    for command, help_text in (("review", "Run a review workflow from a review request."),):
         child = subparsers.add_parser(command, help=help_text)
         _add_runtime_arguments(child)
         child.add_argument("request", type=Path)
     progress = subparsers.add_parser("progress-dir")
     progress.add_argument("request", type=Path)
-    subparsers.add_parser("login", help="Authenticate the isolated headless Kimi home.")
+    subparsers.add_parser("login", help="Authenticate and validate the selected Kimi home.")
     return parser
 
 

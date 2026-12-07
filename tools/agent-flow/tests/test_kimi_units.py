@@ -6,6 +6,7 @@ from collections import deque
 from pathlib import Path
 
 import argparse
+import subprocess
 
 import pytest
 
@@ -61,9 +62,7 @@ def test_decoder_records_plain_diagnostics_and_tool_progress() -> None:
     diagnostics = deque()
     runner._process_line(b"plain failure", _Reporter(), diagnostics, None)
     runner._process_line(b'{"tool_name":"Read"}', _Reporter(), diagnostics, None)
-    runner._process_line(
-        b'{"error":{"message":"capacity"}}', _Reporter(), diagnostics, None
-    )
+    runner._process_line(b'{"error":{"message":"capacity"}}', _Reporter(), diagnostics, None)
     assert list(diagnostics) == ["plain failure", "capacity"]
 
 
@@ -194,6 +193,8 @@ def test_login_dependency_failure_uses_cli_error_boundary(
     # Point the explicit override at a path that cannot exist instead.
     monkeypatch.setenv("AGENT_FLOW_KIMI_BIN", str(tmp_path / "missing" / "kimi"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setattr(runner.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(runner.sys.stderr, "isatty", lambda: True)
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["login"])
     assert exit_info.value.code == 1
@@ -280,3 +281,86 @@ def test_resolve_kimi_binary_rejects_non_executable_installer_file(
 
     with pytest.raises(WorkflowViolationError):
         environment.resolve_kimi_binary()
+
+
+class _Terminal:
+    def __init__(self, interactive: bool) -> None:
+        self.interactive = interactive
+
+    def isatty(self) -> bool:
+        return self.interactive
+
+
+def _stub_login_launch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("AGENT_FLOW_KIMI_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(runner, "resolve_kimi_binary", lambda: "/fake/kimi")
+    monkeypatch.setattr(runner, "prepare_environment", lambda *args: {})
+    monkeypatch.setattr(runner.sys, "stdin", _Terminal(True))
+    monkeypatch.setattr(runner.sys, "stderr", _Terminal(True))
+    monkeypatch.setattr(runner, "validate_kimi_setup", lambda *args: None, raising=False)
+
+
+def test_login_requires_an_interactive_terminal_before_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_login_launch(monkeypatch, tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", _Terminal(False))
+
+    def fail_if_launched(*args, **kwargs):
+        raise AssertionError("login must not launch without an interactive terminal")
+
+    monkeypatch.setattr(runner.subprocess, "Popen", fail_if_launched)
+
+    with pytest.raises(WorkflowViolationError, match="interactive terminal"):
+        runner.login()
+
+
+class _LoginProcess:
+    def __init__(self, returncode: int = 0, timeout: bool = False) -> None:
+        self.returncode = returncode
+        self.timeout = timeout
+        self.waits = []
+
+    def wait(self, timeout: float) -> int:
+        self.waits.append(timeout)
+        if self.timeout:
+            raise subprocess.TimeoutExpired("kimi login", timeout)
+        return self.returncode
+
+
+def test_login_has_a_bounded_device_authorization_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_login_launch(monkeypatch, tmp_path)
+    seen = {}
+
+    def complete_login(argv, **kwargs):
+        seen.update(kwargs)
+        seen["process"] = _LoginProcess()
+        return seen["process"]
+
+    monkeypatch.setattr(runner.subprocess, "Popen", complete_login)
+    monkeypatch.setattr(runner, "_terminate", lambda *args, **kwargs: "cleaned")
+    validated = []
+    monkeypatch.setattr(runner, "validate_kimi_setup", validated.append)
+
+    assert runner.login() == 0
+    assert seen["start_new_session"] is True
+    assert seen["process"].waits == [600]
+    assert validated == [tmp_path / "home"]
+
+
+def test_login_timeout_is_an_actionable_controlled_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_login_launch(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        runner.subprocess, "Popen", lambda *args, **kwargs: _LoginProcess(timeout=True)
+    )
+    cleaned = []
+    monkeypatch.setattr(runner, "_terminate", lambda *args, **kwargs: cleaned.append(args))
+
+    with pytest.raises(WorkflowViolationError, match="600 seconds"):
+        runner.login()
+
+    assert len(cleaned) == 1

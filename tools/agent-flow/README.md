@@ -3,16 +3,31 @@
 `agent-flow` runs external-agent implementation and review workflows from shared Markdown requests.
 It publishes three commands:
 
-- `agent-flow codex|kimi|claude implement|review ...`
+- `agent-flow review ...` and `agent-flow status ...` (neutral three-provider runs)
+- `agent-flow codex|claude implement|review ...` or `agent-flow kimi review ...`
 - `codex-flow implement|review ...` (the unchanged compatibility interface)
-- `kimi-flow implement|review ...`
+- `kimi-flow review|login ...`
 - `claude-flow implement|review ...`
 
-Example: `agent-flow claude review planning/<issue>/review-request.md`.
+Examples: `agent-flow review planning/<issue>/review-request.md` and `agent-flow claude review planning/<issue>/review-request.md`.
 
 Codex, Kimi, and Claude share request parsing, workflow guidance, schemas, output rendering, progress, atomic artifact publication, and review repository checks. `tools/codex-flow` remains a compatibility symlink and `codex_flow` imports remain available throughout 0.1.x.
 
-Kimi uses a dedicated headless home and an explicit read-only review agent. Run `kimi-flow login` once to authenticate that home. Article factual-accuracy reviews are rejected because the local review profile has no external research tools.
+Kimi uses `~/.kimi-code` by default so headless reviews share the interactive OAuth setup; `AGENT_FLOW_KIMI_HOME` selects a different home when isolation is needed. The selected home must have a valid model and, for managed Kimi OAuth, completed credentials. Run `kimi-flow login` directly in a terminal to authenticate and validate that setup. Reviews use an explicit read-only agent. Article factual-accuracy reviews are rejected because the local review profile has no external research tools.
+
+## Neutral three-provider review
+
+`agent-flow review <request>` accepts the existing Review Request grammar plus a required repository-relative `**Issue Folder:**` field. It creates one fresh UUID run under `<issue-folder>/round-reviews/`, stages one evidence manifest and one common prompt, then invokes Codex, Claude and Kimi sequentially. The legacy `Output File` field remains required for compatibility but the neutral runner does not write it.
+
+Each run retains its request, prompt, frozen inventory, raw slot JSON, progress and `run.json`; Kimi's `authoritative-prompt.md`, `agent.md` and copied `skills/` are retained provider scaffolding. Raw slots stay outside the provider-visible run until all providers stop, then move into `slots/` for diagnosis. Providers are instructed not to read other provider outputs or other runs. A complete run publishes `review.md` beside those records.
+
+`agent-flow status <issue-folder>` imports no provider backend. Valid runs are ordered by `created_at`; an unreadable candidate produces a blocked projection rather than exposing an older complete run. Status validates the run schema and verifies freeze, per-slot and artifact digests before reporting phase, provider slots, execution verdict, blockers, next action and artifact path.
+
+The execution verdict is `REJECTED`, `CHANGES REQUESTED` or `COMPLETE`; any non-`APPROVE` provider status prevents `COMPLETE`, and the verdict is evidence for Kimi's findings quorum, never approval. Missing evidence, provider failure, evidence mutation or any live-tree change outside the active run blocks publication. The neutral inventory hashes regular files and classifies directories, symlinks and special files, excluding only `.git` and the active run. Working-tree Git evidence excludes `round-reviews` so current and historical runs cannot be re-staged. This initial slice has no resume, stop, automatic retry or reclamation: correct the recorded cause and create a fresh run. Complete and blocked run evidence is retained, and `round-reviews/` is Git-ignored so bulk operations cannot commit retained repository snapshots.
+
+Neutral diagnostics include `Review evidence changed during the run; correct the mutation and create a fresh run.`, `The live repository changed outside the active run directory: <paths>`, and `Unsupported review evidence type: <path>`.
+
+An outer supervisor must allow all three sequential provider deadlines plus cleanup and reporting margin. `SIGTERM` is converted into a blocked run with completed slots retained; an external `SIGKILL` cannot run cleanup and must never be the normal deadline mechanism.
 
 ## Codex runtime contract
 
@@ -170,7 +185,7 @@ that dies late is not evidence of a different cause.
 
 ### Kimi and Claude options
 
-Codex retains its existing progress options. Kimi and Claude accept `--output`, `--model`, and `--total-timeout`; both also accept `--idle-timeout`. Kimi requires a separate authenticated headless home; `kimi-flow login` initializes it without copying interactive credentials. Article factual-accuracy requests are rejected before launch by Kimi and Claude.
+Codex retains its existing progress options. Kimi and Claude accept `--output`, `--model`, and `--total-timeout`; both also accept `--idle-timeout`. Kimi validates the selected home's config, model alias and managed OAuth credential presence before review launch. `kimi-flow login` requires a TTY, waits at most 600 seconds for device authorization, reaps its process group on every outcome and validates the resulting setup. Article factual-accuracy requests are rejected before launch by Kimi and Claude.
 
 ### Kimi failures
 
@@ -185,7 +200,11 @@ Kimi writes controlled diagnostics with a `kimi-flow:` CLI prefix and backend de
 - `kimi total timeout after N seconds.` / `kimi idle timeout after N seconds.` — the named deadline expired and the process group was terminated.
 - `kimi pending record exceeded N bytes.` — an unterminated record exceeded its byte bound.
 - `kimi process cleanup failed: <os error>` — an otherwise successful run could not reap its process group.
+- `kimi model is not configured...` / `kimi authentication is not ready...` — setup preflight blocked the review before provider launch; run the named setup command.
+- `kimi configuration is invalid...` / `kimi configuration validation timed out...` — `kimi doctor config` rejected the selected home or did not finish within 30 seconds.
 - `kimi login failed to start: <os error>` — login could not launch the executable.
+- "kimi login requires an interactive terminal; run `kimi-flow login` directly in your terminal rather than through a headless supervisor." — device authorization was not launched headlessly.
+- "kimi login timed out after 600 seconds; rerun `kimi-flow login` in a terminal and complete browser authorization before the deadline." — device authorization exceeded its bound.
 - Git preparation failures use `git evidence command failed to start: <os error>` or `Unable to prepare review evidence: <detail>`.
 
 ### Claude failures
@@ -193,6 +212,7 @@ Kimi writes controlled diagnostics with a `kimi-flow:` CLI prefix and backend de
 Claude writes controlled diagnostics with a `claude-flow:` CLI prefix and backend detail:
 
 - `claude failed to start: <os error>` — the executable is unavailable.
+- `claude prompt is empty; no provider process was launched.` — preflight rejected an empty task before CLI launch.
 - `claude failed with exit code N: <detail>` — the CLI/provider failed.
 - `claude total timeout after N seconds.` / `claude idle timeout after N seconds.` — the named deadline expired and the process group was terminated.
 - `claude captured output exceeded N bytes.` — captured stdout/stderr exceeded the bound.

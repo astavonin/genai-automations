@@ -25,6 +25,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
+import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -62,6 +64,91 @@ def resolve_kimi_binary() -> str:
         "kimi executable not found: not on PATH, no AGENT_FLOW_KIMI_BIN, "
         f"and {default} is absent or not executable."
     )
+
+
+def validate_kimi_setup(home: Path, model: str | None = None) -> None:
+    config_path = home / "config.toml"
+    if not config_path.is_file():
+        raise WorkflowViolationError(
+            f"kimi model is not configured for {home}: {config_path} is missing. "
+            "Run `kimi-flow login` in a terminal or configure a default model."
+        )
+
+    environment = dict(os.environ)
+    environment["KIMI_CODE_HOME"] = str(home)
+    argv = [resolve_kimi_binary(), "doctor", "config"]
+    try:
+        result = subprocess.run(
+            argv,
+            cwd=home,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise WorkflowViolationError(
+            "kimi configuration validation timed out after 30 seconds; "
+            f"run `KIMI_CODE_HOME={home} kimi doctor config` to diagnose it."
+        ) from error
+    except OSError as error:
+        raise WorkflowViolationError(
+            f"kimi configuration validation failed to start: {error}"
+        ) from error
+    if result.returncode != 0:
+        raise WorkflowViolationError(
+            f"kimi configuration is invalid for {home}; "
+            f"run `KIMI_CODE_HOME={home} kimi doctor config` for details."
+        )
+
+    provider = _model_provider(config_path, home, model)
+    if provider.startswith("managed:") and not _has_managed_credentials(home):
+        raise WorkflowViolationError(
+            f"kimi authentication is not ready for {home}. "
+            "Run `kimi-flow login` in a terminal and complete browser authorization."
+        )
+
+
+def _model_provider(config_path: Path, home: Path, override: str | None) -> str:
+    try:
+        with config_path.open("rb") as config_file:
+            config = tomllib.load(config_file)
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise WorkflowViolationError(
+            f"unable to read kimi model configuration from {config_path}: {error}"
+        ) from error
+
+    alias = override or config.get("default_model")
+    if not isinstance(alias, str) or not alias:
+        raise WorkflowViolationError(
+            f"kimi model is not configured for {home}: default_model is missing. "
+            "Run `kimi-flow login` or pass --model."
+        )
+    models = config.get("models")
+    if not isinstance(models, dict) or not isinstance(models.get(alias), dict):
+        raise WorkflowViolationError(
+            f"kimi model {alias!r} is not defined in {config_path}; "
+            "configure that alias or choose an existing model."
+        )
+    provider = models[alias].get("provider")
+    providers = config.get("providers")
+    if (
+        not isinstance(provider, str)
+        or not isinstance(providers, dict)
+        or provider not in providers
+    ):
+        raise WorkflowViolationError(
+            f"kimi model {alias!r} has no configured provider in {config_path}."
+        )
+    return provider
+
+
+def _has_managed_credentials(home: Path) -> bool:
+    try:
+        return any(path.is_file() for path in (home / "credentials").glob("*.json"))
+    except OSError:
+        return False
 
 
 def prepare_environment(

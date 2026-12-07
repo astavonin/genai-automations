@@ -28,6 +28,14 @@ class ImplementationRequest:
 
 
 @dataclass(frozen=True)
+class RoundRequest:
+    """A neutral three-provider review request."""
+
+    review: ReviewRequest
+    issue_folder: Path
+
+
+@dataclass(frozen=True)
 class ReviewRequest:
     """Validated review request."""
 

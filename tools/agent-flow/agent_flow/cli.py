@@ -9,9 +9,15 @@ import sys
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="agent-flow",
-        description="Run implementation and review workflows through an external agent backend.",
+        description="Run a neutral three-provider review or one external-agent backend.",
+        epilog=(
+            "Neutral: agent-flow review <request> | agent-flow status <issue-folder>. "
+            "Backend: agent-flow codex|claude|kimi <command>."
+        ),
     )
-    parser.add_argument("backend", choices=("codex", "kimi", "claude"))
+    parser.add_argument(
+        "backend", choices=("codex", "kimi", "claude"), metavar="backend|review|status"
+    )
     arguments = list(sys.argv[1:] if argv is None else argv)
     if not arguments:
         parser.print_help()
@@ -19,6 +25,14 @@ def main(argv: list[str] | None = None) -> int:
     if arguments[0] in ("-h", "--help"):
         parser.print_help()
         return 0
+    if arguments[0] == "review":
+        from .rounds import review_main
+
+        return review_main(arguments[1:])
+    if arguments[0] == "status":
+        from .status import status_main
+
+        return status_main(arguments[1:])
     backend = arguments.pop(0)
     parser.parse_args([backend])
     if backend == "codex":

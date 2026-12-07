@@ -32,6 +32,7 @@ ENV/
 .coverage
 htmlcov/
 .tox/
+round-reviews/
 
 # Type checking and linting
 .mypy_cache/

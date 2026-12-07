@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any, cast
 
 from ...contracts import ImplementationRequest, ReviewRequest
+from ...evidence import EvidencePlan
 from ...exceptions import WorkflowViolationError
 from ...invocation import PreparedInvocation
 from ...markdown_parser import parse_implementation_request, parse_review_request
@@ -106,6 +107,15 @@ class CodexBackend:
             request.repository,
             build_review_prompt(request),
         )
+
+    def prepare_round_review(
+        self,
+        request: ReviewRequest,
+        run_directory: Path,
+        plan: EvidencePlan,
+        prompt: str,
+    ) -> PreparedInvocation:
+        return PreparedInvocation.transient("review", request.repository, prompt)
 
     def invoke(
         self,

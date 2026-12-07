@@ -2877,7 +2877,7 @@ else
         next_line=$(printf '%s\n' "$record_block" | $GREP -A1 -E "$capture_pat" | tail -1)
         printf '%s' "$next_line" | $GREP -qE "$rc_pat" \
             || unpaired="${unpaired}sec${sec_n}_rc=\$? does not immediately follow sec${sec_n}=\$(extract-section...); "
-        printf '%s\n' "$record_block" | $GREP -qE "$if_pat" \
+        $GREP -qE "$if_pat" <<< "$record_block" \
             || unpaired="${unpaired}no 'if [ \"\$sec${sec_n}_rc\" -ne 0 ]' branch bound to sec${sec_n}; "
     done < <(printf '%s\n' "$record_block" | $GREP -oE 'sec[0-9]+=\$\(extract-section' | $GREP -oE '[0-9]+')
     [ "$n_sections" -eq 4 ] || bad="${bad}derived $n_sections section number(s) from secN=\$(extract-section lines, expected 4; "
@@ -2910,7 +2910,7 @@ else
         printf '%s' "$preflight_span" | $GREP -qF 'extract-section' \
             || bad="${bad}'**Preflight:**' span does not name extract-section within its own bound; "
     fi
-    printf '%s\n' "$step3_body" | $GREP -qF '**No sections:**' \
+    printf '%s\n' "$step3_body" | $GREP -F '**No sections:**' >/dev/null \
         || bad="${bad}no '**No sections:**' lead-in found; "
 fi
 if [ -z "$bad" ]; then
@@ -2942,7 +2942,7 @@ if [ -z "$step4_body" ]; then
     bad="extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken"
 else
     n_authority_lines=$(printf '%s\n' "$step4_body" | $GREP -cF '**Authority held:**')
-    authority_line=$(printf '%s\n' "$step4_body" | $GREP -m1 -F '**Authority held:**')
+    authority_line=$($GREP -m1 -F '**Authority held:**' <<< "$step4_body")
     if [ "$n_authority_lines" -ne 1 ]; then
         bad="found $n_authority_lines '**Authority held:**' line(s) within Step 4's extracted body, want exactly 1"
     else
@@ -2994,7 +2994,7 @@ fi
 
 # 9: scoped to Step 3's body so a decoy figure cannot satisfy it by co-occurrence, and the figure
 # is one anchored token — separate "25" and "30" checks both pass against "~250-300 words".
-word_bound_line=$(printf '%s\n' "$step3_body" | $GREP -m1 -F '**Word bound.**')
+word_bound_line=$($GREP -m1 -F '**Word bound.**' <<< "$step3_body")
 bad=""
 if [ -z "$step3_body" ]; then
     bad="extract-section found no '### Step 3: Quorum' body in fix-mr.md — extraction broken"
@@ -3060,7 +3060,7 @@ if [ -z "$step4_body" ]; then
     bad="extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken"
 else
     n_adjudicated_rows=$(printf '%s\n' "$step4_body" | $GREP -cE '^\| *adjudicated thread *\|')
-    adjudicated_row=$(printf '%s\n' "$step4_body" | $GREP -m1 -E '^\| *adjudicated thread *\|')
+    adjudicated_row=$($GREP -m1 -E '^\| *adjudicated thread *\|' <<< "$step4_body")
     if [ "$n_adjudicated_rows" -ne 1 ]; then
         bad="found $n_adjudicated_rows '| adjudicated thread |' row(s) within Step 4's extracted body, want exactly 1"
     else
@@ -3084,7 +3084,7 @@ if [ -z "$step4_body" ]; then
     bad="extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken"
 else
     n_bm_lines=$(printf '%s\n' "$step4_body" | $GREP -cF '**4a. Branch-movement flag')
-    bm_line=$(printf '%s\n' "$step4_body" | $GREP -m1 -F '**4a. Branch-movement flag')
+    bm_line=$($GREP -m1 -F '**4a. Branch-movement flag' <<< "$step4_body")
     if [ "$n_bm_lines" -ne 1 ]; then
         bad="found $n_bm_lines '**4a. Branch-movement flag' lead-in(s) within Step 4's extracted body, want exactly 1"
     else
@@ -3179,7 +3179,7 @@ fi
 # 15: the declined-row thread_action clause, count-checked to exactly one match — a revert to
 # scoping thread_action to "on a real row" alone, or a surviving superseded line, must not pass.
 n_gate_writer_lines=$(printf '%s\n' "$step4_body" | $GREP -cF '**The gate is the last writer of what it writes**')
-gate_writer_line=$(printf '%s\n' "$step4_body" | $GREP -m1 -F '**The gate is the last writer of what it writes**')
+gate_writer_line=$($GREP -m1 -F '**The gate is the last writer of what it writes**' <<< "$step4_body")
 if [ -z "$step4_body" ]; then
     fail "fix-mr.md's gate-last-writer line covers a declined row's thread_action" \
          "extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken"
@@ -3205,9 +3205,9 @@ bad=""
 if [ -z "$step5_body" ]; then
     bad="extract-section found no '### Step 5: Fix Chain' body in fix-mr.md — extraction broken"
 else
-    printf '%s\n' "$step5_body" | $GREP -qF -- "--force-with-lease='<source_branch>:<base_sha>'" \
+    $GREP -qF -- "--force-with-lease='<source_branch>:<base_sha>'" <<< "$step5_body" \
         || bad="${bad}no push line carries an explicit lease value '<source_branch>:<base_sha>'; "
-    printf '%s\n' "$step5_body" | $GREP -qF "'refs/heads/<source_branch>:refs/heads/<source_branch>'" \
+    $GREP -qF "'refs/heads/<source_branch>:refs/heads/<source_branch>'" <<< "$step5_body" \
         || bad="${bad}no push line carries the explicit refs/heads/ destination refspec; "
 fi
 if [ -z "$bad" ]; then
@@ -3273,7 +3273,7 @@ fi
 if [ -z "$step5_body" ]; then
     bad="${bad}extract-section found no '### Step 5: Fix Chain' body in fix-mr.md — extraction broken"
 else
-    recheck_line=$(printf '%s\n' "$step5_body" | $GREP -m1 -F 're-take HEAD and compare the tree')
+    recheck_line=$($GREP -m1 -F 're-take HEAD and compare the tree' <<< "$step5_body")
     if [ -z "$recheck_line" ]; then
         bad="${bad}no re-check sentence found; "
     else
@@ -3304,9 +3304,9 @@ bad=""
 if [ -z "$step5_body" ]; then
     bad="extract-section found no '### Step 5: Fix Chain' body in fix-mr.md — extraction broken"
 else
-    printf '%s\n' "$step5_body" | $GREP -qF 'the approved set holds at least one `real` + `fix` row' \
+    $GREP -qF 'the approved set holds at least one `real` + `fix` row' <<< "$step5_body" \
         || bad="${bad}the guard section's eligibility clause (a real+fix row in the approved set) is missing; "
-    printf '%s\n' "$step5_body" | $GREP -qF 'the tree differs from the tip the guards recorded' \
+    $GREP -qF 'the tree differs from the tip the guards recorded' <<< "$step5_body" \
         || bad="${bad}the git leg's changed-tree eligibility clause is missing; "
 fi
 if [ -z "$bad" ]; then
@@ -3423,7 +3423,7 @@ if [ -z "$step6_body" ]; then
     bad="extract-section found no '### Step 6: Post' body in fix-mr.md — extraction broken"
 else
     for state in 'answered' 'reply missing' 'unresolved' 'reply issued' 'fixed, not landed' 'fix not made' 'not acted on' 'rejected' 'unactionable' 'skipped'; do
-        printf '%s\n' "$step6_body" | $GREP -qE "^\| \`${state}\` \|" \
+        $GREP -qE "^\| \`${state}\` \|" <<< "$step6_body" \
             || bad="${bad}no table row's first cell is '$state'; "
     done
 fi
@@ -3481,7 +3481,7 @@ if [ -z "$step6_body" ]; then
     bad="extract-section found no '### Step 6: Post' body in fix-mr.md — extraction broken"
 else
     n_6d_lines=$(printf '%s\n' "$step6_body" | $GREP -cF '**6d. Compose and write the resolve YAML**')
-    resolve_line=$(printf '%s\n' "$step6_body" | $GREP -m1 -F '**6d. Compose and write the resolve YAML**')
+    resolve_line=$($GREP -m1 -F '**6d. Compose and write the resolve YAML**' <<< "$step6_body")
     conjunct_sentence="exactly the threads 5a's resolve row admits: the reply leg ran for it, \`thread_action\` is \`resolved\`, \`resolvable\` is true, a \`real\` + \`fix\` row's reply names the pushed SHA rather than 6a's no-push arm, and 6c's read shows the reply present and the thread still open."
     no_sha_sentence="neither is a \`real\` + \`fix\` row resolved on a reply that names no pushed SHA"
     if [ "$n_6d_lines" -ne 1 ]; then
@@ -3517,7 +3517,7 @@ if [ -z "$step6_body" ]; then
     bad="${bad}extract-section found no '### Step 6: Post' body in fix-mr.md — extraction broken; "
 else
     n_nopush=$(printf '%s\n' "$step6_body" | $GREP -cF 'posts the approved first sentence alone, naming no SHA' || true)
-    nopush_line=$(printf '%s\n' "$step6_body" | $GREP -m1 -F 'posts the approved first sentence alone, naming no SHA')
+    nopush_line=$($GREP -m1 -F 'posts the approved first sentence alone, naming no SHA' <<< "$step6_body")
     if [ "$n_nopush" -ne 1 ]; then
         bad="${bad}Step 6a's no-push-arm sentence occurs $n_nopush time(s), want exactly 1; "
     else
@@ -3529,7 +3529,7 @@ if [ -z "$step4_body" ]; then
     bad="${bad}extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken; "
 else
     n_readback=$(printf '%s\n' "$step4_body" | $GREP -cF "except a \`real\` + \`fix\` row's reply, whose second sentence naming the pushed SHA" || true)
-    readback_line=$(printf '%s\n' "$step4_body" | $GREP -m1 -F "except a \`real\` + \`fix\` row's reply, whose second sentence naming the pushed SHA")
+    readback_line=$($GREP -m1 -F "except a \`real\` + \`fix\` row's reply, whose second sentence naming the pushed SHA" <<< "$step4_body")
     if [ "$n_readback" -ne 1 ]; then
         bad="${bad}Step 4d's readback qualification occurs $n_readback time(s), want exactly 1; "
     else
@@ -3570,7 +3570,7 @@ else
     [ "$n_rmf_arm" -eq 1 ] \
         || bad="${bad}5c's created-path arm does not map to rm -f -- (found $n_rmf_arm exact match(es)) — the two restore arms may have been swapped; "
     [ "$n_gitadd" -eq 1 ] || bad="${bad}5d's git add scope clause occurs $n_gitadd time(s), want exactly 1 — it may have been inverted from excluding to including; "
-    printf '%s\n' "$step5_body" | $GREP -qF 'each new path recorded as a completing row'"'"'s fix'"'"'s' \
+    $GREP -qF 'each new path recorded as a completing row'"'"'s fix'"'"'s' <<< "$step5_body" \
         || bad="${bad}5d's git add line is not scoped to a completing row's fix paths; "
 fi
 if [ -z "$bad" ]; then
@@ -3654,19 +3654,19 @@ if [ -z "$step5_body" ]; then
 else
     ordering_sentence="Ledger entries are written after the push succeeds"
     replace_sentence="A run finding an entry already carrying this \`discussion_id\` replaces it"
-    printf '%s\n' "$step5_body" | $GREP -qF "$ordering_sentence" \
+    $GREP -qF "$ordering_sentence" <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph does not state it is written after the push succeeds; "
-    printf '%s\n' "$step5_body" | $GREP -qF '`**Status:** covered`' \
+    $GREP -qF '`**Status:** covered`' <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph is missing the covered Status shape; "
-    printf '%s\n' "$step5_body" | $GREP -qF '`**Test:**` path' \
+    $GREP -qF '`**Test:**` path' <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph is missing the Test path; "
-    printf '%s\n' "$step5_body" | $GREP -qF '`**Evidence:**`' \
+    $GREP -qF '`**Evidence:**`' <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph is missing the Evidence field; "
-    printf '%s\n' "$step5_body" | $GREP -qF '`**Status:** out-of-scope`' \
+    $GREP -qF '`**Status:** out-of-scope`' <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph is missing the out-of-scope Status shape; "
-    printf '%s\n' "$step5_body" | $GREP -qF '`**Reason:**` naming that clause' \
+    $GREP -qF '`**Reason:**` naming that clause' <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph is missing the Reason clause; "
-    printf '%s\n' "$step5_body" | $GREP -qF "$replace_sentence" \
+    $GREP -qF "$replace_sentence" <<< "$step5_body" \
         || bad="${bad}5d's ledger-write paragraph does not state the replace-by-discussion_id rule; "
 fi
 if [ -z "$bad" ]; then

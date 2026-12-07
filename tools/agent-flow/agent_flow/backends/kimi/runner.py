@@ -17,16 +17,22 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from ...contracts import ReviewRequest
+from ...evidence import EvidencePlan
 from ...exceptions import WorkflowViolationError
 from ...invocation import PreparedInvocation
 from ...markdown_parser import parse_review_request
 from ...output_paths import resolve_output_override
 from ...progress import ProgressConfig, ProgressReporter
 from ...processes import terminate_process_group
-from ...prompting import build_review_prompt
+from ...prompting import build_review_prompt, schema_prompt
 from ...workflow import run_review as _run_review
 from ...workflow import resolve_progress_dir as _resolve_progress_dir
-from .environment import prepare_environment, resolve_kimi_binary, resolve_kimi_home
+from .environment import (
+    prepare_environment,
+    resolve_kimi_binary,
+    resolve_kimi_home,
+    validate_kimi_setup,
+)
 from .evidence import evidence_prompt, prepare_review_evidence
 
 MAX_DIAGNOSTIC_LINES = 20
@@ -64,10 +70,17 @@ class KimiBackend:
         self.state_home = state_home
 
     def prepare_review(self, request: ReviewRequest) -> PreparedInvocation:
+        validate_kimi_setup(self.home, self.model)
         run_directory = Path(tempfile.mkdtemp(prefix="kimi-flow-"))
         try:
             plan = prepare_review_evidence(request, run_directory)
-            prompt = "\n\n".join([build_review_prompt(request, "kimi-flow"), evidence_prompt(plan)])
+            prompt = "\n\n".join(
+                [
+                    build_review_prompt(request, "kimi-flow"),
+                    schema_prompt("review"),
+                    evidence_prompt(plan),
+                ]
+            )
             return self._prepare(
                 request.repository,
                 "review",
@@ -80,6 +93,24 @@ class KimiBackend:
             shutil.rmtree(run_directory, ignore_errors=True)
             raise
 
+    def prepare_round_review(
+        self,
+        request: ReviewRequest,
+        run_directory: Path,
+        plan: EvidencePlan,
+        prompt: str,
+    ) -> PreparedInvocation:
+        validate_kimi_setup(self.home, self.model)
+        return self._prepare(
+            request.repository,
+            "review",
+            prompt,
+            run_directory=run_directory,
+            evidence=plan.entries,
+            manifest_path=plan.manifest_path,
+            cleanup_on_close=False,
+        )
+
     def _prepare(
         self,
         repository: Path,
@@ -88,6 +119,7 @@ class KimiBackend:
         run_directory: Path | None = None,
         evidence: tuple = (),
         manifest_path: Path | None = None,
+        cleanup_on_close: bool = True,
     ) -> PreparedInvocation:
         owned = run_directory is None
         run_directory = run_directory or Path(tempfile.mkdtemp(prefix="kimi-flow-"))
@@ -137,7 +169,7 @@ class KimiBackend:
                 prompt=prompt,
                 argv=tuple(argv),
                 cwd=repository,
-                run_directory=run_directory,
+                run_directory=run_directory if cleanup_on_close else None,
                 prompt_path=prompt_path,
                 manifest_path=manifest_path,
                 evidence=evidence,
@@ -232,15 +264,32 @@ def resolve_progress_dir(request_path: Path) -> Path:
 
 
 def login() -> int:
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise WorkflowViolationError(
+            "kimi login requires an interactive terminal; run `kimi-flow login` "
+            "directly in your terminal rather than through a headless supervisor."
+        )
     home = resolve_kimi_home()
     home.mkdir(parents=True, exist_ok=True)
     cwd = home.parent
     argv = [resolve_kimi_binary(), "login"]
     environment = prepare_environment(home, "login", argv, cwd, None)
     try:
-        return subprocess.run(argv, cwd=cwd, env=environment, check=False).returncode
+        process = subprocess.Popen(argv, cwd=cwd, env=environment, start_new_session=True)
     except OSError as error:
         raise WorkflowViolationError(f"kimi login failed to start: {error}") from error
+    try:
+        returncode = process.wait(timeout=600)
+    except subprocess.TimeoutExpired as error:
+        raise WorkflowViolationError(
+            "kimi login timed out after 600 seconds; rerun `kimi-flow login` "
+            "in a terminal and complete browser authorization before the deadline."
+        ) from error
+    finally:
+        _terminate(process, 5, primary_failed=sys.exc_info()[0] is not None)
+    if returncode == 0:
+        validate_kimi_setup(home)
+    return returncode
 
 
 def _copy_resources(mode: str, profile: Path, skills: Path) -> None:

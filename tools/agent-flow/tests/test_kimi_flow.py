@@ -21,7 +21,21 @@ pytestmark = pytest.mark.integration
 def _install_fake_kimi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "headless-home"
     home.mkdir()
-    (home / "config.toml").write_text("", encoding="utf-8")
+    (home / "config.toml").write_text(
+        """default_model = "kimi-code/test"
+
+[providers."managed:kimi-code"]
+type = "kimi"
+
+[models."kimi-code/test"]
+provider = "managed:kimi-code"
+model = "test"
+""",
+        encoding="utf-8",
+    )
+    credentials = home / "credentials"
+    credentials.mkdir()
+    (credentials / "test.json").write_text("not-a-real-credential", encoding="utf-8")
     binary = tmp_path / "bin" / "kimi"
     binary.parent.mkdir()
     binary.write_text(
@@ -33,6 +47,9 @@ import time
 from pathlib import Path
 
 home = Path(os.environ["KIMI_CODE_HOME"])
+if sys.argv[1:] == ["doctor", "config"]:
+    print("OK config.toml")
+    raise SystemExit(0)
 prompt_path = Path(sys.argv[sys.argv.index("--prompt") + 1].split(" at ", 1)[1].split(" and execute", 1)[0])
 prompt = prompt_path.read_text(encoding="utf-8")
 log = {
@@ -120,9 +137,7 @@ def _review_request(
     repository.mkdir(exist_ok=True)
     bundle = tmp_path / "external-scratch" / "bundle.txt"
     bundle.parent.mkdir(exist_ok=True)
-    bundle.write_text(
-        "===== review-pack: src/current.py =====\nprint('ok')\n", encoding="utf-8"
-    )
+    bundle.write_text("===== review-pack: src/current.py =====\nprint('ok')\n", encoding="utf-8")
     request = tmp_path / "review.md"
     request.write_text(
         f"""
@@ -186,6 +201,70 @@ def test_review_stages_external_bundle_and_uses_distinct_default(
     assert "subagents: []" in log["agent_profile"]
 
 
+def test_review_prompt_embeds_the_exact_response_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _install_fake_kimi(tmp_path, monkeypatch)
+
+    run_review(_review_request(tmp_path), ProgressConfig(namespace="kimi-flow"))
+
+    prompt = json.loads((home / "fake-log.json").read_text(encoding="utf-8"))["prompt"]
+    marker = "Required response JSON schema:\n"
+    assert marker in prompt
+    schema_text = prompt.split(marker, 1)[1].split("\n\nStaged review evidence", 1)[0]
+    schema = json.loads(schema_text)
+    assert schema["properties"]["final_status"]["enum"] == [
+        "APPROVE",
+        "REQUEST CHANGES",
+        "INFORMATIONAL",
+    ]
+    coverage = schema["properties"]["requirement_coverage"]["items"]
+    assert coverage["required"] == ["requirement", "status", "notes"]
+    assert "evidence" not in coverage["properties"]
+
+
+def test_review_prompt_uses_the_shared_schema_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _install_fake_kimi(tmp_path, monkeypatch)
+    sentinel = "SHARED KIMI SCHEMA PROMPT SENTINEL"
+    monkeypatch.setattr(
+        "agent_flow.backends.kimi.runner.schema_prompt",
+        lambda mode: sentinel,
+        raising=False,
+    )
+
+    run_review(_review_request(tmp_path), ProgressConfig(namespace="kimi-flow"))
+
+    prompt = json.loads((home / "fake-log.json").read_text(encoding="utf-8"))["prompt"]
+    assert sentinel in prompt
+
+
+def test_missing_model_configuration_fails_before_review_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _install_fake_kimi(tmp_path, monkeypatch)
+    (home / "config.toml").unlink()
+
+    with pytest.raises(WorkflowViolationError, match="model is not configured"):
+        run_review(_review_request(tmp_path), ProgressConfig(namespace="kimi-flow"))
+
+    assert not (home / "fake-log.json").exists()
+
+
+def test_missing_managed_authentication_fails_before_review_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _install_fake_kimi(tmp_path, monkeypatch)
+    for credential in (home / "credentials").glob("*.json"):
+        credential.unlink()
+
+    with pytest.raises(WorkflowViolationError, match="authentication is not ready"):
+        run_review(_review_request(tmp_path), ProgressConfig(namespace="kimi-flow"))
+
+    assert not (home / "fake-log.json").exists()
+
+
 def test_malicious_scope_fails_before_launch_and_preserves_stale_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -216,9 +295,7 @@ def test_idle_timeout_removes_stale_output_and_reaps(
     with pytest.raises(WorkflowViolationError, match="idle timeout"):
         run_review(
             request,
-            ProgressConfig(
-                mode="json", log_enabled=False, stream=stream, namespace="kimi-flow"
-            ),
+            ProgressConfig(mode="json", log_enabled=False, stream=stream, namespace="kimi-flow"),
             idle_timeout=0.1,
         )
 

@@ -171,9 +171,9 @@ Kimi's live provider configuration, OAuth, MCP, sessions, credentials, and logs 
 
 ### Agent Flow (`tools/agent-flow/`)
 
-`agent-flow` provides shared request parsing, workflow guidance, structured output, progress, repository checks, and atomic artifacts for Codex, Kimi, and Claude. It publishes `agent-flow`, `codex-flow`, `kimi-flow`, and `claude-flow`; `tools/codex-flow` is a compatibility symlink and legacy `codex_flow` imports remain supported throughout 0.1.x.
+`agent-flow` provides shared request parsing, workflow guidance, structured output, progress, repository checks, and atomic artifacts for Codex, Kimi, and Claude. Neutral `agent-flow review` runs one fresh sequential three-provider review over shared staged evidence; provider-free `agent-flow status` reads the persisted run. It publishes `agent-flow`, `codex-flow`, `kimi-flow`, and `claude-flow`; `tools/codex-flow` is a compatibility symlink and legacy `codex_flow` imports remain supported throughout 0.1.x.
 
-Run `kimi-flow login` once to authenticate the isolated headless Kimi home. Kimi review uses a read-only tool profile and staged evidence. Article factual-accuracy reviews are explicitly unsupported.
+Kimi uses `~/.kimi-code` by default; `AGENT_FLOW_KIMI_HOME` selects an isolated home when needed. Run `kimi-flow login` directly in a terminal to authenticate and validate the selected home. Kimi review uses a read-only tool profile and staged evidence. Article factual-accuracy reviews are explicitly unsupported.
 
 ### Contract Harness (`tools/contract-harness/`)
 
