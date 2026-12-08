@@ -77,6 +77,8 @@ printf 'fixture MCP config\n' > "$FAKE_HOME/.kimi-code/mcp.json"
 printf 'fixture credential\n' > "$FAKE_HOME/.kimi-code/credentials/token.json"
 printf 'fixture session\n' > "$FAKE_HOME/.kimi-code/sessions/session.json"
 printf 'fixture log\n' > "$FAKE_HOME/.kimi-code/logs/agent.log"
+mkdir -p "$FAKE_HOME/.kimi-code/skills/home-only"
+printf 'home-only skill\n' > "$FAKE_HOME/.kimi-code/skills/home-only/SKILL.md"
 
 selection_case "default selection" true true true
 selection_case "Claude only" true false false --claude
@@ -99,9 +101,26 @@ assert_contains "Kimi install includes designer" "$install_output" "agents/desig
 assert_contains "Kimi install includes coding guidance" "$install_output" "CODING.md"
 assert_contains "Kimi install includes review protocol" "$install_output" "REVIEW-PROTOCOL.md"
 assert_contains "Kimi install includes regression guidance" "$install_output" "skills/workflows/regression-test/SKILL.md"
+assert_contains "Kimi install includes flow-review" "$install_output" "skills/flow-review/SKILL.md"
+assert_contains "Kimi install includes flow-status" "$install_output" "skills/flow-status/SKILL.md"
+assert_contains "Kimi dry run exposes home-only skill deletion" "$install_output" "deleting skills/home-only/SKILL.md"
 for protected in config.toml mcp.json credentials/token.json sessions/session.json logs/agent.log; do
     assert_omits "Kimi install excludes $protected" "$install_output" "$protected"
 done
+
+reject_output="$(printf 'n\n' | HOME="$FAKE_HOME" zsh "$ROOT/sync-configs.sh" install --kimi 2>&1)"
+reject_status=$?
+if [ "$reject_status" -ne 0 ]; then
+    pass "interactive Kimi install rejection exits nonzero"
+else
+    fail "interactive Kimi install rejection exits nonzero"
+fi
+assert_contains "interactive Kimi install confirmation is visible" "$reject_output" "Continue? [y/N]"
+if [ -f "$FAKE_HOME/.kimi-code/skills/home-only/SKILL.md" ]; then
+    pass "rejected install preserves the home-only skill"
+else
+    fail "rejected install deleted the home-only skill"
+fi
 
 HOME="$FAKE_HOME" zsh "$ROOT/sync-configs.sh" install --kimi --force >/dev/null 2>&1
 assert_status "isolated real Kimi install exits successfully" "$?"
@@ -110,7 +129,7 @@ if cmp -s "$ROOT/platforms/kimi/agents/coder.md" "$FAKE_HOME/.kimi-code/agents/c
 else
     fail "real install copies the allowed agent file"
 fi
-for required in agents/designer.md CODING.md REVIEW-PROTOCOL.md skills/workflows/regression-test/SKILL.md skills/domains/testing/SKILL.md; do
+for required in agents/designer.md CODING.md REVIEW-PROTOCOL.md skills/workflows/regression-test/SKILL.md skills/domains/testing/SKILL.md skills/flow-review/SKILL.md skills/flow-status/SKILL.md; do
     if cmp -s "$ROOT/platforms/kimi/$required" "$FAKE_HOME/.kimi-code/$required"; then
         pass "real install copies $required"
     else
@@ -128,6 +147,11 @@ if [ ! -e "$FAKE_HOME/.kimi-code/config.toml.example" ]; then
     pass "real install does not overwrite provider config with the example"
 else
     fail "real install copied config.toml.example"
+fi
+if [ ! -e "$FAKE_HOME/.kimi-code/skills/home-only/SKILL.md" ]; then
+    pass "real install removes the previewed home-only included skill"
+else
+    fail "real install retained the previewed home-only included skill"
 fi
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"

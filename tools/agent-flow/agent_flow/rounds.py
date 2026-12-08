@@ -22,7 +22,7 @@ from .backends.codex.runner import CodexBackend
 from .backends.kimi.runner import KimiBackend
 from .contracts import ReviewRequest, RoundRequest
 from .evidence import EvidencePlan, evidence_prompt, prepare_review_evidence
-from .exceptions import AgentFlowError, WorkflowViolationError
+from .exceptions import AgentFlowError, ValidationError, WorkflowViolationError
 from .invocation import PreparedInvocation
 from .markdown_parser import parse_round_request
 from .output import render_review_output, validate_response
@@ -30,6 +30,12 @@ from .progress import PROGRESS_MODES, ProgressConfig, ProgressMode, ProgressRepo
 from .prompting import build_review_prompt, schema_prompt
 
 PROVIDERS = ("codex", "claude", "kimi")
+REQUEST_PREPARATION = (
+    "Request preparation: copy "
+    "platforms/claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md, fill its placeholders, "
+    "add a repository-relative **Issue Folder:** field, and retain a nonempty Evidence fence. "
+    "See tools/agent-flow/README.md#neutral-three-provider-review."
+)
 
 
 class RoundBackend(Protocol):
@@ -326,7 +332,11 @@ def review_main(argv: list[str]) -> int:
         namespace="agent-flow",
     )
     try:
-        artifact = run_round_review(args.request, config)
+        request = parse_round_request(args.request)
+    except ValidationError as error:
+        parser.exit(status=1, message=f"agent-flow: {error}\n{REQUEST_PREPARATION}\n")
+    try:
+        artifact = run_round_review(request, config)
     except AgentFlowError as error:
         parser.exit(status=1, message=f"agent-flow: {error}\n")
     print(artifact)

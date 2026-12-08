@@ -1,0 +1,289 @@
+{
+  "requirements": {
+    "ARG": "Support one path; missing input asks and a nonempty $1 rejects. Later extras are outside scope.",
+    "PATH": "Preserve the path as one literal option-terminated argument.",
+    "REV": "Run and relay review without wrapper orchestration.",
+    "STAT": "Run and relay status without reconstruction.",
+    "ERR": "Relay real dependency and engine diagnostics verbatim."
+  },
+  "registry": {
+    "cases": ["ARG-01", "ARG-02", "ARG-03", "ARG-04", "ARG-05", "ARG-06", "ARG-07", "PATH-01", "PATH-02", "PATH-03", "REV-01", "REV-02", "STAT-01", "STAT-02", "ERR-01", "ERR-02", "ERR-03"],
+    "unchecked": ["TUI-01", "TUI-02", "ENGINE-01", "LIVE-01"]
+  },
+  "cases": [
+    {
+      "id": "ARG-01",
+      "requirement": "ARG",
+      "command": "review",
+      "arguments": [],
+      "expected": {
+        "kind": "ask",
+        "stage": "input",
+        "message": "Review request path?",
+        "engine_calls": 0
+      }
+    },
+    {
+      "id": "ARG-02",
+      "requirement": "ARG",
+      "command": "status",
+      "arguments": [],
+      "expected": {
+        "kind": "ask",
+        "stage": "input",
+        "message": "Issue folder path?",
+        "engine_calls": 0
+      }
+    },
+    {
+      "id": "ARG-03",
+      "requirement": "ARG",
+      "command": "review",
+      "arguments": ["request.md", "extra"],
+      "expected": {
+        "kind": "usage",
+        "stage": "input",
+        "message": "Usage: /flow-review <review-request>",
+        "engine_calls": 0
+      }
+    },
+    {
+      "id": "ARG-04",
+      "requirement": "ARG",
+      "command": "review",
+      "arguments": ["request.md", ""],
+      "engine": {"exit": 0, "stdout": "/repo/run/review.md\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "review", "--", "request.md"],
+        "background": true,
+        "exit": 0,
+        "stdout": "/repo/run/review.md\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "ARG-05",
+      "requirement": "ARG",
+      "command": "status",
+      "arguments": [""],
+      "expected": {
+        "kind": "ask",
+        "stage": "input",
+        "message": "Issue folder path?",
+        "engine_calls": 0
+      }
+    },
+    {
+      "id": "ARG-06",
+      "requirement": "ARG",
+      "command": "status",
+      "arguments": ["issue", "extra"],
+      "expected": {
+        "kind": "usage",
+        "stage": "input",
+        "message": "Usage: /flow-status <issue-folder>",
+        "engine_calls": 0
+      }
+    },
+    {
+      "id": "ARG-07",
+      "requirement": "ARG",
+      "command": "status",
+      "arguments": ["issue", ""],
+      "engine": {"exit": 0, "stdout": "NO ACTIVE WORKFLOW\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "status", "--", "issue"],
+        "background": false,
+        "exit": 0,
+        "stdout": "NO ACTIVE WORKFLOW\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "PATH-01",
+      "requirement": "PATH",
+      "command": "review",
+      "arguments": ["planning/a b/'quote';$(touch BAD)/--request.md"],
+      "engine": {"exit": 0, "stdout": "/repo/run/review.md\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "review", "--", "planning/a b/'quote';$(touch BAD)/--request.md"],
+        "background": true,
+        "exit": 0,
+        "stdout": "/repo/run/review.md\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "PATH-02",
+      "requirement": "PATH",
+      "command": "status",
+      "arguments": ["--status"],
+      "engine": {"exit": 0, "stdout": "NO ACTIVE WORKFLOW\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "status", "--", "--status"],
+        "background": false,
+        "exit": 0,
+        "stdout": "NO ACTIVE WORKFLOW\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "PATH-03",
+      "requirement": "PATH",
+      "command": "status",
+      "arguments": ["issue/$(printf UNSAFE)/'two words'"],
+      "engine": {"exit": 0, "stdout": "NO ACTIVE WORKFLOW\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "status", "--", "issue/$(printf UNSAFE)/'two words'"],
+        "background": false,
+        "exit": 0,
+        "stdout": "NO ACTIVE WORKFLOW\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "REV-01",
+      "requirement": "REV",
+      "command": "review",
+      "arguments": ["request.md"],
+      "engine": {"exit": 0, "stdout": "/repo/run/review.md\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "review", "--", "request.md"],
+        "background": true,
+        "exit": 0,
+        "stdout": "/repo/run/review.md\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "REV-02",
+      "requirement": "REV",
+      "command": "review",
+      "arguments": ["request.md"],
+      "engine": {"exit": 1, "stdout": "", "stderr": "agent-flow: provider failed\n"},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "review", "--", "request.md"],
+        "background": true,
+        "exit": 1,
+        "stdout": "",
+        "stderr": "agent-flow: provider failed\n"
+      }
+    },
+    {
+      "id": "STAT-01",
+      "requirement": "STAT",
+      "command": "status",
+      "arguments": ["issue"],
+      "engine": {"exit": 0, "stdout": "Phase: complete\nBlocker: none\n", "stderr": ""},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "status", "--", "issue"],
+        "background": false,
+        "exit": 0,
+        "stdout": "Phase: complete\nBlocker: none\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "STAT-02",
+      "requirement": "STAT",
+      "command": "status",
+      "arguments": ["issue"],
+      "engine": {"exit": 1, "stdout": "", "stderr": "agent-flow: invalid run state\n"},
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "status", "--", "issue"],
+        "background": false,
+        "exit": 1,
+        "stdout": "",
+        "stderr": "agent-flow: invalid run state\n"
+      }
+    },
+    {
+      "id": "ERR-01",
+      "requirement": "ERR",
+      "command": "review",
+      "arguments": ["request.md"],
+      "engine": {"missing_executable": true},
+      "expected": {
+        "kind": "run",
+        "stage": "dependency",
+        "argv": ["agent-flow", "review", "--", "request.md"],
+        "background": true,
+        "exit": 127,
+        "stdout": "",
+        "stderr": "/bin/bash: line 1: agent-flow: command not found\n"
+      }
+    },
+    {
+      "id": "ERR-02",
+      "requirement": "ERR",
+      "command": "review",
+      "arguments": ["bad-request.md"],
+      "engine": {
+        "exit": 1,
+        "stdout": "",
+        "stderr": "agent-flow: Review request must start with a Review Request heading.\nRequest preparation: copy platforms/claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md, fill its placeholders, add a repository-relative **Issue Folder:** field, and retain a nonempty Evidence fence. See tools/agent-flow/README.md#neutral-three-provider-review.\n"
+      },
+      "expected": {
+        "kind": "run",
+        "stage": "engine",
+        "argv": ["agent-flow", "review", "--", "bad-request.md"],
+        "background": true,
+        "exit": 1,
+        "stdout": "",
+        "stderr": "agent-flow: Review request must start with a Review Request heading.\nRequest preparation: copy platforms/claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md, fill its placeholders, add a repository-relative **Issue Folder:** field, and retain a nonempty Evidence fence. See tools/agent-flow/README.md#neutral-three-provider-review.\n"
+      }
+    },
+    {
+      "id": "ERR-03",
+      "requirement": "ERR",
+      "command": "status",
+      "arguments": ["issue"],
+      "engine": {"missing_executable": true},
+      "expected": {
+        "kind": "run",
+        "stage": "dependency",
+        "argv": ["agent-flow", "status", "--", "issue"],
+        "background": false,
+        "exit": 127,
+        "stdout": "",
+        "stderr": "/bin/bash: line 1: agent-flow: command not found\n"
+      }
+    }
+  ],
+  "unchecked": [
+    {
+      "id": "ENGINE-01",
+      "reason": "Request-origin help, dependency-failure exclusion, and real CLI streams require implementation tests; fake-engine relay cases do not execute classification."
+    },
+    {
+      "id": "TUI-01",
+      "reason": "Installed Kimi discovery, placeholder expansion and qualified fallback require caller-level acceptance."
+    },
+    {
+      "id": "TUI-02",
+      "reason": "Skill-owned cases require a fake agent-flow through the installed TUI; the design model cannot prove model obedience."
+    },
+    {
+      "id": "LIVE-01",
+      "reason": "A real provider-backed /flow-review requires separate user authorization."
+    }
+  ]
+}

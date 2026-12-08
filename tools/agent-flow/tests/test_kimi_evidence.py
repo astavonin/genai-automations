@@ -51,6 +51,24 @@ def test_bundle_annotations_and_external_absolute_path(tmp_path: Path) -> None:
     assert plan.entries[0].staged_path.read_text(encoding="utf-8") == "bundle"
 
 
+def test_bundle_annotation_accepts_backtick_quoted_line_count(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle.txt"
+    bundle.write_text("bundle", encoding="utf-8")
+    repository = Path(__file__).resolve().parents[3]
+    template = repository / "platforms/claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md"
+    template_line = next(
+        line
+        for line in template.read_text(encoding="utf-8").splitlines()
+        if line.startswith("**Review bundle:**")
+    )
+    context = template_line.replace("`<repo-relative path>`", f"`{bundle}`").replace("<N>", "12")
+    request = _request(tmp_path, context)
+
+    plan = prepare_review_evidence(request, tmp_path / "run")
+
+    assert plan.entries[0].line_count == 12
+
+
 def test_bundle_and_design_are_both_staged(tmp_path: Path) -> None:
     bundle = tmp_path / "bundle.txt"
     bundle.write_text("code", encoding="utf-8")
@@ -105,6 +123,15 @@ def test_unreadable_or_escaping_locator_fails_before_staging(
     with pytest.raises(ValidationError, match=message):
         prepare_review_evidence(_request(tmp_path, context), tmp_path / "run")
     assert not (tmp_path / "run" / "evidence").exists()
+
+
+def test_backtick_quoted_malformed_count_reports_the_count(tmp_path: Path) -> None:
+    bundle = tmp_path / "bundle.txt"
+    bundle.write_text("bundle", encoding="utf-8")
+    request = _request(tmp_path, f"**Review bundle:** `{bundle}` · **lines: `zero`**")
+
+    with pytest.raises(ValidationError, match="malformed line-count annotation"):
+        prepare_review_evidence(request, tmp_path / "run")
 
 
 def test_duplicate_locator_fails(tmp_path: Path) -> None:

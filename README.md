@@ -169,6 +169,8 @@ Codex is invoked from Claude via `/codex-implement` and `/codex-review`, which u
 
 Kimi's live provider configuration, OAuth, MCP, sessions, credentials, and logs are excluded from backup. Merge `config.toml.example` manually rather than overwriting live OAuth state.
 
+`/flow-review <review-request>` and `/flow-status <issue-folder>` are thin Kimi entry points to neutral `agent-flow review` and `agent-flow status`. They relay execution without making review-protocol decisions; direct CLI usage avoids the main-model turn.
+
 ### Agent Flow (`tools/agent-flow/`)
 
 `agent-flow` provides shared request parsing, workflow guidance, structured output, progress, repository checks, and atomic artifacts for Codex, Kimi, and Claude. Neutral `agent-flow review` runs one fresh sequential three-provider review over shared staged evidence; provider-free `agent-flow status` reads the persisted run. It publishes `agent-flow`, `codex-flow`, `kimi-flow`, and `claude-flow`; `tools/codex-flow` is a compatibility symlink and legacy `codex_flow` imports remain supported throughout 0.1.x.

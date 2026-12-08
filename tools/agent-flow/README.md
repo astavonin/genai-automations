@@ -17,7 +17,9 @@ Kimi uses `~/.kimi-code` by default so headless reviews share the interactive OA
 
 ## Neutral three-provider review
 
-`agent-flow review <request>` accepts the existing Review Request grammar plus a required repository-relative `**Issue Folder:**` field. It creates one fresh UUID run under `<issue-folder>/round-reviews/`, stages one evidence manifest and one common prompt, then invokes Codex, Claude and Kimi sequentially. The legacy `Output File` field remains required for compatibility but the neutral runner does not write it.
+`agent-flow review <request>` accepts the existing Review Request grammar plus a required repository-relative `**Issue Folder:**` field. Start from `platforms/claude/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md`, fill its placeholders, add the Issue Folder and retain a nonempty Evidence fence. Request-grammar failures include this preparation guidance after the original diagnostic. Post-parse evidence-staging, Git, filesystem and provider failures keep their bare diagnostics.
+
+The command creates one fresh UUID run under `<issue-folder>/round-reviews/`, stages one evidence manifest and one common prompt, then invokes Codex, Claude and Kimi sequentially. The legacy `Output File` field remains required for compatibility but the neutral runner does not write it.
 
 Each run retains its request, prompt, frozen inventory, raw slot JSON, progress and `run.json`; Kimi's `authoritative-prompt.md`, `agent.md` and copied `skills/` are retained provider scaffolding. Raw slots stay outside the provider-visible run until all providers stop, then move into `slots/` for diagnosis. Providers are instructed not to read other provider outputs or other runs. A complete run publishes `review.md` beside those records.
 

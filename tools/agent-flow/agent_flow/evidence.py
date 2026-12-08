@@ -156,9 +156,13 @@ def _parse_locator(values: list[str] | None, repository: Path, name: str) -> _Lo
     if name == "Design doc" and re.match(r"(?i)^none(?:\s*$|\s*\.\s*.*|\s+—\s*.*)$", sentinel):
         return None
     match = re.match(r"^`([^`]+)`(.*)$", value)
-    if not match or "`" in match.group(2):
+    if not match:
         raise ValidationError(f"{name} must start with one nonempty backtick-quoted path.")
     raw_path, annotation = match.group(1), match.group(2).strip()
+    if name == "Review bundle":
+        annotation = re.sub(r"(\blines\s*[:=]\s*)`([^`]*)`", r"\1\2", annotation)
+    if "`" in annotation:
+        raise ValidationError(f"{name} must start with one nonempty backtick-quoted path.")
     if not raw_path:
         raise ValidationError(f"{name} path must not be empty.")
     candidate = Path(raw_path)

@@ -642,18 +642,183 @@ def test_neutral_review_cli_returns_the_run_artifact(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     artifact = tmp_path / "run" / "review.md"
+    parsed_request = object()
     seen = {}
 
-    def fake_run(request, config):
+    def fake_parse(request):
         seen["request"] = request
+        return parsed_request
+
+    def fake_run(request, config):
+        seen["run_request"] = request
         seen["log"] = config.log_enabled
         return artifact
 
+    monkeypatch.setattr(rounds, "parse_round_request", fake_parse)
     monkeypatch.setattr(rounds, "run_round_review", fake_run)
 
     assert generic_cli.main(["review", "--no-progress-log", "request.md"]) == 0
-    assert seen == {"request": Path("request.md"), "log": False}
+    assert seen == {
+        "request": Path("request.md"),
+        "run_request": parsed_request,
+        "log": False,
+    }
     assert capsys.readouterr().out == f"{artifact}\n"
+
+
+def test_review_cli_publishes_an_artifact_from_a_real_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _install_backends(monkeypatch)
+    request = _request(tmp_path)
+
+    assert generic_cli.main(["review", "--no-progress-log", str(request)]) == 0
+
+    artifact = _only_run(tmp_path) / "review.md"
+    assert capsys.readouterr().out == f"{artifact}\n"
+    record = json.loads((artifact.parent / "run.json").read_text(encoding="utf-8"))
+    assert record["state"] == "complete"
+    assert record["artifact"] == str(artifact)
+
+
+def test_review_cli_request_grammar_error_includes_preparation_help(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = tmp_path / "bad-request.md"
+    request.write_text("# Not a review request\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["review", str(request)])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err.startswith(
+        "agent-flow: Review request must start with a Review Request heading.\n"
+    )
+    assert rounds.REQUEST_PREPARATION in captured.err
+
+
+@pytest.mark.parametrize("kind", ["directory", "non_utf8"])
+def test_review_cli_rejects_unreadable_requests_without_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    if kind == "directory":
+        request = tmp_path
+    else:
+        request = tmp_path / "non-utf8.md"
+        request.write_bytes(b"\xff")
+
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["review", str(request)])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("agent-flow: Request file is not a readable UTF-8 document:")
+    assert rounds.REQUEST_PREPARATION in captured.err
+    assert "Traceback" not in captured.err
+
+
+def test_review_cli_translates_request_stat_permission_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = tmp_path / "restricted.md"
+    original_exists = Path.exists
+
+    def deny_request(path):
+        if path == request:
+            raise PermissionError(13, "Permission denied", str(path))
+        return original_exists(path)
+
+    monkeypatch.setattr(Path, "exists", deny_request)
+
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["review", str(request)])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("agent-flow: Request file is not a readable UTF-8 document:")
+    assert rounds.REQUEST_PREPARATION in captured.err
+    assert "Traceback" not in captured.err
+
+
+def test_review_cli_missing_file_includes_preparation_help(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["review", str(tmp_path / "missing.md")])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("agent-flow: Request file not found:")
+    assert rounds.REQUEST_PREPARATION in captured.err
+
+
+def test_review_cli_missing_issue_folder_includes_preparation_help(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    request = _request(tmp_path)
+    request.write_text(
+        "\n".join(
+            line
+            for line in request.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("**Issue Folder:**")
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["review", str(request)])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err.startswith("agent-flow: Issue Folder is required")
+    assert rounds.REQUEST_PREPARATION in captured.err
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ValidationError("git evidence command failed to start: git unavailable"),
+        WorkflowViolationError("provider failed"),
+    ],
+)
+def test_review_cli_post_parse_failures_exclude_preparation_help(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: Exception,
+) -> None:
+    monkeypatch.setattr(rounds, "parse_round_request", lambda path: object())
+
+    def fail_run(request, config):
+        raise failure
+
+    monkeypatch.setattr(rounds, "run_round_review", fail_run)
+
+    with pytest.raises(SystemExit) as exit_info:
+        generic_cli.main(["review", "request.md"])
+
+    captured = capsys.readouterr()
+    assert exit_info.value.code == 1
+    assert captured.out == ""
+    assert captured.err == f"agent-flow: {failure}\n"
+    assert "Request preparation:" not in captured.err
+
+
+def test_request_preparation_targets_exist() -> None:
+    repository = Path(__file__).resolve().parents[3]
+    template = repository / rounds.REQUEST_PREPARATION.split("copy ", 1)[1].split(",", 1)[0]
+    readme_anchor = "neutral-three-provider-review"
+
+    assert template.is_file()
+    assert "## Neutral three-provider review" in (
+        repository / "tools/agent-flow/README.md"
+    ).read_text(encoding="utf-8")
+    assert readme_anchor in rounds.REQUEST_PREPARATION
 
 
 def test_real_backend_factory_preserves_order_and_types(tmp_path: Path) -> None:
