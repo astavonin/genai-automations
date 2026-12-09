@@ -930,3 +930,142 @@ def test_absolute_missing_request_error_stays_unambiguous(tmp_path: Path) -> Non
         parse_review_request(missing)
 
     assert "resolved against" not in str(exc.value)
+
+
+def test_a_section_present_with_no_bullets_names_the_shape_not_the_section(tmp_path):
+    """Observed 2026-12-09: a review request whose Requirements were prose under bold labels was
+    rejected with "must include at least one requirement", which reads as an omitted section. The
+    section was present and full; only the bullet shape was wrong. Two provider slots were launched
+    and both rejected the request before either model ran.
+
+    `_extract_section` already raises `Missing required section` for a genuinely absent heading, so
+    these two causes must not share a message.
+    """
+    body = """# Review Request — shape
+
+**Repository:** `{repo}`
+**Branch:** `main`
+**Review Scope:** `working-tree`
+**Output File:** `out.md`
+**Date:** 2026-12-09
+
+---
+
+## Context
+
+Prose.
+
+**Design doc:** `none`
+
+---
+
+## Requirements
+
+**High:** H1 the thing it should do
+
+---
+
+## Constraints
+
+- **Class:** `TEST`
+
+---
+
+## Observed-Failure Ledger
+
+~~~markdown
+No ledger exists for this work.
+~~~
+
+---
+
+## Evidence
+
+```bash
+# nothing run
+```
+
+---
+
+## Review Focus
+
+- correctness
+"""
+    request = tmp_path / "request.md"
+    request.write_text(body.format(repo=tmp_path), encoding="utf-8")
+
+    with pytest.raises(ValidationError) as excinfo:
+        parse_review_request(request)
+
+    message = str(excinfo.value)
+    assert "'- ' bullet" in message, (
+        f"the diagnostic does not name the bullet shape, so a present-but-prose section is "
+        f"indistinguishable from an omitted one: {message!r}"
+    )
+    assert (
+        "Missing required section" not in message
+    ), "a present section must not be reported as missing"
+
+
+def test_an_absent_section_still_reports_as_missing(tmp_path):
+    """The companion case: the two causes keep distinct messages.
+
+    The heading and the global fields are supplied so validation reaches the section check —
+    without them the parser stops at "must start with a Review Request heading" and this test
+    would assert nothing about sections at all.
+    """
+    body = """# Review Request — absent section
+
+**Repository:** `{repo}`
+**Branch:** `main`
+**Review Scope:** `working-tree`
+**Output File:** `out.md`
+**Date:** 2026-12-09
+
+---
+
+## Context
+
+Prose.
+
+**Design doc:** `none`
+
+---
+
+## Constraints
+
+- **Class:** `TEST`
+
+---
+
+## Observed-Failure Ledger
+
+~~~markdown
+No ledger exists for this work.
+~~~
+
+---
+
+## Evidence
+
+```bash
+# nothing run
+```
+
+---
+
+## Review Focus
+
+- correctness
+"""
+    request = tmp_path / "request.md"
+    request.write_text(body.format(repo=tmp_path), encoding="utf-8")
+
+    with pytest.raises(ValidationError) as excinfo:
+        parse_review_request(request)
+
+    message = str(excinfo.value)
+    assert "Missing required section" in message, message
+    assert (
+        "'- ' bullet" not in message
+    ), "an omitted section must not be reported as a bullet-shape problem"

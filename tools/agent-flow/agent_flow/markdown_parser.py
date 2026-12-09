@@ -95,14 +95,27 @@ def parse_review_request(request_path: Path) -> ReviewRequest:
     evidence = _extract_code_block_in_section(lines, "Evidence")
     review_focus = _extract_bullets_in_section(lines, "Review Focus")
 
+    # `_extract_section` raises `Missing required section` when the heading is absent, so
+    # reaching here means the section exists and the bullets do not. Naming the shape is what
+    # distinguishes the two: the earlier wording read as "you omitted the section" and cost a
+    # two-provider review round to a request whose requirements were prose under bold labels.
     if not requirements:
-        raise ValidationError("Review request must include at least one requirement.")
+        raise ValidationError(
+            "Review request's Requirements section carries no '- ' bullet; the parser reads "
+            "bullet lines only, so prose or a bold label is not a requirement."
+        )
     if not constraints:
-        raise ValidationError("Review request must include at least one constraint.")
+        raise ValidationError(
+            "Review request's Constraints section carries no '- ' bullet; the parser reads "
+            "bullet lines only, so prose or a bold label is not a constraint."
+        )
     if not evidence.strip():
         raise ValidationError("Review request must include a non-empty Evidence block.")
     if not review_focus:
-        raise ValidationError("Review request must include at least one Review Focus item.")
+        raise ValidationError(
+            "Review request's Review Focus section carries no '- ' bullet; the parser reads "
+            "bullet lines only, so prose or a bold label is not a focus item."
+        )
 
     # Codex sees only this document, so an omitted ledger is indistinguishable from a fix with
     # no observed failure. Left unvalidated, that silently turns a user-approved waiver into a
