@@ -37,6 +37,8 @@ def test_round_adapters_share_prompt_evidence_and_run_access(
     assert claude.manifest_path == plan.manifest_path
     assert kimi.prompt == prompt
     assert kimi.prompt_path.read_text(encoding="utf-8") == prompt
+    assert "Invoke the `agent-flow-review` skill" in (run / "agent.md").read_text(encoding="utf-8")
+    assert (run / "skills" / "agent-flow-review" / "SKILL.md").is_file()
     assert kimi.manifest_path == plan.manifest_path
     assert str(run) in kimi.argv
 

@@ -13,7 +13,7 @@ Examples: `agent-flow review planning/<issue>/review-request.md` and `agent-flow
 
 Codex, Kimi, and Claude share request parsing, workflow guidance, schemas, output rendering, progress, atomic artifact publication, and review repository checks. `tools/codex-flow` remains a compatibility symlink and `codex_flow` imports remain available throughout 0.1.x.
 
-Kimi uses `~/.kimi-code` by default so headless reviews share the interactive OAuth setup; `AGENT_FLOW_KIMI_HOME` selects a different home when isolation is needed. The selected home must have a valid model and, for managed Kimi OAuth, completed credentials. Run `kimi-flow login` directly in a terminal to authenticate and validate that setup. Reviews use an explicit read-only agent. Article factual-accuracy reviews are rejected because the local review profile has no external research tools.
+Kimi uses `~/.kimi-code` by default so headless reviews share the interactive OAuth setup; `AGENT_FLOW_KIMI_HOME` selects a different home when isolation is needed. The selected home must have a valid model and, for managed Kimi OAuth, completed credentials. Run `kimi-flow login` directly in a terminal to authenticate and validate that setup. Reviews use an explicit read-only agent and its bundled `agent-flow-review` skill for design-only, code-only, and mixed design/code reviews. The skill supplies the canonical quality-attribute checklists plus test-quality, cross-site consistency, and dead-symbol passes without changing the shared review-request grammar, prompt, or response schema. Article factual-accuracy reviews are rejected because the local review profile has no external research tools.
 
 ## Neutral three-provider review
 

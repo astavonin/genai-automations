@@ -52,6 +52,7 @@ if sys.argv[1:] == ["doctor", "config"]:
     raise SystemExit(0)
 prompt_path = Path(sys.argv[sys.argv.index("--prompt") + 1].split(" at ", 1)[1].split(" and execute", 1)[0])
 prompt = prompt_path.read_text(encoding="utf-8")
+skills_directory = Path(sys.argv[sys.argv.index("--skills-dir") + 1])
 log = {
     "argv": sys.argv[1:],
     "cwd": os.getcwd(),
@@ -59,6 +60,10 @@ log = {
     "prompt": prompt,
     "add_dir": sys.argv[sys.argv.index("--add-dir") + 1],
     "agent_profile": Path(sys.argv[sys.argv.index("--agent-file") + 1]).read_text(encoding="utf-8"),
+    "skills": {
+        str(path.relative_to(skills_directory)): path.read_text(encoding="utf-8")
+        for path in skills_directory.rglob("*.md")
+    },
 }
 (home / "fake-log.json").write_text(json.dumps(log), encoding="utf-8")
 if "unbounded-test" in prompt:
@@ -194,11 +199,45 @@ def test_review_stages_external_bundle_and_uses_distinct_default(
     assert "2 lines" in log["prompt"]
     staged = Path(log["add_dir"]) / "evidence" / "review-bundle.txt"
     assert not staged.exists(), "per-run staging is cleaned after the child exits"
-    for tool in ("Read", "Grep", "Glob"):
+    for tool in ("Read", "Grep", "Glob", "Skill"):
         assert f"  - {tool}\n" in log["agent_profile"]
-    for forbidden in ("Bash", "Write", "Edit", "Skill", "WebSearch", "FetchURL"):
+    for forbidden in ("Bash", "Write", "Edit", "WebSearch", "FetchURL"):
         assert f"  - {forbidden}\n" not in log["agent_profile"]
     assert "subagents: []" in log["agent_profile"]
+
+
+def test_review_loads_the_full_review_skill_without_changing_the_request_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = _install_fake_kimi(tmp_path, monkeypatch)
+
+    run_review(_review_request(tmp_path), ProgressConfig(namespace="kimi-flow"))
+
+    log = json.loads((home / "fake-log.json").read_text(encoding="utf-8"))
+    assert "Invoke the `agent-flow-review` skill" in log["agent_profile"]
+    skill = log["skills"]["agent-flow-review/SKILL.md"]
+    design = log["skills"]["agent-flow-review/references/design-checklist.md"]
+    code = log["skills"]["agent-flow-review/references/code-checklist.md"]
+    assert skill.startswith("---\nname: agent-flow-review\n")
+    for review_type in ("design-only", "code-only", "mixed design/code"):
+        assert review_type in skill
+    for marker in ("Test Quality", "Cross-Site Consistency", "Dead Symbol"):
+        assert marker in skill
+    for attribute in (
+        "Supportability",
+        "Extendability",
+        "Maintainability",
+        "Testability",
+        "Performance",
+        "Safety",
+        "Security",
+        "Observability",
+    ):
+        assert attribute in design
+    for marker in ("Behavioral extension tracing", "Dead Symbol Pass", "## 17. Tests"):
+        assert marker in code
+    assert "Classify the review before evaluating it" not in log["prompt"]
+    assert "# Review Checklist" not in log["prompt"]
 
 
 def test_review_prompt_embeds_the_exact_response_schema(
