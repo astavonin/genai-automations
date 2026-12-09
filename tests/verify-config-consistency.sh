@@ -5337,7 +5337,7 @@ if [ "$st_rc" -ne 0 ] || [ -z "$st_section" ]; then
 fi
 
 # Both fragments print a tagged line and are read at the point of use by commands that never
-# read the owner file — verified at adjudication: no *-fix-loop.md, tasks-sync.md or mr.md contains a
+# read the owner file — verified at adjudication: no *-fix-loop.md or mr.md contains a
 # Read of communication/SKILL.md, so each fragment's in-band definition is the only resolvable
 # one there. That is why these are pointers AND restatements, and why the two must agree.
 ST_DEF='the issue-folder leaf name where one resolves, carried verbatim and never re-derived, otherwise the subject in one to three words'
