@@ -69,7 +69,7 @@ git switch -c '<proposed-branch-name>'
 **Landing uncommitted work — two rules, neither negotiable:**
 
 1. **Never `git add -A`.** List what `git status --porcelain` reported, tracked modifications and untracked files separately, and ask which belong to this MR. An untracked file is as often a scratch script, a local config, or a downloaded artifact as it is a deliverable, and a stray one committed here is published by Step 5's push. Stage the named paths explicitly.
-2. **Propose the commit message and wait for explicit approval**, per `CLAUDE.md` → Commit Message Format: one line, `<short description>` or `<short description>. Ref #<number>` with the reference last. The standing rule that the user approves every commit message is not suspended because the commit was this command's idea rather than theirs.
+2. **Propose the commit message and wait for explicit approval**, per `orchestration/SKILL.md` → Commit Message Format: one line, `<short description>` or `<short description>. Ref #<number>` with the reference last. The standing rule that the user approves every commit message is not suspended because the commit was this command's idea rather than theirs.
 
 Then commit the staged paths, and re-run this step's three commands before Step 1 — the analysis below reads the state Step 0 just changed.
 

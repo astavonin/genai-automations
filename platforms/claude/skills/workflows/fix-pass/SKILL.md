@@ -1,6 +1,6 @@
 ---
 name: fix-pass
-description: Shared fragment — the subtraction mandate and deletion report every fix loop's Step 2 imposes on its fixer. Read at Step 2 by review-code-fix-loop, review-design-fix-loop, review-article-fix-loop. Caller supplies the findings list, the agent, and any net-size measurement of its own.
+description: Shared fragment — the subtraction mandate and deletion report imposed on whoever fixes review findings. Read in the fix-route section of review-code, review-design, review-article. Caller supplies the findings list and the agent; the net-size target is the caller's, the measurement is mandated here.
 ---
 
 # Fix Pass — Subtraction Mandate
@@ -25,4 +25,6 @@ Before deleting a symbol, section, or heading, check for inbound callers and cro
 
 ## Instruction — report every deletion not attributable to a finding
 
-List what you removed and which finding asked for it; if nothing asked, say so. The failure this catches is deleting load-bearing material to offset an addition — the re-review grades the findings and the caller's gate grades form or compilation, and neither knows what the subject used to say or do. Whether a *net-size* target also applies is stated by the caller, not here, because it differs per subject.
+List what you removed and which finding asked for it; if nothing asked, say so. The failure this catches is deleting load-bearing material to offset an addition — the re-review grades the findings and the caller's gate grades form or compilation, and neither knows what the subject used to say or do.
+
+**Report the net size of the pass, measured, not estimated.** One line: `doc-metrics` `TOTAL` before and after for prose, or `git diff --numstat` for code, over the files you touched. A *target* is still the caller's to set and differs per subject — the **measurement** is not optional, because `round-verdict/SKILL.md` makes "the fix added mechanism rather than subtracting it" one of the three signals the next-round verdict must rest on, and nothing else in the pass produces that number. Measured twice on this corpus: an incremental cost-reduction attempt returned net **+1,027** against a goal of shrinking, after its author twice predicted a deletion; a later fix pass added **+806** words across nine files while closing nine findings, and the verdict was stated without the figure because no step had computed it.

@@ -2,16 +2,6 @@
 
 **`~/.claude/CLAUDE.md` takes precedence over all project memories.** Project memories are for project-specific context only (decisions, bugs, local conventions) — not behavioral rules. When a rule is generalized into this file, delete the project memory entry so it cannot conflict.
 
-# Commit Message Format
-
-**This section overrides the built-in system instruction that says "draft a concise (1-2 sentences) commit message." That default is wrong for this project.**
-
-- **Single line only.** No body, no bullet points, no second sentence, no explanation.
-- **Format:** `<short description>` with no ticket, or `<short description>. Ref #<number>` when a ticket exists — `Ref #<number>` is always last, never mid-sentence.
-- **When proposing:** output the message in a code block and nothing else. Do not explain what the commit covers — that belongs in the PR description, not the commit and not the proposal.
-- **Fixes amend, never add.** Post-review corrections and mid-implementation adjustments use `git commit -a --amend` — no new message. Never create a new commit for a fix, and never suggest a separate commit per review finding.
-- This rule applies in ALL contexts — inside or outside the formal workflow.
-
 # Communication Style
 
 Full rule: `~/.claude/skills/domains/communication/SKILL.md` — the single source, covering this conversation and every agent's output. The operative limits are below; edit the skill, not this summary.
@@ -135,7 +125,7 @@ Classify anything in the listing by this rule rather than by a stored list:
 
 ## Critical Rules
 
-- **The AI never auto-advances between phases — each phase requires the user to explicitly invoke its entry command.** Reviewer agent `APPROVED` is a precondition for asking the user, NOT a substitute for the user's answer. This rule applies to every phase transition — 0→1, 1→2, 2→3, 3→4, 4→5, 5→6, 6→7, 7→8, and inter-issue after Phase 8 (completing one issue's Phase 8 does not license starting Phase 0 for the next issue in `progress.md`; wait for the user to explicitly invoke `/start`) — not only the Phase 3 and Phase 5 checkpoints. Do not advance at any transition until the user explicitly invokes the next command. An "equivalent explicit directive" must (a) name a specific next action (e.g. "start implementation", "run verify") and (b) be user-initiated, not user assent to an AI proposal. Textual test for (b): if the immediately preceding assistant turn proposed, asked about, or suggested that phase transition, the user's reply is assent — not initiation — and does NOT authorize advancement; stop and require the user to give an unprompted directive. Example: if the assistant says "Ready to run `/review-design`?" and the user replies "yes, run design review", that is assent — NOT authorization. Conversational acknowledgements (see Definitions below) never count as authorization regardless of phase. **Exception:** `/review-code-fix-loop`, `/review-design-fix-loop`, `/review-article-fix-loop`, `/review-iterate`, and `/fix-mr` are explicitly autonomous sub-loops; the user's invocation of these commands is authorization for the internal review↔fix iteration cycle. The phase gate rule applies to outer workflow phases (0–8), not to the internal reviewer↔coder iterations within these commands. The converse also holds: a step inside a command's own numbered procedure — including a background launch like the §5 adjudicator pair — is not a phase boundary and carries no *phase* gate. Unless the step's own text requires the user to approve, confirm, choose, decide, or supply something — e.g. a commit message, a `progress.md` edit, a waiver category, a migration `mv` list, a `projctl` write — it must execute in the turn that reaches it, rather than being announced in prose and left for a later turn. (`tests/verify-config-consistency.sh` reads this bullet.)
+- **The AI never auto-advances between phases — each phase requires the user to explicitly invoke its entry command.** Reviewer agent `APPROVED` is a precondition for asking the user, NOT a substitute for the user's answer. This rule applies to every phase transition — 0→1, 1→2, 2→3, 3→4, 4→5, 5→6, 6→7, 7→8, and inter-issue after Phase 8 (completing one issue's Phase 8 does not license starting Phase 0 for the next issue in `progress.md`; wait for the user to explicitly invoke `/start`) — not only the Phase 3 and Phase 5 checkpoints. Do not advance at any transition until the user explicitly invokes the next command. An "equivalent explicit directive" must (a) name a specific next action (e.g. "start implementation", "run verify") and (b) be user-initiated, not user assent to an AI proposal. Textual test for (b): if the immediately preceding assistant turn proposed, asked about, or suggested that phase transition, the user's reply is assent — not initiation — and does NOT authorize advancement; stop and require the user to give an unprompted directive. Example: if the assistant says "Ready to run `/review-design`?" and the user replies "yes, run design review", that is assent — NOT authorization. Conversational acknowledgements (see Definitions below) never count as authorization regardless of phase. **Exception:** `/fix-mr` is the only command whose invocation authorizes an internal review↔fix iteration cycle. The phase gate rule applies to outer workflow phases (0–8), not to the internal reviewer↔coder iterations within these commands. The converse also holds: a step inside a command's own numbered procedure — including a background launch like the §5 adjudicator pair — is not a phase boundary and carries no *phase* gate. Unless the step's own text requires the user to approve, confirm, choose, decide, or supply something — e.g. a commit message, a `progress.md` edit, a waiver category, a migration `mv` list, a `projctl` write — it must execute in the turn that reaches it, rather than being announced in prose and left for a later turn. (`tests/verify-config-consistency.sh` reads this bullet.)
 - **Always use `/ticket` for any issue creation or weight mutation** — never run `projctl create`, `projctl update issue N --weight <value>` (or any weight-field mutation), or write a `tickets.yaml` outside the `/ticket` command workflow. This applies regardless of context: during `/design`, `/start`, `/research`, or any other command. If a user affirms a deferred creation with "ok" or "go ahead" without typing `/ticket`, do not create — respond: "Please invoke `/ticket` to create this issue — estimation and dry-run gates only apply within that command."
 - **After every compaction (auto or manual), run `/refresh` as the first action before responding to the user**
 - **Always propose commit message and wait for explicit approval before committing**
@@ -201,7 +191,7 @@ What each phase blocks on:
 | 4 | Implementation | observed failure fixed here ships its regression test in the same change |
 | 5 | Code Review | CHECKPOINT — findings above Low must be fixed |
 | 6 | Verification | linters before tests; observed-failure ledger gate |
-| 7 | Commit | see Commit Message Format above |
+| 7 | Commit | see Commit Message Format in `orchestration/SKILL.md` |
 | 8 | Completion | `progress.md` update needs explicit confirmation |
 
 No phase is entered automatically. Completing one never licenses invoking the next — see Critical Rules for the two-part authorization test, which applies at every transition including inter-issue after Phase 8.
@@ -226,126 +216,7 @@ Reference: `~/.claude/agents/`
 
 Reference: `~/.claude/skills/domains/communication/SKILL.md` — the single source for the output register. It applies to the main conversation and to every agent's conversational output. Agent files carry a one-line summary plus a pointer to it; edit the skill, not the copies.
 
-Summary: human-like register zero; technical content kept in full as scannable `<what> — <why>` lines; one sharp sentence of WHY per finding, always; conversation reserved for clarifications, blockers, and the prompts this file mandates (the `open <path>` question, commit-message and `progress.md` proposals, phase gates); when relaying an agent result, relay the substance and drop the agent's framing.
-
-# Planning Structure
-
-Reference: `~/.claude/skills/workflows/planning/`
-
-**Directory structure:**
-```
-planning/
-├── progress.md                      # Active work only: current issue, last 3 merged, next steps
-├── reviews-orphan/                  # Fix reviews for unlinked work (uncommon; hand-managed)
-├── <epic-slug>/                     # One folder per epic (slug derived from epic title)
-│   ├── overview.md                  # Epic summary (About/Scope/Owner) + milestone roadmap
-│   ├── reviews/                     # External MR reviews touching this epic
-│   │   └── MR<N>-review.yaml        # Final published output only; intermediates deleted post-publication
-│   └── milestone-XX-<name>/
-│       ├── status.md                # Issue list with phase column + dependency diagram
-│       ├── tickets/                 # YAML files for projctl create
-│       └── issues/
-│           └── <NNN-name>/          # One folder per issue — all reviews live here
-│               ├── analysis.md      # Research output (Phase 1)
-│               ├── design.md        # Design doc (Phase 2)
-│               ├── design-review.md # Design review (Phase 3) — single file, always overwritten
-│               ├── code-review.md   # Code review (Phase 5) — single file, always overwritten
-│               ├── codex-review.md  # Codex review of our issue — single file, always overwritten
-│               ├── observed-failures.md  # Append-only ledger of failures that actually occurred + how each is covered
-│               └── dropped-findings.md  # Append-only ledger of findings a fix loop dropped, never overwritten
-```
-
-Any member of the **ledger class** — `observed-failures.md`, and `dropped-findings.md` alongside it — is **exempt from the one-final-output convention**: each is append-only, never overwritten or consolidated, so each entry keeps its own record and resolution. `observed-failures.md` also appears at `planning/reviews-orphan/<slug>/` for unlinked hotfixes.
-
-The `<epic-slug>/` folder is instantiated automatically by `/review-mr` on first use. Once created, `/research` and `/design` write into it. You do not need to create it by hand. See `OVERVIEW-TEMPLATE.md` "When to instantiate" for the exact rules.
-
-**Layer count follows the tracker.** The 3-layer form above (`<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/`) is for GitLab work tracked under epics and milestones. Two 2-layer shapes are equally sanctioned, not drift — GitHub repos use them by default (GH has no epic/milestone nesting to mirror), and GitLab work without a milestone structure may too:
-
-- `planning/<goal>/<work-slug>/<step-or-issue-name>/` — multi-step work under one named effort (e.g. a rollout with `step-N-<name>` folders). The step folder plays the `issues/<NNN-name>/` role: same files inside (`analysis.md`, `design.md`, `design-review.md`, `code-review.md`, `codex-review.md`, `observed-failures.md`, `dropped-findings.md`), and `status.md` lives at the work-slug level.
-- `planning/<goal>/<issue-slug>/` — single-issue work; the slug folder plays the issue-folder role directly.
-
-Commands that print the 3-layer placeholder resolve against whichever shape is on disk (`issue-folder-resolve/SKILL.md` corroborates flat shapes explicitly); do not "correct" a 2-layer tree to 3 layers.
-
-**Key principles:**
-- `progress.md` = what's active right now (≤ 30 lines; no backlog lists)
-- `status.md` = full milestone picture: all issues, phases, dependency order
-- `issues/<NNN-name>/` = everything for one issue in one place, including all our own reviews (design/code/codex); filenames inside are generic (`design.md`, not `verifier-design.md`)
-- `<epic-slug>/reviews/` = external MR reviews (MRs we're reviewing but don't own the underlying issue for); one epic subfolder per set of MRs. Never a top-level `planning/reviews/` (exception: `planning/reviews-orphan/` is permitted — see below).
-- `reviews-orphan/` = fix reviews for work with no linked issue (hotfixes, sandbox experiments); hand-managed, not tracked in `progress.md`. No migration needed; `/start` leaves it in place.
-- **One final published output per review.** No `-r<N>`, `-final`, or `-v2` filename suffixes anywhere in the tree. Every review-writing command overwrites its canonical file in place. Intermediate working files (review-requests, Codex raw output) are deleted immediately after the final artifact is published. **Exception:** when `/codex-review` is invoked standalone by the user (not from a higher-level command), the codex-review output is the terminal artifact — no intermediate to delete. The review-request is left in place for re-invocation.
-- **`overview.md` doubles as a local epic cache.** For epics we don't actively work on but touch via external MR review, `overview.md` carries an "About" summary, "Scope" bullets, and "Owner" line sourced from `projctl load epic &N` so future readers have context without re-hitting GitLab. See `~/.claude/skills/workflows/planning/OVERVIEW-TEMPLATE.md` for the structure.
-
-**Old format migration:** If a milestone folder contains a flat `design/` or `reviews/` subdirectory, or if a top-level `planning/reviews/` exists, it uses the pre-migration layout. `/start` detects this automatically and proposes a migration to `issues/<NNN-name>/` (for issue-scoped reviews) or `<epic-slug>/reviews/` (for external MR reviews) before loading context. Never read from old paths — migrate first. `planning/reviews-orphan/` is exempt from migration — preserve it as-is. **The 2-layer shapes above are not old format** — a `design/` subdirectory inside a 2-layer issue folder is legacy content to leave in place, not a migration trigger; the migration rule fires on the milestone form only.
-
-# Post-Write Actions
-
-After writing certain files, always ask the user if they want to open the file with `open <path>` before continuing:
-
-| File type | When to ask |
-|-----------|-------------|
-| Design docs (`planning/**/issues/*/design.md`) | After Phase 2 design doc is written |
-| Design review reports (`planning/**/issues/*/design-review.md`) | After Phase 3 review is written |
-| Code review reports (`planning/**/issues/*/code-review.md`) | After Phase 5 review is written |
-| MR review YAML (`planning/<epic-slug>/reviews/MR*.yaml`) | After `/review-mr` YAML is written |
-| Issue/Epic YAML files (any YAML created for `projctl create`) | After the YAML is written |
-| Article brief (`planning/book/**/issues/*/brief.md`) | After `/write` in book-article mode writes the brief |
-
-Ask exactly once per file, immediately after writing. Do not open automatically — always ask first. Ask the open-file question in isolation — do not combine it with a phase-advancement question or any other action prompt in the same message.
-
-# CI Platform Management
-
-**Tool:** `projctl` (Python package)
-
-For ALL managerial tasks related to GitLab/GitHub, use `projctl`:
-- Creating/updating issues, epics, milestones
-- Creating merge requests (MRs) or pull requests (PRs)
-- Loading ticket information (issues `#N`, epics `&N`, milestones `%N`, MRs `!N`)
-- Searching issues, epics, and milestones by text/state
-- Managing milestones: activate/close state, set due-date, assign issues to milestones
-- Synchronizing planning folders with Google Drive
-- Multi-platform workflow automation
-
-## Read `planning/` first, call the tracker second
-
-**Every list above is a *write* path except two — loading and searching. For those two, `planning/` is the first stop and `projctl` is the fallback.** A tracker round-trip is slow and sometimes unavailable, and most ticket questions are already answered on disk. Reaching for the network first is the default to unlearn.
-
-What the local tree already holds, and what each answers:
-
-| Question | Read this |
-|---|---|
-| What am I working on, what merged recently | `planning/progress.md` |
-| What phase is issue N in, what is the issue set and its order | `planning/<epic-slug>/milestone-XX-<name>/status.md` |
-| What is epic &N about, who owns it, what is in scope | `planning/<epic-slug>/overview.md` — stated there as "doubles as a local epic cache" |
-| What was decided for issue N and why | that issue's folder: `analysis.md`, `design.md`, the review reports, the ledgers |
-| What a ticket was created from | `planning/<epic-slug>/milestone-XX-<name>/tickets/` |
-| Anything matching a phrase, across all of it | `projctl search docs "<query>"` — a local index, no network |
-
-`projctl search docs` is local; `projctl load` and `projctl search issues` are not. Prefer the first. Paths above are written in 3-layer form and resolve against whichever shape is on disk, per `# Planning Structure` — read the shape rather than the placeholder.
-
-**Go to the tracker without checking the cache when the question is about live state** — is the MR merged, did CI pass, has anyone commented, what changed since I last looked, what is the current assignee or label set. The cache answers what we decided and recorded; it cannot answer what someone else did.
-
-**Say which one you used.** When an answer comes from `planning/`, name the file, because the cache can be stale and the reader needs to know whether to re-check. When the local tree disagrees with the tracker, the tracker wins for live fields and the disagreement is itself worth reporting.
-
-**Offer the tracker call; do not make it silently, and do not silently skip it.** After a local read:
-
-- **The cache answered it** — give the answer, name the file, stop. Asking "shall I also check the tracker?" on a complete answer is friction.
-- **The cache answered part of it, or a live field could change it** — give what the cache holds, name precisely what is missing or could be stale, and ask whether to query the tracker. One line: `Local only — <what is missing>. Query the tracker?`
-- **Nothing local matches** — say so and ask before the call, rather than reaching for the network on the assumption it is free.
-
-The user knows whether the network is reachable and whether freshness matters for this question; that is their call, not an inference from the question's wording. What this rule forbids is the silent version of either choice — a tracker call nobody asked for, and a cached answer presented as complete when it is not.
-
-**Two calls are outside this rule entirely — make them, do not offer them.** A command the user invoked by name (`/load 44`, `/mr`) *is* the tracker call being asked for; offering it back asks permission for the thing just requested. And a command step that mandates a tracker call to confirm a ticket exists — `~/.claude/skills/workflows/issue-folder-resolve/SKILL.md` Step 2, `/ticket` Step 2's `projctl load epic`, Critical Rule 3's "always verify referenced epics/milestones exist" — has nothing local to try first, because the cache cannot establish that a ticket exists on the tracker. Several of those steps also run inside autonomous fix loops, where a question stops the loop.
-
-This changes the read path only. **Every write still goes through `projctl`, and issue creation and weight mutation still go through `/ticket`** — see Critical Rules.
-
-**Usage Instructions:**
-- Run `projctl --help` to see usage examples and find the full path to CLAUDE.md documentation
-- The `--help` output includes a "Documentation:" section with the absolute path to comprehensive usage instructions
-- Invoke via `/mr` and `/load` commands, which internally use projctl
-
-**Never infer a missing capability from a subcommand's `--help`.** It lists argv and nothing else. Every file-driven command — `comment`, `create`, `ci lint` — carries its schema *only* in the documentation named under `Documentation:`, so sub-`--help` cannot show what the file accepts. Read that documentation before designing around a supposed gap, and before telling the user projctl cannot do something. Inferring a capability's absence from a sample artifact is the same error: a sample shows what someone used, never what the format allows. Concretely, `projctl comment`'s review YAML takes `replies:` (`discussion_id` + `body`, working on any thread including an unresolvable top-level note) and `resolve:` (a `discussion_id` list) — the reply-into-thread-and-close capability I have twice wrongly reported as absent.
-
-**Critical rule:** If a required operation is not supported by projctl, extend it first (source at `~/projects/projctl`) rather than working around it with direct `glab` CLI or GitLab API calls. Never bypass projctl. A false negative here is expensive in both directions: it sends work toward extending a tool that already does the job, or toward a worse manual workaround.
+Summary: human-like register zero; technical content kept in full as scannable `<what> — <why>` lines; one sharp sentence of WHY per finding, always; conversation reserved for clarifications, blockers, and the prompts this configuration mandates (the `open <path>` question, commit-message and `progress.md` proposals, phase gates); when relaying an agent result, relay the substance and drop the agent's framing.
 
 # Proprietary Information Policy
 
@@ -369,3 +240,18 @@ The hook scans for `/home/<user>/work/` path leaks only. Removing project names,
 - `/home/*/projects/*` paths are acceptable (personal open project repos).
 - `/home/*/work/*` paths are **strictly prohibited** — these are work-context repos that contain proprietary project names.
 - All other identifiers (project names, component names, internal labels, colleague names) must be replaced with generic fictional equivalents: `src/pipeline/pipeline.cc`, `component::api`, `ProjectX`.
+
+# Orchestration — Main Session Only
+
+Four concerns live outside this file because only the main session acts on them, and this file is injected into every subagent:
+
+```
+Read ~/.claude/skills/workflows/orchestration/SKILL.md
+```
+
+- **Commit Message Format** — single line, `Ref #<number>` last, fixes amend rather than add
+- **Planning Structure** — the `planning/` tree, the ledger class, layer count, old-format migration
+- **Post-Write Actions** — the `open <path>` question and when to ask it
+- **CI Platform Management** — `projctl`, and the rule that `planning/` is read before the tracker is called
+
+**Read it in the main session, at `/refresh` and `/start`. Do not read it as a subagent** — nothing in it applies to agent work, and the point of the split is that it costs a subagent nothing.

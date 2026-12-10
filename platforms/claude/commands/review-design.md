@@ -18,6 +18,10 @@ description: Review design before implementation using reviewer agent
 Read ~/.claude/skills/workflows/review-setup/SKILL.md
 ```
 
+**The dropped-findings ledger** (`<issue-folder>/dropped-findings.md`, resolved per `~/.claude/skills/workflows/issue-folder-resolve/SKILL.md`) if one exists — mandatory when present, stays orchestrator-read and is pasted whole into every provider prompt inside a `~~~markdown` fence, stating its absence explicitly when there is none. Never Read by an agent itself. A finding already recorded there is not raised again unless this pass holds new evidence the entry does not answer.
+
+**Ledger for Codex and Kimi (dropped findings):** Populate the review-request's `## Dropped Findings Ledger` section with the contents of `<issue-folder>/dropped-findings.md` **inside the template's `~~~markdown` fence** — or the literal `No dropped findings exist for this work.` Codex and Kimi both read only this document, through the same `raw_markdown` path the Observed-Failure Ledger uses when `design.md` carries one — omitting the section drops the ledger from two of the three provider prompts, which is the gap this bullet exists to close.
+
 ## Status Marker Convention
 
 ```
@@ -55,6 +59,8 @@ Only proceed when the gate passes.
    ```
    Read ~/.claude/skills/workflows/status-marker-verify/SKILL.md
    ```
+
+5a. **Record what this review dropped — on every outcome, not only CHANGES REQUESTED.** Add an entry to `<issue-folder>/dropped-findings.md` for every finding this pass dropped — refuted by §5, or discarded for any other stated reason — naming the pass, what dropped it, and why; or one dated `No findings dropped` entry naming the pass when it dropped none. Run this step whether the review lands APPROVED, CHANGES REQUESTED or REJECTED: §5 can refute or split a finding in a pass that still approves, and that pass still needs its drop recorded.
 
 6. **If the review status is `APPROVED`, update the design doc header — two edits, not one:**
    ```bash
@@ -160,7 +166,7 @@ Produce a markdown report:
 **Assessment:** ✅ Approve | ⚠️ Request Changes | ❌ Reject
 **Fingerprint:** <digest recorded at §1, before any provider launched>
 **Providers:** Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>
-**Adjudication:** <N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>
+**Adjudication:** <J> judgment of <N> findings → <C> confirmed, <R> refuted, <S> split | ✗ not run — empty judgment set (<M> mechanical, <K> corroborated, 0 judgment) | ✗ not run — unresolved required path: <path>
 **Class:** <value> (declared | defaulted)
 
 ## Findings (<N> — ranked by §4 workflow effect)
@@ -214,11 +220,21 @@ IDs are prefixed by severity for the main Findings section (C = Critical, H = Hi
 - ⚠️ **Request Changes:** One or more Critical or High findings → fix and re-review
 - ❌ **Reject:** One or more Critical findings → return to Phase 2
 
-**A Medium costs a fix, not a round.** Zero Critical and zero High with Mediums open takes `CHANGES REQUESTED` here, since this command only reports; the Mediums are then fixed and the approval follows without a second review. `/review-design-fix-loop` does both in one run.
+**A Medium costs a fix, not a round.** Zero Critical and zero High with Mediums open takes `CHANGES REQUESTED` here, since this command only reports; the Mediums are then fixed and the approval follows without a second review, per `## After Resolving CHANGES REQUESTED Findings` below.
 
 **`## Premise Answers` sits outside this bar.** The three bullets above read `## Findings` and nothing else. A premise answer carries no severity and no ID, so it cannot move the assessment — the operator reads the section and decides what to do with it. (`tests/verify-config-consistency.sh` reads this paragraph.)
 
 ## After Resolving CHANGES REQUESTED Findings
+
+**What this review dropped is already recorded** — `## Actions` step 5a writes it on every outcome, not only here, so a pass that resolves with Mediums fixed and no re-review still has its drop on disk.
+
+**Fixing the findings:**
+
+```
+Read ~/.claude/skills/workflows/fix-pass/SKILL.md
+```
+
+Pass both of its instructions to architecture-research-planner, verbatim.
 
 When a review returns CHANGES REQUESTED and the findings are resolved through Q&A and doc updates:
 
@@ -226,7 +242,27 @@ When a review returns CHANGES REQUESTED and the findings are resolved through Q&
 2. Fix any blockers reported by `/verify-docs`.
 3. Only then re-run `/review-design` for the follow-up review cycle.
 
-**Unless the resolved findings were Mediums only.** A Medium costs a fix, not a round, so re-running `/review-design` would spend the round this bar exists to save. Where the review carried zero Critical and zero High, and the Mediums are now fixed with the build and test suites passing, close it without another review pass: overwrite `design-review.md`'s `**Status:**` to `APPROVED`, its `**Assessment:**` to `✅ Approve`, and its `## Recommendation` to name the closed findings; add a `## Mediums Fixed Without Re-Review` heading listing them; then run `~/.claude/skills/workflows/review-planning-update/SKILL.md` so the phase leaves `changes requested 🔄`. Without this step the work parks there indefinitely, because no other command writes that approval.
+**Unless the resolved findings were Mediums only.** A Medium costs a fix, not a round, so re-running `/review-design` would spend the round this bar exists to save.
+
+**First, re-check the open-questions gate** — a fix pass can introduce a new `## 8. Open Questions` item despite the prohibition against it, and closing without re-checking leaves an `Approved` header on a doc carrying one:
+
+```
+Read ~/.claude/skills/workflows/design-open-questions-gate/SKILL.md
+```
+
+If the gate fires, resolve it via `/design` before closing — do not proceed to the steps below.
+
+Where the gate passes, and the review carried zero Critical and zero High with the Mediums now fixed and the build and test suites passing, close it without another review pass:
+
+1. **Bump the revision:**
+   ```
+   Read ~/.claude/skills/workflows/design-revision-bump/SKILL.md
+   ```
+2. **Set the design doc header** — in `design.md`, edit `**Status:**` to `Approved` and add (or update) the line `**Approved:** <YYYY-MM-DD>, at Revision <N>, via design review (Mediums fixed without re-review)` below `**Revision:**`, reading the bumped revision rather than the pre-fix one.
+3. Overwrite `design-review.md`'s `**Status:**` to `APPROVED`, its `**Assessment:**` to `✅ Approve`, and its `## Recommendation` to name the closed findings; add a `## Mediums Fixed Without Re-Review` heading listing them.
+4. Run `~/.claude/skills/workflows/review-planning-update/SKILL.md` so the phase leaves `changes requested 🔄`.
+
+Without this step the work parks there indefinitely, because no other command writes that approval.
 
 This prevents the next reviewer from raising findings that are artifacts of incomplete or inconsistent doc updates rather than genuine design issues.
 

@@ -103,7 +103,7 @@ Each reviewer returns findings with a locator — file and symbol, or document s
 
 ### When a provider does not return
 
-Two providers are the floor. Below that the round is void: corroboration against a single source is unavailable, and §4's classification cannot distinguish corroborated from judgment.
+**A round launches at least two providers. A round that launches fewer is void before any result is read** — corroboration against a single source is unavailable, and §4's classification cannot distinguish corroborated from judgment. Two providers are also the floor on return: below that the round is void for the same reason. The two cases are distinct — a slot never launched, and a launched slot that did not come back — and each keeps its own rule below.
 
 | Outcome | Treatment |
 |---|---|
@@ -199,7 +199,7 @@ Launch both adjudicators in the turn that reaches this section. An empty unresol
 
 Both prompts are identical, so the quorum means something. Include with each: the frozen subject, the repository, and the instruction to check each finding's citation rather than judge its plausibility. A finding whose cited evidence does not exist is refuted however reasonable it sounds; one whose evidence holds is confirmed however cheap the fix.
 
-**Authorship independence.** A provider cannot settle a judgment finding against work its own model authored. Where **any** adjudicator shares the author's provider, that adjudicator's verdict does not settle a judgment finding — it is recorded as one voice, and the finding needs a non-author adjudicator to confirm it or it goes to `## Unadjudicated` with both verdicts and the reason. Requiring *both* adjudicators to share the provider before the rule fires would exempt the common case: one Claude adjudicator on Claude-authored work. Mechanical findings are exempt: provenance does not affect whether a flag exists.
+**Authorship independence.** A provider cannot settle a judgment finding against work its own model authored. Where **any** adjudicator shares the author's provider, that adjudicator's verdict does not settle a judgment finding — it is recorded as one voice, and the finding needs a non-author adjudicator to confirm it or it goes to `## Unadjudicated` with both verdicts and the reason. Requiring *both* adjudicators to share the provider before the rule fires would exempt the common case: one Claude adjudicator on Claude-authored work. Mechanical findings are exempt: provenance does not affect whether a flag exists. Authorship independence governs how a verdict is **recorded**, never whether the pass **runs**.
 
 Both confirm → included. Both refute → dropped, with the reason recorded. Split → the report's `## Unadjudicated` section carries both verdicts and the reader decides. Nothing is discarded silently.
 
@@ -229,13 +229,15 @@ One route, at most, and **the middle one is the default**:
 
 | Route | When |
 |---|---|
-| **Targeted non-author review** — *default* | any correction to a core rule, any localized judgment or provider-specific behaviour. Core rules: path and containment safety, provider identity and completion, state and resume, validation compatibility, evidence and fingerprint integrity, loop bounds. Pick a provider that did not author the disputed decision |
+| **Targeted non-author review** — *default* | any correction to a core rule, any localized judgment or provider-specific behaviour. Core rules: path and containment safety, provider identity and completion, state and resume, validation compatibility, evidence and fingerprint integrity, loop bounds. **Two providers, neither of which authored the disputed decision** — the same two-provider floor §3 states for the initial pass, never a single slot |
 | **No verification** | only where all four hold and the report *demonstrates* each: every correction mechanical, every changed rule has passing positive and negative cases, no core rule changed or left unchecked, no judgment finding unresolved |
 | **Full three-provider** | architecture, security boundaries, provider roles or shared contracts materially changed; or unresolved judgment needs broader independent context |
 
+Every route that launches providers launches at least two: the no-verification route launches none, and the other two carry their own minimum in the table above — so a scoped verification round is never a single-provider pass.
+
 **The no-verification route is claimed, not granted.** It is chosen by whoever just made the correction, which is the authorship problem one level up — so its four conditions are shown in the report or the targeted route applies. A provider cannot clear its own model's correction to a core rule, the same rule §5 applies to findings.
 
-A fix loop's authorisation covers the correction pass and this one verification. It does not cover another round, implementation, or reopening deferred scope without new evidence.
+The review invocation's authorisation covers the correction pass and this one verification. It does not cover another round, implementation, or reopening deferred scope without new evidence.
 
 ## 6. Stop, report, hand over
 

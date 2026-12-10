@@ -101,7 +101,10 @@ This branch applies when `projctl sync status` exits non-zero AND stderr does no
 ```
 Read ~/.claude/skills/workflows/complete-workflow/SKILL.md
 Read ~/.claude/skills/workflows/planning/SKILL.md
+Read ~/.claude/skills/workflows/orchestration/SKILL.md
 ```
+
+The third file holds the four concerns only the main session acts on, including the rule that `planning/` is read before the tracker is called — which this command's own drift check and stale-ticket sweep depend on. They left `CLAUDE.md` because it is injected into every subagent.
 
 ### ⚠️ Pre-flight: Check for Stale Plan Files
 

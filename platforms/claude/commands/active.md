@@ -23,7 +23,7 @@ This is a read. It spawns no agents, re-runs no gates, writes nothing, and makes
 awk '/^## Active/{f=1;next} /^## /{f=0} f' planning/progress.md
 ```
 
-**3. The milestone `status.md`** for the phase column and the issue set. Resolve the planning shape from disk rather than assuming three layers — see `~/.claude/CLAUDE.md` → Planning Structure.
+**3. The milestone `status.md`** for the phase column and the issue set. Resolve the planning shape from disk rather than assuming three layers — see `~/.claude/skills/workflows/orchestration/SKILL.md` → Planning Structure.
 
 **4. The issue folders of anything active** — a review file's `**Status:**` marker, an `observed-failures.md` entry still unresolved, a `design.md` still `Draft`. These decide what a task is blocked on, which is the column that matters most.
 

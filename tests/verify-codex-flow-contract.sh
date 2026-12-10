@@ -19,13 +19,19 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNNER="$ROOT/tools/agent-flow/agent_flow/backends/codex/runner.py"
 README="$ROOT/tools/codex-flow/README.md"
 PROTOCOL="$ROOT/platforms/claude/skills/domains/quality-attributes/references/consensus-review-protocol.md"
-FIX_LOOP_ROUND="$ROOT/platforms/claude/skills/workflows/fix-loop-round/SKILL.md"
 ROUND_VERDICT="$ROOT/platforms/claude/skills/workflows/round-verdict/SKILL.md"
 CODEX_IMPLEMENT="$ROOT/platforms/claude/commands/codex-implement.md"
 CODEX_REVIEW="$ROOT/platforms/claude/commands/codex-review.md"
 
 pass=0
 fail=0
+
+# Without this the suite fails open: several assertions live inside loops over file lists and flag
+# names, so a repointed HOME or a renamed path silently runs fewer of them and the run still
+# prints `N passed, 0 failed` with nothing reporting the loss. Measured once at 41 of 47. Bump it
+# deliberately whenever an assertion is added or removed — a stale value is a failure, which is
+# the point.
+EXPECTED_TESTS=61
 
 check() {
     local name="$1" condition="$2"
@@ -37,7 +43,7 @@ check() {
     fi
 }
 
-for path in "$RUNNER" "$README" "$PROTOCOL" "$FIX_LOOP_ROUND" "$ROUND_VERDICT"; do
+for path in "$RUNNER" "$README" "$PROTOCOL" "$ROUND_VERDICT"; do
     [ -f "$path" ] || { printf 'FAIL: missing file %s\n' "$path"; exit 1; }
 done
 
@@ -79,14 +85,13 @@ check "protocol spells the rollout path with three date components" "$?"
 grep -qE 'sessions/(<YYYY>/<MM>/<DD>|[0-9]{4}/[0-9]{2}/[0-9]{2})/' "$README"
 check "README spells the rollout path with three date components" "$?"
 
-# 6. All three fragments' live `~/.claude/` copies match their repo backups — agents read the
+# 6. All fragments' live `~/.claude/` copies match their repo backups — agents read the
 #    live tree, and the guard is on the tree so a missing fragment fails rather than skipping.
+#    fix-loop-round/SKILL.md's diff row retired with the file itself (bounded-correction);
+#    round-verdict/SKILL.md survives this change and keeps its row.
 if [ -d "$HOME/.claude" ]; then
     diff -q "$HOME/.claude/skills/domains/quality-attributes/references/consensus-review-protocol.md" "$PROTOCOL" >/dev/null 2>&1
     check "live protocol matches repo backup" "$?"
-
-    diff -q "$HOME/.claude/skills/workflows/fix-loop-round/SKILL.md" "$FIX_LOOP_ROUND" >/dev/null 2>&1
-    check "live fix-loop-round/SKILL.md matches repo backup" "$?"
 
     diff -q "$HOME/.claude/skills/workflows/round-verdict/SKILL.md" "$ROUND_VERDICT" >/dev/null 2>&1
     check "live round-verdict/SKILL.md matches repo backup" "$?"
@@ -96,6 +101,20 @@ if [ -d "$HOME/.claude" ]; then
 
     diff -q "$HOME/.claude/commands/codex-review.md" "$CODEX_REVIEW" >/dev/null 2>&1
     check "live codex-review.md matches repo backup" "$?"
+
+    # H4 (bounded-correction code review): the four diffs above can only confirm that a
+    # surviving file matches — none of them can see a file that should be gone. CLAUDE.md's
+    # injected command roster is built from this live tree, so a stale install leaving one of
+    # the five deleted artefacts in place re-licenses the autonomy this change retires.
+    for dead in \
+        "$HOME/.claude/commands/review-code-fix-loop.md" \
+        "$HOME/.claude/commands/review-design-fix-loop.md" \
+        "$HOME/.claude/commands/review-article-fix-loop.md" \
+        "$HOME/.claude/commands/review-iterate.md" \
+        "$HOME/.claude/skills/workflows/fix-loop-round/SKILL.md"; do
+        [ ! -e "$dead" ]
+        check "deleted artefact absent from live tree: ${dead#"$HOME"/.claude/}" "$?"
+    done
 fi
 
 # 7. Every progress monitor resolves its log directory through `codex-flow progress-dir` rather
@@ -196,6 +215,12 @@ for sub in review implement; do
     ! codex-flow "$sub" --total-timeout 0 /dev/null >/dev/null 2>&1
     check "codex-flow $sub rejects a non-positive --total-timeout" "$?"
 done
+
+# The count guard is itself an assertion, so it is registered through `check` like any other and
+# is excluded from the total it compares.
+total=$((pass + fail))
+[ "$total" -eq "$EXPECTED_TESTS" ]
+check "all $EXPECTED_TESTS assertions ran (got $total — a loop skipped its body, or EXPECTED_TESTS is stale)" "$?"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

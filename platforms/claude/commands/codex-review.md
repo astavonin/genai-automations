@@ -19,7 +19,7 @@ If no path is provided, generate a new review request document from the template
 
 - **MR-scoped review:** input and output live under `planning/<epic-slug>/reviews/`. The `<epic-slug>` follows the folder used by `/review-mr` for the same epic. Typically invoked via `/review-mr` rather than directly.
 - **Issue-scoped review:** input at `planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/codex-review-request.md`; output at `planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/codex-review.md`. Single canonical file, always overwritten — no `-r<N>`, `-final`, or `-v2` filename suffixes.
-- **Never** write to a top-level `planning/reviews/` directory. That layout is retired — see CLAUDE.md "Planning Structure".
+- **Never** write to a top-level `planning/reviews/` directory. That layout is retired — see `orchestration/SKILL.md` → Planning Structure.
 
 Every iteration overwrites in place.
 

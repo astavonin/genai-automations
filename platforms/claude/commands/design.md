@@ -107,6 +107,22 @@ Options considered: <option A>, <option B>, <option C>.
 **Decision:** assumption, <YYYY-MM-DD> — <X> (user deferred; proceeding with this default).
 ```
 
+### Step 3b: Reconcile the brief against the record (blocking gate)
+
+**Reconcile the three inputs in the turn that reaches this step, and end the turn on the question below — Step 4 spawns the writing agent only on the user's answer, in a later turn.** Step 2's "No further questions — ready to proceed" signals the dialog ended and replays nothing, so this is the only point that re-reads the record before the brief going to Step 4 is built. Skipping this step and spawning anyway is the failure it exists to prevent.
+
+Reconcile:
+
+| Input | Where it comes from |
+|---|---|
+| What the Q&A decided | the dialog just run |
+| What `## Clarifications` now says | read from `analysis.md` **on disk**, never from memory |
+| The design consequence each decision carries | what Step 4's brief would build, delete, or price in §7 |
+
+**No disagreement found:** print the three-column reconciliation and the question "Proceed on this brief?" Wait for the user's confirmation before moving to Step 4.
+
+**One or more disagreements found:** print each disagreement with the three readings side by side, and ask the user which reading governs, per disagreement. Append each answer to `## Clarifications` (same format as Step 3) before moving to Step 4.
+
 ### Step 4: Spawn architecture-research-planner
 
 Pass to the agent:

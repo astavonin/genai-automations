@@ -54,6 +54,9 @@ set -uo pipefail
 GREP=/usr/bin/grep
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CLAUDE="$ROOT/platforms/claude"
+# The four orchestrator-only concerns left CLAUDE.md in the 2026-12-11 split, because that
+# file is injected into every subagent and 72% of it served the main session alone.
+ORCHESTRATION="$CLAUDE/skills/workflows/orchestration/SKILL.md"
 PAGETYPE="$CLAUDE/skills/workflows/page-type/SKILL.md"
 APPENDIX_TEMPLATE="$CLAUDE/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md"
 
@@ -81,7 +84,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=117
+EXPECTED_TESTS=125
 
 PASS=0
 FAIL=0
@@ -555,55 +558,20 @@ fi
 
 echo "== Article-review commands avoid hardcoded milestone-form issue-folder paths =="
 
-# A literal milestone-form path spelled out in review-article.md or review-article-fix-loop.md
-# and then passed as a parameter VALUE to another skill (e.g. status-marker-verify's
-# `review_file`) is functionally wrong for an appendix page, not just a readability shortcut —
-# the receiving skill has no way to know either command's internal path convention. Check both
-# files against the general pattern — any `milestone-XX` segment immediately followed by
-# `/issues/<NNN-name>`, book-prefixed or not — rather than one exact historical literal:
-# copying a sibling loop's own milestone-form report path (`planning/<goal>/milestone-XX/
-# issues/<NNN-name>/...`) is a realistic regression a single fixed literal does not catch,
-# since that form has no `book/` segment and different brackets around `<name>`.
-FIXLOOP="$CLAUDE/commands/review-article-fix-loop.md"
+# A literal milestone-form path spelled out in review-article.md and then passed as a
+# parameter VALUE to another skill (e.g. status-marker-verify's `review_file`) is functionally
+# wrong for an appendix page, not just a readability shortcut — the receiving skill has no way
+# to know the command's internal path convention. Check against the general pattern — any
+# `milestone-XX` segment immediately followed by `/issues/<NNN-name>`, book-prefixed or not —
+# rather than one exact historical literal.
 REVIEWARTICLE="$CLAUDE/commands/review-article.md"
 bad=""
-for f in "$FIXLOOP" "$REVIEWARTICLE"; do
-    [ -f "$f" ] || { bad="$bad$f (file absent)\n"; continue; }
-    n=$($GREP -cE 'milestone-XX[^/]*/issues/<NNN-name>' "$f" || true)
-    [ "$n" -gt 0 ] && bad="$bad${f#"$ROOT"/}: $n hardcoded occurrence(s)\n"
-done
+n=$($GREP -cE 'milestone-XX[^/]*/issues/<NNN-name>' "$REVIEWARTICLE" || true)
+[ "$n" -gt 0 ] && bad="${bad}${REVIEWARTICLE#"$ROOT"/}: $n hardcoded occurrence(s)\n"
 if [ -z "$bad" ]; then
-    pass "neither review-article.md nor review-article-fix-loop.md hardcodes a milestone-form issue-folder path — both use <issue-folder>"
+    pass "review-article.md does not hardcode a milestone-form issue-folder path — it uses <issue-folder>"
 else
-    fail "neither review-article.md nor review-article-fix-loop.md hardcodes a milestone-form issue-folder path" "$(printf "%b" "$bad")"
-fi
-
-# FIXLOOP's annotation-coherence check must still exempt an appendix draft from the
-# permalink/commit-hash instruction (its evidence blocks are not GitHub-permalinked source,
-# so the check would otherwise ask the writer to fabricate a commit hash). Matching the exact
-# phrase "Appendix pages: skip this check" false-reds on a benign reword ("bypass" for "skip",
-# etc.) even though the behaviour is unchanged — check the structural relationship instead:
-# the paragraph opening on "Appendix pages" mentions skipping within a few lines.
-#
-# H3: that loose window+keyword check is itself defeatable — a decoy lead-in
-# "**Appendix pages: do not skip this check**" contains "Appendix pages" and "skip" and
-# satisfies the old check even though it states the opposite of an exemption. Anchor on the
-# bold lead-in line itself and require the skip-word to appear with no intervening
-# negation ("do not" / "don't" / "never") ahead of it on that line.
-if [ -f "$FIXLOOP" ]; then
-    appendix_line=$($GREP -m1 -E '\*\*Appendix pages:' "$FIXLOOP")
-    APOS="'"
-    neg_pattern="(do not|don${APOS}t|never)[^.]*(skip|bypass|exempt|omit)"
-    if [ -z "$appendix_line" ]; then
-        fail "the annotation-coherence check exempts appendix drafts from the permalink/commit-hash instruction" \
-             "no '**Appendix pages:' lead-in line found — an appendix draft's evidence blocks would be asked to fabricate a commit hash"
-    elif printf '%s' "$appendix_line" | $GREP -qiE 'skip|bypass|exempt|omit' \
-         && ! printf '%s' "$appendix_line" | $GREP -qiE "$neg_pattern"; then
-        pass "the annotation-coherence check exempts appendix drafts from the permalink/commit-hash instruction"
-    else
-        fail "the annotation-coherence check exempts appendix drafts from the permalink/commit-hash instruction" \
-             "line: $appendix_line"
-    fi
+    fail "review-article.md does not hardcode a milestone-form issue-folder path" "$(printf "%b" "$bad")"
 fi
 
 echo "== Appendix TODO match rule: single statement =="
@@ -1140,7 +1108,7 @@ fi
 # I5: the tool is a command on PATH, not a script under ~/.claude/scripts/. A site left on the
 # old name is silently un-runnable after tools/docgate replaces it, so check both halves: every
 # invoking site carries the bare command, and the retired filename appears nowhere.
-invoking_sites="commands/verify-docs.md commands/design.md commands/review-design-fix-loop.md agents/architecture-research-planner.md skills/workflows/planning/DESIGN-TEMPLATE.md"
+invoking_sites="commands/verify-docs.md commands/design.md agents/architecture-research-planner.md skills/workflows/planning/DESIGN-TEMPLATE.md"
 bad=""
 n_invoking=0
 for rel in $invoking_sites; do
@@ -1832,6 +1800,115 @@ else
     fail "the waiver count reads six at all $n_t4_statements quantifying statements, the category list closes at 6, and no five/four remnant survives under the config roots" "$t4_bad"
 fi
 
+echo "== D-h: the orchestrator-only split holds — owned, reachable, and not reabsorbed =="
+
+# Four sections left CLAUDE.md because that file is injected into every subagent and 72% of it
+# served the main session alone. Three independent ways to undo that, and the first review of this
+# split pinned only one of them: ownership is hard to undo by accident, reachability is one deleted
+# Read line, and reabsorption under any heading but H1 passed the first form of this check.
+# IDs and accumulators are unique across the suite on purpose: this block first shipped as a
+# second `D-d` sharing `dd_bad` with the example-description block, which worked only because
+# execution order reset it first — two unrelated assertions one reorder away from merging their
+# failure strings under one verdict, which is the defect this block was split out of D-c to fix.
+dh_bad=""
+DH_POINTER='skills/workflows/orchestration/SKILL.md'
+# One distinctive body token per section, so a reabsorbed section is caught by its content rather
+# than by a heading an editor can rename. Chosen to appear exactly once, in the owner only.
+while IFS='|' read -r dh_sec dh_tok; do
+    [ -n "$dh_sec" ] || continue
+    $GREP -qE "^#+ $dh_sec" "$ORCHESTRATION" \
+        || dh_bad="${dh_bad}orchestration/SKILL.md no longer owns '$dh_sec'; "
+    # Heading at ANY level, not just H1 -- `## Planning Structure` pasted back into CLAUDE.md
+    # defeated the `^# ` form while restoring the full subagent token cost.
+    $GREP -qE "^#+ $dh_sec" "$CLAUDE_MD" \
+        && dh_bad="${dh_bad}CLAUDE.md has reabsorbed the '$dh_sec' heading — it is injected into every subagent; "
+    $GREP -qF "$dh_tok" "$ORCHESTRATION" \
+        || dh_bad="${dh_bad}orchestration/SKILL.md lost '$dh_sec' content token; "
+    $GREP -qF "$dh_tok" "$CLAUDE_MD" \
+        && dh_bad="${dh_bad}CLAUDE.md carries '$dh_sec' body text under some other heading; "
+done <<'DH_SECTIONS'
+Commit Message Format|No body, no bullet points, no second sentence
+Planning Structure|One folder per epic (slug derived from epic title)
+Post-Write Actions|Ask exactly once per file, immediately after writing
+CI Platform Management|A tracker round-trip is slow and sometimes unavailable
+DH_SECTIONS
+
+# Reachability. Ownership without a reader is a file nobody loads: before the split these rules
+# arrived by injection and could not be lost without deleting text, and now they arrive through one
+# Read line per command. Deleting either left the first form of this check at 124/0.
+for dh_reader in refresh start; do
+    $GREP -qF "Read ~/.claude/$DH_POINTER" "$CLAUDE/commands/$dh_reader.md" \
+        || dh_bad="${dh_bad}commands/$dh_reader.md no longer reads orchestration/SKILL.md, so the moved rules never load; "
+done
+# The pointer in CLAUDE.md is what tells the main session the file exists at all.
+$GREP -qF "$DH_POINTER" "$CLAUDE_MD" \
+    || dh_bad="${dh_bad}CLAUDE.md no longer points at orchestration/SKILL.md; "
+# References run both ways. The first sweep fixed every pointer INTO the moved sections and missed
+# the one pointing out of them: `see Critical Rules` was local while the text lived in CLAUDE.md and
+# dangles now that it does not, because Critical Rules stayed behind.
+# Whole file, not a section: the first form of this check scoped to '## CI Platform Management'
+# and the reference turned out to sit in the next section down, so extract-section returned a body
+# without it and the conjunct passed vacuously. A reference out of the owner can be anywhere in it.
+# The qualified form carries the file path between 'see' and 'Critical Rules', so a plain substring
+# match on the bare phrase discriminates without needing to know which section holds it.
+$GREP -qF 'see Critical Rules' "$ORCHESTRATION" \
+    && dh_bad="${dh_bad}orchestration/SKILL.md has an unqualified 'see Critical Rules' — that section stayed in CLAUDE.md; "
+# A reference to a moved section that still says it is in CLAUDE.md resolves nowhere.
+$GREP -qF 'see Commit Message Format above' "$CLAUDE_MD" \
+    && dh_bad="${dh_bad}CLAUDE.md still says a moved section is 'above'; "
+
+if [ -z "$dh_bad" ]; then
+    pass "all four moved sections are owned by orchestration/SKILL.md by heading and body token, absent from CLAUDE.md, and reachable through both declared readers"
+else
+    fail "all four moved sections are owned by orchestration/SKILL.md by heading and body token, absent from CLAUDE.md, and reachable through both declared readers" "$dh_bad"
+fi
+
+echo "== D-i: the fix pass mandates a measured net size, and its frontmatter agrees =="
+
+# fix-pass/SKILL.md deferred the net-size question to "the caller", no caller took it, and
+# round-verdict/SKILL.md separately makes "the fix added mechanism rather than subtracting it" one
+# of three signals the next-round verdict must rest on. Nothing produced the number, and a fix pass
+# measured at +806 words stated that verdict without it. The mandate shipped with no assertion at
+# all, so deleting the paragraph left all nine suites green -- which is the defect this closes.
+di_bad=""
+FIXPASS_SRC="$CLAUDE/skills/workflows/fix-pass/SKILL.md"
+di_section=$(extract-section "$FIXPASS_SRC" '## Instruction — report every deletion not attributable to a finding' 2>&1)
+di_rc=$?
+if [ "$di_rc" -ne 0 ] || [ -z "$di_section" ]; then
+    di_bad="${di_bad}extract-section on fix-pass/SKILL.md's deletion-report section failed or was empty (rc=$di_rc): $di_section; "
+else
+    # Operative content, not the heading: a pin on the instruction's title survived inversion of
+    # the rule beneath it in an earlier round of this corpus.
+    while IFS='|' read -r di_what di_lit; do
+        [ -n "$di_lit" ] || continue
+        printf '%s\n' "$di_section" | $GREP -qF "$di_lit" \
+            || di_bad="${di_bad}fix-pass/SKILL.md's deletion-report section no longer states $di_what; "
+    done <<'DI_CONJUNCTS'
+that the net size is measured rather than estimated|measured, not estimated
+the prose measurement|`doc-metrics` `TOTAL` before and after
+the code measurement|git diff --numstat
+that the measurement is not the caller's to skip|the **measurement** is not optional
+DI_CONJUNCTS
+fi
+# The frontmatter is the routing surface a caller reads first. It stated the exact deferral this
+# change withdraws, which is how the deferral went untaken the first time.
+di_desc=$($GREP -m1 '^description:' "$FIXPASS_SRC")
+printf '%s\n' "$di_desc" | $GREP -qF 'net-size measurement of its own' \
+    && di_bad="${di_bad}fix-pass/SKILL.md's description still gives the measurement to the caller, contradicting its own body; "
+# Rejecting the retired phrase alone leaves any other wording of the same deferral green, so the
+# replacement is pinned as present rather than the old one merely pinned as absent.
+printf '%s\n' "$di_desc" | $GREP -qF 'the measurement is mandated here' \
+    || di_bad="${di_bad}fix-pass/SKILL.md's description no longer states that the measurement is mandated by the fragment; "
+# The signal this mandate feeds is pinned by the bounded-correction block, which extracts
+# round-verdict's '## What the reason rests on' and binds the signal to its row with its evidence
+# cell. A second whole-file grep here would be a weaker copy of a check that already exists.
+
+if [ -z "$di_bad" ]; then
+    pass "fix-pass/SKILL.md mandates a measured net size with both mechanisms named, its frontmatter no longer defers the measurement, and round-verdict still asks for the signal"
+else
+    fail "fix-pass/SKILL.md mandates a measured net size with both mechanisms named, its frontmatter no longer defers the measurement, and round-verdict still asks for the signal" "$di_bad"
+fi
+
 echo "== T5: category 6's conditions and prohibition are mirrored in the checklist, and never self-serviced =="
 
 # T5: the two inspectable conditions, the drift carve-out, and the control prohibition must
@@ -1847,6 +1924,17 @@ done
 for lit in "asserts the same expression the fix wrote" "mirrors the production control flow" "is not a restatement" "cannot be another test"; do
     printf '%s\n' "$checklist_step3" | $GREP -qF "$lit" || t5_bad="${t5_bad}review-checklist.md Step 3 missing '$lit'; "
 done
+# The drift carve-out is conditional, and both halves of that have to survive at both copies.
+# Three providers read the unconditional form three different ways in one round: one graded a
+# slogan-pin as satisfying the gate, one as vacuous, one as self-contradictory. The carve-out
+# without its condition reads as a blanket grant, and without the arm distinction it reads as
+# permission to close a behavioural failure on a text pin.
+for lit in "proved by mutation" "not the same as satisfying the gate's test arm" "with the pin as its compensating control"; do
+    printf '%s' "$cat6" | $GREP -qF "$lit" || t5_bad="${t5_bad}regression-test/SKILL.md category 6's carve-out is unconditional again — missing '$lit'; "
+done
+for lit in "proved per conjunct" "not the same as satisfying the gate's test arm" "with the pin as its compensating control"; do
+    printf '%s\n' "$checklist_step3" | $GREP -qF "$lit" || t5_bad="${t5_bad}review-checklist.md Step 3's carve-out is unconditional again — missing '$lit'; "
+done
 # F7: re-extract `### Out of Scope` locally instead of reading T3's `$oos_section` — the two
 # assertions used to share one extraction, so a break in T3's copy silently vacuous-passed this
 # negative check too (an empty section contains no clause reading 'restates the implementation'
@@ -1861,12 +1949,13 @@ else
     fail "category 6's two conditions, drift carve-out, and control prohibition are mirrored in review-checklist.md, and no Out of Scope clause admits a self-service vacuous-test exit" "$t5_bad"
 fi
 
-echo "== T6: the ordered check, the per-site discharge wording, the roster rewrite, and STILL OPEN's sole home =="
+echo "== T6: the ordered check, the per-site discharge wording, and the roster rewrite =="
 
 # T6: the widest single assertion — the four-step ordered check, the five discharge literals at
-# each of the three proof-of-fix sites (with the old absolute mandate gone from all three), the
-# Who-writes-it roster naming the loops as writers of a reproduced-defect entry, and STILL
-# OPEN's case-sensitive scope: present only in review-iterate.md, and only from Step 2c onward.
+# review-fix.md, the one surviving proof-of-fix site (with the old absolute mandate gone), and
+# the Who-writes-it roster naming /fix-mr's Fix Chain as the sole writer of a reproduced-defect
+# entry, with both deleted loop names rejected. STILL OPEN's case-sensitive scope lived in
+# review-iterate.md and retired with it (bounded-correction).
 t6_bad=""
 bwt=$(awk '/^## Before Writing the Test/{f=1;next} f && /^## /{exit} f' "$SRC_RT")
 step1=$(printf '%s\n' "$bwt" | $GREP -m1 -E '^1\. ')
@@ -1889,82 +1978,39 @@ printf '%s' "$step3" | $GREP -qF 'Consolidate near-duplicates' || t6_bad="${t6_b
 printf '%s' "$step4" | $GREP -qF 'Otherwise write a new test' || t6_bad="${t6_bad}step 4 missing 'Otherwise write a new test'; "
 printf '%s\n' "$bwt" | $GREP -qF 'An extended test satisfies' || t6_bad="${t6_bad}section missing 'An extended test satisfies'; "
 
-REVITER="$CLAUDE/commands/review-iterate.md"
-# F14: array, not a space-joined string — see T1_ROOTS above.
-proof_sites=("$CLAUDE/commands/review-code-fix-loop.md" "$REVITER" "$CLAUDE/commands/review-fix.md")
-for f in "${proof_sites[@]}"; do
-    # F16: "The discharge governs the test, not the ledger." shipped at all three sites with no
-    # assertion pinning it — added to the same per-site literal set the other four discharge
-    # phrases already use.
-    # H3: the no-self-serve body was pinned only by its bold lead ("Do not self-serve a
-    # waiver") at all three sites — restoring round 2's inverted wording ("this command judges
-    # it" / "record it yourself and proceed") after the bold lead left the suite green, since
-    # nothing pinned the body's own who-decides clause. Add each site's literal.
-    for lit in "unless a clause in" "the user has approved a waiver" "discharge retires the" \
-               "State the discharge in your fix response" "Do not self-serve a waiver" \
-               "The discharge governs the test, not the ledger." "decides outside"; do
-        $GREP -qF "$lit" "$f" || t6_bad="${t6_bad}${f#"$ROOT"/} missing '$lit'; "
-    done
-    $GREP -qF 'No Critical or High finding is considered fixed without a corresponding test change' "$f" \
-        && t6_bad="${t6_bad}${f#"$ROOT"/} still carries the old absolute test mandate; "
+REVFIX="$CLAUDE/commands/review-fix.md"
+# F16: "The discharge governs the test, not the ledger." ships at review-fix.md with no
+# assertion pinning it — added to the same per-site literal set the other four discharge
+# phrases already use.
+# H3: the no-self-serve body was pinned only by its bold lead ("Do not self-serve a
+# waiver") — restoring round 2's inverted wording ("this command judges it" / "record it
+# yourself and proceed") after the bold lead left the suite green, since nothing pinned the
+# body's own who-decides clause. Add the literal.
+# review-code-fix-loop.md and review-iterate.md carried byte-identical copies of this same
+# wording before bounded-correction deleted both; review-fix.md is the one surviving site.
+for lit in "unless a clause in" "the user has approved a waiver" "discharge retires the" \
+           "State the discharge in your fix response" "Do not self-serve a waiver" \
+           "The discharge governs the test, not the ledger." "decides outside"; do
+    $GREP -qF "$lit" "$REVFIX" || t6_bad="${t6_bad}${REVFIX#"$ROOT"/} missing '$lit'; "
 done
+$GREP -qF 'No Critical or High finding is considered fixed without a corresponding test change' "$REVFIX" \
+    && t6_bad="${t6_bad}${REVFIX#"$ROOT"/} still carries the old absolute test mandate; "
 
 who_writes=$($GREP -m1 -F '**Who writes it:**' "$SRC_RT")
-printf '%s' "$who_writes" | $GREP -qF 'append an entry for any defect that reproduced' \
-    || t6_bad="${t6_bad}Who writes it does not name the loops as writers of a reproduced-defect entry; "
+printf '%s' "$who_writes" | $GREP -qF 'entry for any defect that reproduced' \
+    || t6_bad="${t6_bad}Who writes it does not name a writer of a reproduced-defect entry; "
+printf '%s' "$who_writes" | $GREP -qF '/fix-mr' \
+    || t6_bad="${t6_bad}Who writes it does not name /fix-mr's Fix Chain; "
 printf '%s' "$who_writes" | $GREP -qF 'self-service `out-of-scope`' \
     || t6_bad="${t6_bad}Who writes it does not admit a self-service out-of-scope; "
-# F4: a rewrite naming only one loop as the roster's justification still passed — require both.
-printf '%s' "$who_writes" | $GREP -qF '/review-code-fix-loop' || t6_bad="${t6_bad}Who writes it does not name /review-code-fix-loop; "
-printf '%s' "$who_writes" | $GREP -qF '/review-iterate' || t6_bad="${t6_bad}Who writes it does not name /review-iterate; "
-
-still_open_files=$($GREP -rl "STILL OPEN" "${T1_ROOTS[@]}" 2>/dev/null | sed "s#^$ROOT/##" | sort -u)
-[ "$still_open_files" = "platforms/claude/commands/review-iterate.md" ] \
-    || t6_bad="${t6_bad}STILL OPEN occurs in: $(printf '%s' "$still_open_files" | tr '\n' ' '), want only review-iterate.md; "
-span_2b=$(awk '/\*\*2b\. Apply the fix:\*\*/{f=1;next} f && /\*\*2c\. Scoped verification\*\*/{exit} f' "$REVITER")
-# F6: renaming the 2b anchor silently empties span_2b, and an empty span trivially contains no
-# "STILL OPEN" — the only negative check behind it vanishes with no failure to show for it. Guard
-# non-emptiness before trusting the absence.
-[ -n "$span_2b" ] || t6_bad="${t6_bad}span_2b extraction is empty — the '**2b. Apply the fix:**' anchor may have been renamed; "
-printf '%s' "$span_2b" | $GREP -q "STILL OPEN" && t6_bad="${t6_bad}STILL OPEN appears inside the 2b span; "
-
-# H1: the old exit anchor ('### Step 3') let Step 2d's 34 lines sit inside span_2c, so a pin
-# added below could be satisfied by text relocated into 2d instead of staying in 2c proper. Exit
-# at 2d instead, and guard non-emptiness the same way span_2b does (F6) — an empty span from a
-# renamed anchor would otherwise vacuous-pass every check below it.
-span_2c=$(awk '/\*\*2c\. Scoped verification\*\*/{f=1} f && /\*\*2d\. Record result\*\*/{exit} f' "$REVITER")
-[ -n "$span_2c" ] || t6_bad="${t6_bad}span_2c extraction is empty — the '**2c. Scoped verification**' or '**2d. Record result**' anchor may have been renamed; "
-printf '%s\n' "$span_2c" | $GREP -qF 'For Critical and High' || t6_bad="${t6_bad}Step 2c missing 'For Critical and High'; "
-printf '%s\n' "$span_2c" | $GREP -qF 'in addition to verifying the fix resolves the finding' || t6_bad="${t6_bad}Step 2c missing 'in addition to verifying the fix resolves the finding'; "
-printf '%s\n' "$span_2c" | $GREP -qF "coder's fix response" || t6_bad="${t6_bad}Step 2c does not pass the coder's fix response to its verifier; "
-# H1: round 1's exact defect — restoring "Return STILL OPEN in every other case." verbatim —
-# left the suite green because nothing pinned the scoped replacement sentence and nothing forbade
-# the phrase it replaced.
-printf '%s\n' "$span_2c" | $GREP -qF "when the finding's concern survives, or when none of the three is present" \
-    || t6_bad="${t6_bad}Step 2c missing the scoped STILL OPEN condition ('when the finding's concern survives, or when none of the three is present'); "
-printf '%s\n' "$span_2c" | $GREP -q "in every other case" \
-    && t6_bad="${t6_bad}Step 2c still carries the unscoped 'in every other case' STILL OPEN condition; "
-
-# H1/M1: the batch loop's Step 3 fix-response paragraph was pinned by nothing — deleting it, or
-# restoring the pre-fix referent wording, reverted green. Scope to its own span so a rename
-# elsewhere in the file cannot stand in for it.
-cfl_step3=$(awk '/^### Step 3: Re-review/{f=1;next} f && /^### /{exit} f' "$CLAUDE/commands/review-code-fix-loop.md")
-[ -n "$cfl_step3" ] || t6_bad="${t6_bad}review-code-fix-loop.md Step 3 extraction is empty — the '### Step 3: Re-review' anchor may have been renamed; "
-printf '%s\n' "$cfl_step3" | $GREP -qF "coder's fix response" || t6_bad="${t6_bad}review-code-fix-loop.md Step 3 does not pass the coder's fix response to the re-review; "
-printf '%s\n' "$cfl_step3" | $GREP -qF "record the accepted" || t6_bad="${t6_bad}review-code-fix-loop.md Step 3 does not record the accepted discharge on the finding's resolution line; "
-
-# H5: review-iterate.md's Step 3 final re-review had the same gap at its twin site — no
-# fix-response pass-through and no accepted-discharge record, so a finding discharged at 2c
-# re-presented at the final gate as a test-less fix.
-step3_final=$(awk '/^### Step 3: Final full re-review/{f=1;next} f && /^### /{exit} f' "$REVITER")
-[ -n "$step3_final" ] || t6_bad="${t6_bad}review-iterate.md Step 3 (final re-review) extraction is empty — the '### Step 3: Final full re-review' anchor may have been renamed; "
-printf '%s\n' "$step3_final" | $GREP -qF "fix responses collected in Step 2" || t6_bad="${t6_bad}review-iterate.md Step 3 does not pass the per-finding fix responses to the final re-review; "
-printf '%s\n' "$step3_final" | $GREP -qF "record the accepted" || t6_bad="${t6_bad}review-iterate.md Step 3 does not record the accepted discharge on the finding's resolution line; "
+# bounded-correction retired both loop names from this sentence; neither may resurface.
+printf '%s' "$who_writes" | $GREP -qF '/review-code-fix-loop' && t6_bad="${t6_bad}Who writes it still names the deleted /review-code-fix-loop; "
+printf '%s' "$who_writes" | $GREP -qF '/review-iterate' && t6_bad="${t6_bad}Who writes it still names the deleted /review-iterate; "
 
 if [ -z "$t6_bad" ]; then
-    pass "the ordered check, the per-site discharge wording, the roster rewrite, and STILL OPEN's sole scoped home in review-iterate.md all hold"
+    pass "the ordered check, review-fix.md's discharge wording, and the Who-writes-it roster all hold, with no deleted command named"
 else
-    fail "the ordered check, the per-site discharge wording, the roster rewrite, and STILL OPEN's sole scoped home in review-iterate.md all hold" "$t6_bad"
+    fail "the ordered check, review-fix.md's discharge wording, and the Who-writes-it roster all hold, with no deleted command named" "$t6_bad"
 fi
 
 echo "== T7: the §3-admission rule (mechanism-proportionality step 6) reaches all three sites, each inside its own span, byte-identical on the shared domain clause, pinned by one anchor phrase =="
@@ -2571,22 +2617,31 @@ else
     fail "/review-mr's cut gate keeps its firing condition, zero-count exception, same-turn ask obligation, and single print site for the counts" "$cut_bad"
 fi
 
-echo "== In-command step execution: two turn-binding sentences plus the below-cap converse =="
+echo "== In-command step execution: the surviving turn-binding pin =="
 
-# Observed 2026-11-18, twice in one session: the adjudication stage of a review command was
-# announced in prose with no agents launched, and inside a fix loop, Step 3's below-cap round was
-# announced rather than executed. Pin 1 binds §5's own launch verb ("Launch") to the turn that reaches it;
-# pin 2 binds The Round's own branching verb ("Take") to the below-cap row's re-entry; pin 3
-# states the converse Who states it omitted — a below-cap round states no verdict line — which is
-# what let occurrence 2 print an "Another round:" line on a route that is not an exit. Each
-# extraction is site-scoped so a sentence relocated out of its section cannot satisfy its pin.
+# Observed 2026-11-18: a review command's adjudication stage was announced in prose with no
+# agents launched. The compensating control was originally three site-scoped pins — this one,
+# plus one at fix-loop-round/SKILL.md's below-cap re-entry and one at round-verdict/SKILL.md's
+# below-cap converse. bounded-correction deleted fix-loop-round/SKILL.md outright (pin 2's
+# subject) and removed the below-cap route round-verdict/SKILL.md described (pin 3's referent),
+# since both routes they guarded are gone — keeping either as a
+# prohibition against reintroducing a route that no longer exists would pin a rule with no
+# subject, which fix-pass/SKILL.md's own reach-for-deletion table classifies as an unsupported
+# claim. Pin 1 is what survives: the adjudication section's own launch verb ("Launch") bound to the turn that reaches
+# it, plus the companion clause naming the two no-launch routes.
 tbs_bad=""
 
-# Each of the three turn-binding literals below must also occur exactly once per extracted section (a same-section decoy copy stays invisible under a bare -qF match) and resolve to no second copy under either config root; FR-2's own carve-out is pinned separately under Pin 1 below, since it is a scope clause with no verb of its own to count.
+# The literal must also occur exactly once in its own extracted section (a same-section decoy
+# copy stays invisible under a bare -qF match) and resolve to no second copy under either
+# config root; FR-2's own carve-out is pinned separately, since it is a scope clause with no
+# verb of its own to count.
 TBS_ADJ_LIT='Launch both adjudicators in the turn that reaches this section'
 TBS_FR2_LIT='An empty unresolved set and an unresolved required path are the only two routes out of §5 without adjudicators'
-TBS_THE_ROUND_LIT='Take the below-cap row in the turn that reaches it'
-TBS_WHO_STATES_LIT='A below-cap round states no verdict line'
+# The clause whose misreading caused a prior observed failure: authorship independence gates
+# the pass's launch, not only how its verdict is recorded. That makes it a one-literal pin, so
+# it lands here rather than as a new block: this is the already-extracted adjudication section
+# the pin belongs inside.
+TBS_AUTH_LIT='Authorship independence governs how a verdict is **recorded**, never whether the pass **runs**.'
 
 # Branch on the captured exit status, not emptiness — rows 1-6 above use the same idiom: a
 # renamed anchor (exit 1) and a real-but-empty section (exit 0) are different failures.
@@ -2604,41 +2659,18 @@ else
     # FR-2's companion clause, pinned separately so deleting only this clause still reds the block.
     printf '%s\n' "$tbs_adj_raw" | $GREP -qF "$TBS_FR2_LIT" \
         || tbs_bad="${tbs_bad}§5 does not name the two no-launch routes FR-2 requires (expected '$TBS_FR2_LIT'); "
+
+    # M1: the authorship-independence clause, pinned the same way as the launch-binding
+    # sentence above — exactly once in its own section, so a decoy copy elsewhere in that section stays
+    # invisible under a bare -qF match.
+    tbs_auth_n=$(printf '%s\n' "$tbs_adj_raw" | $GREP -oF "$TBS_AUTH_LIT" | wc -l | tr -d ' ')
+    [ "$tbs_auth_n" -eq 1 ] \
+        || tbs_bad="${tbs_bad}§5's authorship-independence clause occurs $tbs_auth_n time(s) in its own section, want exactly 1 (expected '$TBS_AUTH_LIT'); "
 fi
 
-tbs_the_round_raw=$(extract-section "$CLAUDE/skills/workflows/fix-loop-round/SKILL.md" '## The Round' 2>&1)
-tbs_the_round_status=$?
-if [ "$tbs_the_round_status" -ne 0 ]; then
-    tbs_bad="${tbs_bad}fix-loop-round/SKILL.md's The Round did not extract (exit $tbs_the_round_status): $tbs_the_round_raw; "
-elif [ -z "$tbs_the_round_raw" ]; then
-    tbs_bad="${tbs_bad}fix-loop-round/SKILL.md's The Round anchor found, section body is empty; "
-else
-    tbs_the_round_n=$(printf '%s\n' "$tbs_the_round_raw" | $GREP -oF "$TBS_THE_ROUND_LIT" | wc -l | tr -d ' ')
-    [ "$tbs_the_round_n" -eq 1 ] \
-        || tbs_bad="${tbs_bad}The Round's below-cap re-entry sentence occurs $tbs_the_round_n time(s) in its own section, want exactly 1 (expected '$TBS_THE_ROUND_LIT'); "
-fi
-
-tbs_who_states_raw=$(extract-section "$CLAUDE/skills/workflows/round-verdict/SKILL.md" '## Who states it' 2>&1)
-tbs_who_states_status=$?
-if [ "$tbs_who_states_status" -ne 0 ]; then
-    tbs_bad="${tbs_bad}round-verdict/SKILL.md's Who states it did not extract (exit $tbs_who_states_status): $tbs_who_states_raw; "
-elif [ -z "$tbs_who_states_raw" ]; then
-    tbs_bad="${tbs_bad}round-verdict/SKILL.md's Who states it anchor found, section body is empty; "
-else
-    tbs_who_states_n=$(printf '%s\n' "$tbs_who_states_raw" | $GREP -oF "$TBS_WHO_STATES_LIT" | wc -l | tr -d ' ')
-    if [ "$tbs_who_states_n" -ne 1 ]; then
-        tbs_bad="${tbs_bad}Who states it's below-cap converse occurs $tbs_who_states_n time(s) in its own section, want exactly 1 (expected '$TBS_WHO_STATES_LIT'); "
-    else
-        # C-2: the section runs to EOF, so require the converse on a different line than the closing "this section classifies" sentence (same line-number idiom as /ticket's `d_at` helper below).
-        tbs_converse_ln=$(printf '%s\n' "$tbs_who_states_raw" | $GREP -nF "$TBS_WHO_STATES_LIT" | head -1 | cut -d: -f1)
-        tbs_classifies_ln=$(printf '%s\n' "$tbs_who_states_raw" | $GREP -nF 'this section classifies' | head -1 | cut -d: -f1)
-        if [ -n "$tbs_classifies_ln" ] && [ "$tbs_converse_ln" = "$tbs_classifies_ln" ]; then
-            tbs_bad="${tbs_bad}Who states it's below-cap converse sits on the same line (line $tbs_converse_ln) as 'this section classifies', so it is not its own paragraph; "
-        fi
-    fi
-fi
-
-# Absence half: each literal resolves to only the one file that states it under either config root, so a divergent duplicate elsewhere also reds this block. F5-style positive control (see T1/T7 above).
+# Absence half: the literal resolves to only the one file that states it under either config
+# root, so a divergent duplicate elsewhere also reds this block. F5-style positive control
+# (see T1/T7 above).
 if [ "${T1_ROOTS+set}" = set ]; then
     n_tbs_scanned=$(find "${T1_ROOTS[@]}" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' ')
     if [ "$n_tbs_scanned" -eq 0 ]; then
@@ -2647,20 +2679,17 @@ if [ "${T1_ROOTS+set}" = set ]; then
         tbs_adj_files=$($GREP -rliF "$TBS_ADJ_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
         [ "$tbs_adj_files" = "$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md" ] \
             || tbs_bad="${tbs_bad}§5's launch-binding sentence resolves outside consensus-review-protocol.md: $(printf '%s' "$tbs_adj_files" | tr '\n' ' '); "
-
-        tbs_the_round_files=$($GREP -rliF "$TBS_THE_ROUND_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
-        [ "$tbs_the_round_files" = "$CLAUDE/skills/workflows/fix-loop-round/SKILL.md" ] \
-            || tbs_bad="${tbs_bad}The Round's below-cap re-entry sentence resolves outside fix-loop-round/SKILL.md: $(printf '%s' "$tbs_the_round_files" | tr '\n' ' '); "
-
-        tbs_who_states_files=$($GREP -rliF "$TBS_WHO_STATES_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
-        [ "$tbs_who_states_files" = "$CLAUDE/skills/workflows/round-verdict/SKILL.md" ] \
-            || tbs_bad="${tbs_bad}Who states it's below-cap converse resolves outside round-verdict/SKILL.md: $(printf '%s' "$tbs_who_states_files" | tr '\n' ' '); "
+        # M1's own absence half, same shape: no divergent copy of the authorship clause
+        # elsewhere under either config root.
+        tbs_auth_files=$($GREP -rliF "$TBS_AUTH_LIT" "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
+        [ "$tbs_auth_files" = "$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md" ] \
+            || tbs_bad="${tbs_bad}§5's authorship-independence clause resolves outside consensus-review-protocol.md: $(printf '%s' "$tbs_auth_files" | tr '\n' ' '); "
     fi
 else
     tbs_bad="${tbs_bad}T1_ROOTS is unset — the absence-half scan cannot run; "
 fi
 
-TBS_MSG="§5's adjudicator launch and The Round's below-cap re-entry are each bound to their own site's verb in the turn that reaches it, §5 also names the two no-launch routes, Who states it states the below-cap converse on its own line apart from the section's closing classification sentence, and each of the three turn-binding literals occurs exactly once in its own section and resolves to exactly one file under either config root"
+TBS_MSG="§5's adjudicator launch is bound to its own verb in the turn that reaches it, §5 also names the two no-launch routes and the authorship-independence clause, and each literal occurs exactly once in its own section and resolves to exactly one file under either config root"
 if [ -z "$tbs_bad" ]; then
     pass "$TBS_MSG"
 else
@@ -3711,12 +3740,19 @@ else
         && bad="${bad}the 'costs a fix, not a round' rule is contradicted in the sentence after it; "
     printf '%s\n' "$canon" | $GREP -qiE 'zero Medium findings|High, or Medium findings|no Medium of any kind|never approvable' \
         && bad="${bad}the old zero-Medium bar is reinstated somewhere in Assessment Criteria; "
-    printf '%s\n' "$canon" | $GREP -qE 'Three callers are out of scope' \
-        || bad="${bad}the out-of-scope enumeration does not read 'Three callers'; "
-    for oos in 'review-fix.md' 'review-iterate.md' 'review-mr.md'; do
+    printf '%s\n' "$canon" | $GREP -qE 'Two callers are out of scope' \
+        || bad="${bad}the out-of-scope enumeration does not read 'Two callers'; "
+    for oos in 'review-fix.md' 'review-mr.md'; do
         printf '%s\n' "$canon" | $GREP -qF "$oos" \
             || bad="${bad}out-of-scope list omits $oos; "
     done
+    # bounded-correction deleted the three fix loops and /review-iterate, and with them the
+    # divergence paragraph that recorded their Medium-only re-review as known-and-unlicensed —
+    # neither the paragraph nor the deleted command's out-of-scope row may resurface.
+    printf '%s\n' "$canon" | $GREP -qiE 'the three fix loops diverge|known and tracked, not licensed' \
+        && bad="${bad}a known-and-unlicensed divergence is still recorded in Assessment Criteria; "
+    printf '%s\n' "$canon" | $GREP -qF 'review-iterate.md' \
+        && bad="${bad}Assessment Criteria still names the deleted /review-iterate; "
 fi
 
 # Each restating site: scoped to its own ## Assessment body, exactly one Approve bullet,
@@ -3768,47 +3804,12 @@ else
     fail "the approval bar reads 'zero Critical and zero High, every Medium fixed' at the canonical site and all four restating commands, each with exactly one Approve bullet, its Request-Changes bullet pinned, and no reinstatement of a zero-Medium bar" "$bad"
 fi
 
+# This block used to also check the Medium-only branch, exit_to parameterisation, and the
+# three-field approval write across review-code-fix-loop.md, review-design-fix-loop.md and
+# review-article-fix-loop.md — deleted along with the three fix loops themselves.
+# The four surviving Mediums-only writer paragraphs are pinned below instead, against the
+# commands that now own them.
 bad=""
-for rel in commands/review-code-fix-loop.md commands/review-design-fix-loop.md commands/review-article-fix-loop.md; do
-    f="$CLAUDE/$rel"
-    # Anchored to the numbered branch each belongs to: a whole-file grep for both literals
-    # is satisfied when they are swapped between branches, which inverts the routing entirely.
-    $GREP -qE '^2\. \*\*`CHANGES REQUESTED` with zero Critical and zero High\*\*.*`exit_to = Step 5`' "$f" \
-        || bad="${bad}$rel: branch 2 is absent or does not route Step 2 to Step 5; "
-    $GREP -qE '^3\. \*\*`CHANGES REQUESTED` with one or more Critical or High.*`exit_to = Step 3`' "$f" \
-        || bad="${bad}$rel: branch 3 is absent or does not route Step 2 to Step 3; "
-    # Step 2's own exit must defer to the parameter, never name a literal step.
-    exitline=$($GREP -m1 -nE '^[-[:space:]]*.*proceed to `exit_to`' "$f" | head -1)
-    [ -n "$exitline" ] \
-        || bad="${bad}$rel: Step 2 has no exit line deferring to \`exit_to\`; "
-    # A negated mention ("Do not proceed to Step 3.") is legitimate text, so the pin
-    # excludes any line whose 'proceed' is preceded by a negation on the same line.
-    $GREP -E 'proceed to Step 3\.$' "$f" | $GREP -qviE '(do not|don'"'"'t|never|must not) proceed' \
-        && bad="${bad}$rel: a literal 'proceed to Step 3.' exit survives and overrides branch 2; "
-    $GREP -qF '## Mediums Fixed Without Re-Review' "$f" \
-        || bad="${bad}$rel: does not name the '## Mediums Fixed Without Re-Review' heading; "
-    $GREP -qF 'Mediums fixed without re-review:' "$f" \
-        || bad="${bad}$rel: Step 5 Output block does not disclose the Mediums it closed; "
-    $GREP -qE '^Iterations: \[iteration\]  \(fix\+re-review cycles; 0 when no re-review ran\)$' "$f" \
-        || bad="${bad}$rel: Iterations gloss still claims 'approved on first pass'; "
-    # The three-field write and the marker branch are what keep an early or failed write loud.
-    $GREP -qE '\*\*Assessment:\*\*.*✅ Approve' "$f" \
-        || bad="${bad}$rel: branch 2 does not overwrite **Assessment:** alongside **Status:**; "
-    $GREP -qiE 'if the marker is not `APPROVED`, stop' "$f" \
-        || bad="${bad}$rel: Step 5 does not stop on a non-APPROVED marker; "
-    # The position must be stated, and it must name a gate this loop actually runs —
-    # an earlier draft said "the build and both test suites pass" in all three, which two
-    # of them execute nowhere, so the precondition read as satisfied by default.
-    $GREP -qF 'immediately before entering Step 5' "$f" \
-        || bad="${bad}$rel: branch 2's approval write has no stated position in the sequence; "
-    $GREP -qiE 'after Step 2 completes and its own gate passes' "$f" \
-        || bad="${bad}$rel: branch 2's precondition does not defer to this loop's own Step 2 gate; "
-    $GREP -qiE 'both test suites pass' "$f" \
-        && bad="${bad}$rel: branch 2's precondition claims a test-suite gate this loop does not run; "
-    # Branch 3's escape reads a per-finding report Step 2 must be told to produce.
-    $GREP -qF 'Report per finding, so the caller can choose its exit' "$f" \
-        || bad="${bad}$rel: Step 2's agent instruction omits the per-finding report branch 3 reads; "
-done
 # Clauses with no pin at all before this: the standalone writer paragraph that F6 added, and
 # the design Approve bullet's scope clause that the same bullet calls load-bearing.
 $GREP -qF 'Unless the resolved findings were Mediums only' "$CLAUDE/commands/review-code.md" \
@@ -3822,16 +3823,14 @@ $GREP -qF 'Unless the resolved findings were Mediums only' "$CLAUDE/commands/rev
 $GREP -m1 -F '✅ **Approve:**' "$CLAUDE/commands/review-design.md" \
     | $GREP -qF 'an unadjudicated Critical or High is reported to the user as an open question' \
     || bad="${bad}review-design.md's Approve bullet no longer routes an unadjudicated Critical or High to the user — it would pass silently; "
-# Branch 2's design.md header write must sit after Step 5's revision bump, not at Step 1.
-$GREP -qF 'write the `design.md` header now — after the bump, never before it' "$CLAUDE/commands/review-design-fix-loop.md" \
-    || bad="${bad}review-design-fix-loop.md: branch 2's design.md header write is not placed after the revision bump; "
-$GREP -qF 'The `design.md` half is **not** written here' "$CLAUDE/commands/review-design-fix-loop.md" \
-    || bad="${bad}review-design-fix-loop.md: Step 1 branch 2 does not defer the design.md write to Step 5; "
+# The /review-design command's revision bump and header write (the content that used to sit in
+# review-design-fix-loop.md's Step 1 branch 2 and Step 5) are checked by their own dedicated
+# assertion below, not here.
 
 if [ -z "$bad" ]; then
-    pass "all three fix loops carry the Medium-only branch anchored to its own numbered line, a parameterised Step 2 exit with no literal survivor, the three-field approval write with a stated position, the marker stop, the Step 5 disclosure, and the four standalone Mediums-only writer paragraphs"
+    pass "the four surviving commands keep their Mediums-only writer paragraphs, and review-design.md's Approve bullet routes unadjudicated findings to the user"
 else
-    fail "all three fix loops carry the Medium-only branch anchored to its own numbered line, a parameterised Step 2 exit with no literal survivor, the three-field approval write with a stated position, the marker stop, the Step 5 disclosure, and the four standalone Mediums-only writer paragraphs" "$bad"
+    fail "the four surviving commands keep their Mediums-only writer paragraphs, and review-design.md's Approve bullet routes unadjudicated findings to the user" "$bad"
 fi
 
 # ---------------------------------------------------------------------------
@@ -3852,58 +3851,27 @@ fi
 echo "== The next-round verdict: the fragment, and its callers =="
 
 VERDICT_FRAG="$CLAUDE/skills/workflows/round-verdict/SKILL.md"
-VERDICT_SITES="commands/review-code.md commands/review-design.md commands/review-spec.md commands/review-article.md commands/review-code-fix-loop.md commands/review-design-fix-loop.md commands/review-article-fix-loop.md"
+VERDICT_SITES="commands/review-code.md commands/review-design.md commands/review-spec.md commands/review-article.md"
 
 bad=""
 [ -f "$VERDICT_FRAG" ] \
-    || bad="round-verdict/SKILL.md does not exist — seven callers point at nothing; "
+    || bad="round-verdict/SKILL.md does not exist — four callers point at nothing; "
 for rel in $VERDICT_SITES; do
     $GREP -qF 'Read ~/.claude/skills/workflows/round-verdict/SKILL.md' "$CLAUDE/$rel" \
         || bad="${bad}$rel: does not read round-verdict/SKILL.md; "
 done
+# bounded-correction deleted the three *-fix-loop callers; none may read the fragment any more.
+for rel in commands/review-code-fix-loop.md commands/review-design-fix-loop.md commands/review-article-fix-loop.md; do
+    [ -f "$CLAUDE/$rel" ] && bad="${bad}$rel still exists and was a declared caller; "
+done
 if [ -z "$bad" ]; then
-    pass "round-verdict/SKILL.md exists and all seven declared callers read it"
+    pass "round-verdict/SKILL.md exists and all four declared callers read it"
 else
-    fail "round-verdict/SKILL.md exists and all seven declared callers read it" "$bad"
+    fail "round-verdict/SKILL.md exists and all four declared callers read it" "$bad"
 fi
 
-# ---------------------------------------------------------------------------
-# The fragment's caller contract summarises its own bullet count. Both halves of
-# that sentence went stale within a day of a seventh bullet being added, so the
-# count is derived and compared rather than trusted.
-# ---------------------------------------------------------------------------
-bad=""
-frag="$CLAUDE/skills/workflows/fix-loop-round/SKILL.md"
-# Sibling counters here all widened to this shape after the same evasion three times.
-n_oblig=$(awk '/^## Caller Must Specify/{f=1;next} f&&/^## /{exit} f' "$frag" \
-    | $GREP -cE '^[ ]*([0-9]+\.|[-*+]) +' || true)
-[ "$n_oblig" -gt 0 ] \
-    || bad="${bad}## Caller Must Specify lists no obligations — the heading anchor may have been renamed; "
-
-count_sentence=$($GREP -oE '(One|Two|Three|Four|Five|Six|Seven|Eight|Nine) of the (one|two|three|four|five|six|seven|eight|nine) obligations above' "$frag")
-n_sentences=$(printf '%s\n' "$count_sentence" | $GREP -c . || true)
-if [ "$n_sentences" -eq 0 ]; then
-    bad="${bad}no 'N of the M obligations above' sentence found in fix-loop-round/SKILL.md — the wording may have drifted; "
-elif [ "$n_sentences" -gt 1 ]; then
-    bad="${bad}found $n_sentences count sentences in fix-loop-round/SKILL.md, want exactly 1 — an earlier one would shadow the real one; "
-else
-    # Reuses the word2num() declared once near I7/I10 above, rather than a second,
-    # narrower copy — a shell function definition is global, so the later of two
-    # same-named definitions silently wins for every caller after it.
-    denom=$(word2num "$(printf '%s' "$count_sentence" | awk '{print $4}')")
-    [ "$denom" -eq "$n_oblig" ] \
-        || bad="${bad}fix-loop-round/SKILL.md declares $denom obligations but ## Caller Must Specify lists $n_oblig; "
-fi
-# Bound to the obligation bullet, not to any mention: the disclosing sentence names it too.
-awk '/^## Caller Must Specify/{f=1;next} f&&/^## /{exit} f' "$frag" \
-    | $GREP -qE '^[ ]*([0-9]+\.|[-*+]) +\*\*`exit_to`\*\*' \
-    || bad="${bad}fix-loop-round/SKILL.md has no exit_to obligation bullet; "
-
-if [ -z "$bad" ]; then
-    pass "fix-loop-round/SKILL.md's declared obligation count matches the list it summarises, and its exit_to obligation is a bullet rather than a mention"
-else
-    fail "fix-loop-round/SKILL.md's declared obligation count matches the list it summarises, and its exit_to obligation is a bullet rather than a mention" "$bad"
-fi
+# The block that used to live here checked fix-loop-round/SKILL.md's "## Caller Must Specify"
+# bullet count against its own summarising sentence. Retired with the file itself.
 
 echo "== Premise Question: section, paste instruction, report template, assessment exclusion, and single-copy scope (design.md, planning/genai-automations/premise-findings) =="
 
@@ -4039,11 +4007,12 @@ adjudication_sites=(
     "$CLAUDE/commands/review-spec.md"
     "$CLAUDE/skills/workflows/review-output-format/SKILL.md"
 )
-# The full alternation, pinned as one contiguous literal rather than three independent tokens —
-# a line keeping '<N> unresolved', '✗ not run' and '<reason if skipped>' but rearranging or
-# negating the text between them (e.g. "...unparseable — never ✗ not run...") would satisfy
-# three separate token checks while reversing what the line says.
-ADJUDICATION_ALTERNATION='<N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>'
+# The full alternation, pinned as one contiguous literal rather than independent tokens —
+# a line keeping the judgment-counter form but rearranging or negating the text between its
+# parts would satisfy separate token checks while reversing what the line says. The counter
+# form carries the classification counts, and the skip branch is a closed two-route
+# alternation rather than a free-text reason that could hide either mutation.
+ADJUDICATION_ALTERNATION='<J> judgment of <N> findings → <C> confirmed, <R> refuted, <S> split | ✗ not run — empty judgment set (<M> mechanical, <K> corroborated, 0 judgment) | ✗ not run — unresolved required path: <path>'
 PROVIDERS_ALTERNATION='Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>'
 n_adj_ok=0
 adjudication_lines=()
@@ -4062,12 +4031,12 @@ for i in "${!adjudication_sites[@]}"; do
         delivb_bad="${delivb_bad}$name: '**Adjudication:**' occurs $adj_count time(s), want exactly 1; "
         continue
     fi
-    # Anchored on the counter-form's own 'unresolved' token, not a bare '**Adjudication:**'
+    # Anchored on the counter-form's own 'judgment' token, not a bare '**Adjudication:**'
     # match, so a prose bullet using the same bolded field name can never be mistaken for this
     # report-line form.
-    adj_line=$($GREP -E '\*\*Adjudication:\*\*.*unresolved' "$f")
+    adj_line=$($GREP -E '\*\*Adjudication:\*\*.*judgment' "$f")
     if [ -z "$adj_line" ]; then
-        delivb_bad="${delivb_bad}$name: the sole '**Adjudication:**' line is not the unresolved/confirmed/refuted/split counter form; "
+        delivb_bad="${delivb_bad}$name: the sole '**Adjudication:**' line is not the judgment/confirmed/refuted/split counter form; "
         continue
     fi
     # Anchored on the field's exact value, not a substring match — a substring check still
@@ -4130,7 +4099,7 @@ if [ "${T1_ROOTS+set}" = set ]; then
     if [ "$n_adj_scanned" -eq 0 ]; then
         delivb_bad="${delivb_bad}0 Markdown files found under the config roots — the adjudication absence-half scan ran over nothing; "
     else
-        adj_counter_files=$($GREP -rlE '\*\*Adjudication:\*\*.*(unresolved|not run)' "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
+        adj_counter_files=$($GREP -rlE '\*\*Adjudication:\*\*.*(judgment|not run)' "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
         expected_adj_files=$(printf '%s\n' "${adjudication_sites[@]}" | sort -u)
         [ "$adj_counter_files" = "$expected_adj_files" ] \
             || delivb_bad="${delivb_bad}the Adjudication counter-form line resolves outside the three named sites — carry the full unresolved/not-run alternation there, or add the file to adjudication_sites above if it is a genuine fourth site — found: $(printf '%s' "$adj_counter_files" | tr '\n' ' '); "
@@ -4138,6 +4107,34 @@ if [ "${T1_ROOTS+set}" = set ]; then
 else
     delivb_bad="${delivb_bad}T1_ROOTS is unset — this block must run after the T1 block, which declares it; "
 fi
+
+# New arm: the skip branch must enumerate exactly the two no-launch routes, carry no
+# free-text placeholder, and state judgment-set counts on the empty-set route. The byte-exact comparison against
+# ADJUDICATION_ALTERNATION above already catches both mutations this proves red against — the
+# pre-fix free-text `<reason if skipped>` slot, and an alternation naming the two routes with
+# no counts — but this arm asserts the same properties independently of that literal, so a
+# reasons-only rewrite of the constant above cannot silently carry a weaker check through.
+for i in "${!adjudication_sites[@]}"; do
+    f="${adjudication_sites[$i]}"
+    name="${f#"$ROOT"/}"
+    [ -s "$f" ] || continue
+    adj_full=$($GREP -E '\*\*Adjudication:\*\*.*judgment' "$f")
+    if [ -z "$adj_full" ]; then
+        delivb_bad="${delivb_bad}$name: no judgment-counter Adjudication line to check the skip branch on; "
+        continue
+    fi
+    printf '%s' "$adj_full" | $GREP -qF '<reason if skipped>' \
+        && delivb_bad="${delivb_bad}$name: the skip branch still carries the free-text '<reason if skipped>' placeholder; "
+    printf '%s' "$adj_full" | $GREP -qF 'empty judgment set' \
+        || delivb_bad="${delivb_bad}$name: the skip branch does not name the empty-judgment-set route; "
+    printf '%s' "$adj_full" | $GREP -qF 'unresolved required path' \
+        || delivb_bad="${delivb_bad}$name: the skip branch does not name the unresolved-required-path route; "
+    printf '%s' "$adj_full" | $GREP -qE '<[A-Za-z]+> mechanical, <[A-Za-z]+> corroborated, 0 judgment' \
+        || delivb_bad="${delivb_bad}$name: the empty-judgment-set route does not carry the mechanical/corroborated/0-judgment counts — a reasons-only check would pass here and leave the claim unfalsifiable; "
+    n_notrun=$($GREP -oF '✗ not run' <<< "$adj_full" | wc -l | tr -d ' ')
+    [ "$n_notrun" -eq 2 ] \
+        || delivb_bad="${delivb_bad}$name: the skip branch carries $n_notrun '✗ not run' route(s), want exactly 2; "
+done
 
 # B2: consensus-review-protocol.md's Step A bare-invocation paragraph — the primary launch
 # site, not Step E's recovery re-launch — carries the no-pipe rule; Step E now points back at
@@ -4280,9 +4277,11 @@ else
 fi
 
 # M10: 'via design review' keeps design.md's **Approved:** line out of doc-metrics' "by
-# design" register-hit pattern, which /verify-docs lists as a hard blocker — reverting either
+# design" register-hit pattern, which /verify-docs lists as a hard blocker — reverting the
 # site back to "by design review" re-opens that blocker on every approved design doc.
-VIA_DESIGN_SITES=("$REVIEW_DESIGN_DOC" "$CLAUDE/commands/review-design-fix-loop.md")
+# review-design-fix-loop.md carried a second copy of this phrase before bounded-correction
+# deleted it; /review-design is the one surviving site.
+VIA_DESIGN_SITES=("$REVIEW_DESIGN_DOC")
 for f in "${VIA_DESIGN_SITES[@]}"; do
     name="${f#"$ROOT"/}"
     if [ ! -s "$f" ]; then
@@ -4296,27 +4295,23 @@ for f in "${VIA_DESIGN_SITES[@]}"; do
 done
 
 if [ -z "$delivb_bad" ]; then
-    pass "The Adjudication not-run alternation is present at all 3 sites and the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at both sites, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse"
+    pass "The Adjudication not-run alternation is present at all 3 sites with its two-route skip branch and judgment-set counts, the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at review-design.md, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse"
 else
-    fail "The Adjudication not-run alternation is present at all 3 sites and the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at both sites, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse" "$delivb_bad"
+    fail "The Adjudication not-run alternation is present at all 3 sites with its two-route skip branch and judgment-set counts, the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at review-design.md, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse" "$delivb_bad"
 fi
 
-echo "== FR-8: the ledger-class exemption, the entry-format block, and all three loops' drop clause — each inside its own span (mechanism-proportionality step 5) =="
+echo "== FR-8: the ledger-class exemption and the entry-format block, each inside its own span (mechanism-proportionality step 5) =="
 
-# FR-8 (step-5-loop-memory design.md §5.5): one presence assertion covers two claims.
-# Claim 1 - the exemption sentence names the ledger CLASS, not an enumeration of filenames,
-# at both full-statement sites, and the entry-format block ships at its one site
-# (planning/SKILL.md), carrying all three drop-specific field/heading names -
-# `**Dropped by:**`, `**Round:**` and `No findings dropped`. The second and third of those
-# are also what §6 → P7 and §5.1 require: P7 pins `**Dropped by:**` alone, so deleting the
-# no-drop shape of the same format block would leave that row's cell green while the shipped
-# block no longer matches what §5.1 specifies.
-# Claim 2 - all three fix-loop commands carry FR-4/FR-12's clause, each scoped to its own
-# `## Protocol Deviations` span (P4) - an unscoped grep would pass a clause relocated
-# anywhere else in the file, which is the mutation this scoping exists to catch - and the
-# clause's own line is byte-identical across the three loops (§6 → P2's clause-integrity
-# requirement), since six independently-matched substrings cannot establish that the prose
-# between them is intact.
+# One presence assertion covers the surviving claim: the exemption sentence names the ledger
+# class (not an enumeration of filenames) at both full-statement sites, and the entry-format
+# block ships at its one site, carrying all three drop-specific names — `**Dropped by:**`,
+# `**Round:**`, and `No findings dropped`. The latter two matter separately because another
+# assertion elsewhere pins `**Dropped by:**` alone — deleting the no-drop shape would leave
+# that assertion green while the shipped block stops matching what's required.
+#
+# A second claim used to live here — the three fix-loop commands' byte-identical
+# `## Protocol Deviations` clause (FR-4/FR-12) — and retired with the loops themselves; see the
+# note just above this block's pass/fail call.
 #
 # Span idiom matches T7 above: paired start-and-terminator awk range, terminator-order
 # guarded before extraction, per-item messages accumulated into one fail() call.
@@ -4332,11 +4327,12 @@ fr8_end='## Workflow Integration'
 # paired start-and-terminator idiom — the prior shape used `$GREP -m1` over the WHOLE file,
 # which stayed green when the exemption sentence was relocated to any other section, since
 # `-m1` takes the first matching line regardless of span. CLAUDE.md's span is its own
-# "Planning Structure" section; planning/SKILL.md reuses the issues/<NNN-name>/ span above,
+# "Planning Structure" section, now in orchestration/SKILL.md; planning/SKILL.md reuses the
+# issues/<NNN-name>/ span above,
 # since the exemption bullet and the entry-format block live in the same subsection there.
-fr8_excl_files=("$CLAUDE_MD" "$PLANNING_SKILL")
-fr8_excl_starts=("# Planning Structure" "$fr8_start")
-fr8_excl_ends=("# Post-Write Actions" "$fr8_end")
+fr8_excl_files=("$ORCHESTRATION" "$PLANNING_SKILL")
+fr8_excl_starts=("## Planning Structure" "$fr8_start")
+fr8_excl_ends=("## Post-Write Actions" "$fr8_end")
 for i in "${!fr8_excl_files[@]}"; do
     f="${fr8_excl_files[$i]}"
     start="${fr8_excl_starts[$i]}"
@@ -4382,7 +4378,7 @@ done
 # is declared rather than built.
 if [ "${T1_ROOTS+set}" = set ]; then
     excl_files=$($GREP -rliF 'exempt from the one-final-output convention' "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
-    expected_excl_files=$(printf '%s\n' "$CLAUDE_MD" "$PLANNING_SKILL" | sort -u)
+    expected_excl_files=$(printf '%s\n' "$ORCHESTRATION" "$PLANNING_SKILL" | sort -u)
     [ "$excl_files" = "$expected_excl_files" ] \
         || fr8_bad="${fr8_bad}exemption sentence resolves outside the two named sites — found: $(printf '%s' "$excl_files" | tr '\n' ' '); "
 else
@@ -4416,68 +4412,17 @@ else
         || fr8_bad="${fr8_bad}planning/SKILL.md issues/<NNN-name>/ span: missing the format block's '## <YYYY-MM-DD> No findings dropped' no-drop heading; "
 fi
 
-# Claim 2, span scoping (P4): six named phrases inside each loop's own "## Protocol
-# Deviations" span. Scoped so a clause relocated out of the span (while staying in the
-# file) reddens — the mutation an unscoped grep passes.
-FR8_LOOP_FILES=("$CLAUDE/commands/review-code-fix-loop.md" "$CLAUDE/commands/review-design-fix-loop.md" "$CLAUDE/commands/review-article-fix-loop.md")
-fr8_phrases=(
-    'dropped-findings.md' 'No findings dropped' "each Claude reviewer's prompt" '~~~markdown' 'absence explicitly' 'new evidence'
-)
-fr8_add_lines=()
-for i in "${!FR8_LOOP_FILES[@]}"; do
-    f="${FR8_LOOP_FILES[$i]}"
-    name="${f#"$ROOT"/}"
-    if [ ! -s "$f" ]; then
-        fr8_bad="${fr8_bad}$name: file missing or empty; "
-        continue
-    fi
-    pd_start='## Protocol Deviations'
-    pd_end='## Actions'
-    $GREP -qF "$pd_start" "$f" || { fr8_bad="${fr8_bad}$name: span start '$pd_start' not found; "; continue; }
-    awk -v s="$pd_start" -v e="$pd_end" 'index($0,s){f=1; next} f && index($0,e){found=1; exit} END{exit !found}' "$f" \
-        || { fr8_bad="${fr8_bad}$name: span terminator '$pd_end' not found after '$pd_start' — span would silently widen to EOF; "; continue; }
-    pd_span=$(awk -v s="$pd_start" -v e="$pd_end" 'index($0,s){f=1} f && index($0,e){exit} f' "$f")
-
-    # §6 → P2's clause-integrity requirement (§5.3's wording contract): the clause's own line,
-    # not just its six independently-matched substrings, must agree across the three loops —
-    # inverting the re-raise bar, or negating the paste obligation, leaves all six phrases
-    # present while changing the clause's meaning. Extracted and bounds-checked BEFORE the
-    # phrase loop below, not after — the loop then matches each phrase against this one line
-    # instead of the whole span, so a deleted or duplicated bullet reports once here instead of
-    # fanning out into six more messages, and a phrase can no longer be satisfied by unrelated
-    # prose elsewhere in the span. Occurrence-counted, not line-counted (T7's
-    # whole_count/span_count discipline — `-cF` counts matching LINES, and this corpus bans
-    # manual line wrapping, so a same-line decoy would otherwise read as one match), anchored on
-    # '**Add** an entry' rather than the bare '**Add**' token, since the span's own intro
-    # sentence ("the **Add** bullet is not suppressed") also carries the bare token and would
-    # otherwise double-count a bullet that was never duplicated.
-    add_count=$(printf '%s\n' "$pd_span" | $GREP -oF '**Add** an entry' | wc -l | tr -d ' ')
-    if [ "$add_count" -ne 1 ]; then
-        fr8_bad="${fr8_bad}$name: '**Add**' bullet occurs $add_count time(s) inside Protocol Deviations, want exactly 1 — deleted, duplicated, or unparseable as one line; "
-        continue
-    fi
-    fr8_add_lines[i]=$(printf '%s\n' "$pd_span" | $GREP -F '**Add** an entry')
-
-    for lit in "${fr8_phrases[@]}"; do
-        printf '%s' "${fr8_add_lines[i]}" | $GREP -qF "$lit" \
-            || fr8_bad="${fr8_bad}$name: Protocol Deviations span missing '$lit'; "
-    done
-done
-
-# Pairwise byte-identity against the first extracted line, T7-style (CM1) — catches a
-# meaning-inverting or scope-narrowing edit to the prose between the six pinned phrases,
-# which the literal loop above cannot see: all six substrings survive such an edit unchanged.
-for i in "${!FR8_LOOP_FILES[@]}"; do
-    if [ -n "${fr8_add_lines[0]:-}" ] && [ -n "${fr8_add_lines[i]:-}" ] \
-        && [ "${fr8_add_lines[i]}" != "${fr8_add_lines[0]}" ]; then
-        fr8_bad="${fr8_bad}${FR8_LOOP_FILES[$i]#"$ROOT"/}: '**Add**' bullet differs from ${FR8_LOOP_FILES[0]#"$ROOT"/} — not byte-identical; "
-    fi
-done
+# Claim 2 used to live here: six named phrases inside each of the three fix loops' own
+# "## Protocol Deviations" span, scoped so a clause relocated out of the span (while staying
+# in the file) reddened. Retired with the three loops themselves — their byte-identical
+# "**Add** an entry" clause is gone, and its replacement content (the dropped-findings write
+# obligation and the Setup paste step) is pinned by its own dedicated assertions below,
+# against the commands that now own it.
 
 if [ -z "$fr8_bad" ]; then
-    pass "the ledger-class exemption is stated at both full-statement sites and resolves nowhere else, the entry-format block ships its three field/heading names, and all three fix loops carry the six-obligation drop clause byte-identically inside their own Protocol Deviations span"
+    pass "the ledger-class exemption is stated at both full-statement sites and resolves nowhere else, and the entry-format block ships its three field/heading names"
 else
-    fail "the ledger-class exemption is stated at both full-statement sites and resolves nowhere else, the entry-format block ships its three field/heading names, and all three fix loops carry the six-obligation drop clause byte-identically inside their own Protocol Deviations span" "$fr8_bad"
+    fail "the ledger-class exemption is stated at both full-statement sites and resolves nowhere else, and the entry-format block ships its three field/heading names" "$fr8_bad"
 fi
 
 # === The /ticket description bound and the planning-first read path ========================
@@ -4893,11 +4838,11 @@ else
     fail "/research's AC-assessment section carries its four verdicts, three decision markers, citation and no-self-drop rules and three fit verdicts, and /design and /review-design both consume it" "$de_bad"
 fi
 
-echo "== D-c: CLAUDE.md carries the planning-first read path with its carve-outs =="
+echo "== D-c: orchestration/SKILL.md carries the planning-first read path with its carve-outs =="
 
 dc_bad=""
-if [ ! -f "$CLAUDE_MD" ]; then
-    dc_bad="CLAUDE.md does not resolve; "
+if [ ! -f "$ORCHESTRATION" ]; then
+    dc_bad="orchestration/SKILL.md does not resolve; "
 else
     DC_START='## Read `planning/` first, call the tracker second'
     DC_END='**Usage Instructions:**'
@@ -4907,10 +4852,10 @@ else
     # reproduced: renaming the terminator left the range running to EOF and D-c still passed,
     # so every clause check below was satisfied from a span that was no longer the section.
     if ! awk -v s="$DC_START" -v e="$DC_END" \
-        'index($0,s){f=1; next} f && index($0,e){found=1; exit} END{exit !found}' "$CLAUDE_MD"; then
+        'index($0,s){f=1; next} f && index($0,e){found=1; exit} END{exit !found}' "$ORCHESTRATION"; then
         dc_bad="${dc_bad}section terminator '$DC_END' does not occur after the heading — the span would silently widen to EOF; "
     else
-        dc_span=$(awk -v s="$DC_START" -v e="$DC_END" 'index($0,s){f=1} f && index($0,e){exit} f' "$CLAUDE_MD")
+        dc_span=$(awk -v s="$DC_START" -v e="$DC_END" 'index($0,s){f=1} f && index($0,e){exit} f' "$ORCHESTRATION")
     fi
 
     if [ -n "$dc_bad" ]; then
@@ -4944,8 +4889,8 @@ else
         # The read-path change must not have widened into a write-path change. Both Critical
         # Rules it promises to leave intact are asserted at their own sites, not inside the
         # span — the span only restates them.
-        $GREP -qF 'Never bypass projctl' "$CLAUDE_MD" \
-            || dc_bad="${dc_bad}the 'Never bypass projctl' rule is gone from CLAUDE.md; "
+        $GREP -qF 'Never bypass projctl' "$ORCHESTRATION" \
+            || dc_bad="${dc_bad}the 'Never bypass projctl' rule is gone from orchestration/SKILL.md; "
         $GREP -qF 'Always use `/ticket` for any issue creation or weight mutation' "$CLAUDE_MD" \
             || dc_bad="${dc_bad}the '/ticket' issue-creation rule is gone from CLAUDE.md; "
         printf '%s\n' "$dc_span" | $GREP -qF 'Every write still goes through `projctl`' \
@@ -4954,9 +4899,9 @@ else
 fi
 
 if [ -z "$dc_bad" ]; then
-    pass "CLAUDE.md's planning-first section carries all five clauses, the explicit-invocation carve-out names its three mandated-call sites, and both write-path Critical Rules are intact"
+    pass "orchestration/SKILL.md's planning-first section carries all five clauses, the explicit-invocation carve-out names its three mandated-call sites, and both write-path Critical Rules are intact"
 else
-    fail "CLAUDE.md's planning-first section carries all five clauses, the explicit-invocation carve-out names its three mandated-call sites, and both write-path Critical Rules are intact" "$dc_bad"
+    fail "orchestration/SKILL.md's planning-first section carries all five clauses, the explicit-invocation carve-out names its three mandated-call sites, and both write-path Critical Rules are intact" "$dc_bad"
 fi
 
 # === The self-authored requirement and the §3-is-not-a-clearance clause (mechanism-
@@ -5054,6 +4999,12 @@ else
     df_mandate_line=$($GREP -m1 -F 'Every provider prompt must include' "$DF_CODE_DOC")
     if [ -z "$df_mandate_line" ] || ! printf '%s' "$df_mandate_line" | $GREP -qF 'Review Scope'; then
         df_bad="${df_bad}commands/review-code.md's must-include enumeration ('$df_mandate_line') no longer names the Review Scope section — FR-7's delivery mandate is trimmed, reopening the code-side delivery gap; "
+    fi
+    # M5 (bounded-correction code review): the enumeration said "the ledger" when ## Setup now
+    # describes two — the observed-failure ledger and the dropped-findings ledger. Name both,
+    # so dropping either from a provider prompt is visible here, not only in Setup's own prose.
+    if [ -z "$df_mandate_line" ] || ! printf '%s' "$df_mandate_line" | $GREP -qF 'dropped-findings ledger'; then
+        df_bad="${df_bad}commands/review-code.md's must-include enumeration ('$df_mandate_line') does not name the dropped-findings ledger alongside the observed-failure ledger; "
     fi
 fi
 
@@ -5311,7 +5262,7 @@ else
     fail "$PG4_MSG" "$pg4_bad"
 fi
 
-echo "== Subject tags: the rule exists and both callers read it =="
+echo "== Subject tags: the rule exists and its one surviving caller reads it =="
 
 # planning/genai-automations/status-line-tags/code-review.md, finding V5 (CONFIRMED by both
 # §5 adjudicators). The first version of this block carried six prose greps over the rule's
@@ -5321,11 +5272,14 @@ echo "== Subject tags: the rule exists and both callers read it =="
 # appending "Both are advisory: a tag of any length is acceptable…" voided the ceiling, the
 # no-new-tag clause and both kinds and left it green. It pinned text, not meaning.
 #
-# So: two single-fact checks, and deliberately no more — the rule exists, and both declared
-# callers read it. What being wrong costs is that a line prints unaddressed and the operator
+# So: two single-fact checks, and deliberately no more — the rule exists, and its declared
+# caller reads it. What being wrong costs is that a line prints unaddressed and the operator
 # asks which work it belongs to, which is what already happened twice. Mechanism stays
-# proportional to that. The sweep below is the one exception, and it earns its place by
-# catching something the two facts cannot: a NEW untagged exit.
+# proportional to that.
+#
+# bounded-correction deleted the sweep that used to follow this block — "Subject tags: every
+# printed loop-exit block carries exactly one, on its first line" graded the fix loops' and
+# /review-iterate's printed exit templates, a population that no longer exists.
 ST_SRC="$CLAUDE/skills/domains/communication/SKILL.md"
 ST_ANCHOR='## Every Output Block Names Its Subject'
 st_bad=""
@@ -5341,109 +5295,468 @@ fi
 # Read of communication/SKILL.md, so each fragment's in-band definition is the only resolvable
 # one there. That is why these are pointers AND restatements, and why the two must agree.
 ST_DEF='the issue-folder leaf name where one resolves, carried verbatim and never re-derived, otherwise the subject in one to three words'
-for st_ptr in "$CLAUDE/skills/workflows/round-verdict/SKILL.md" "$CLAUDE/skills/workflows/fix-loop-round/SKILL.md"; do
+# bounded-correction deleted fix-loop-round/SKILL.md, the subject-tag rule's second declared
+# caller; round-verdict/SKILL.md is the one that survives.
+for st_ptr in "$CLAUDE/skills/workflows/round-verdict/SKILL.md"; do
     [ -s "$st_ptr" ] || { st_bad="${st_bad}${st_ptr#"$CLAUDE"/} is missing or empty; "; continue; }
-    # The fragments cite the heading as quoted text, so strip the ATX prefix before matching.
+    # The fragment cites the heading as quoted text, so strip the ATX prefix before matching.
     $GREP -qF "${ST_ANCHOR#\#\# }" "$st_ptr" \
         || st_bad="${st_bad}${st_ptr#"$CLAUDE"/} no longer points at the subject-tag rule; "
-    # Literal equality, not a prose-meaning grep: this definition is a mirror across three
+    # Literal equality, not a prose-meaning grep: this definition is a mirror across two
     # files and it had already drifted once — both fragments carried the word bound without
     # the rest. A mirrored literal is the one thing this corpus does pin byte-for-byte.
     $GREP -qF "$ST_DEF" "$st_ptr" \
         || st_bad="${st_bad}${st_ptr#"$CLAUDE"/}'s in-band tag definition differs from the owner's — a command that reads only this fragment would resolve the tag differently; "
 done
 $GREP -qF "$ST_DEF" "$ST_SRC" \
-    || st_bad="${st_bad}communication/SKILL.md no longer states the tag definition both fragments mirror; "
+    || st_bad="${st_bad}communication/SKILL.md no longer states the tag definition the fragment mirrors; "
 
 if [ -z "$st_bad" ]; then
-    pass "the subject-tag rule exists with a non-empty body, and both declared callers point at it and mirror its definition verbatim"
+    pass "the subject-tag rule exists with a non-empty body, and its declared caller points at it and mirrors its definition verbatim"
 else
-    fail "the subject-tag rule exists with a non-empty body, and both declared callers point at it and mirror its definition verbatim" "$st_bad"
+    fail "the subject-tag rule exists with a non-empty body, and its declared caller points at it and mirrors its definition verbatim" "$st_bad"
 fi
 
-echo "== Subject tags: every printed loop-exit block carries exactly one, on its first line =="
+# =============================================================================
+# bounded-correction: eight new assertions for the deletion of the three fix loops,
+# /review-iterate and fix-loop-round/SKILL.md, the rehoming of their surviving content,
+# and the /design consistency pass.
+# =============================================================================
 
-# The negative half, and the only assertion here that catches an addition rather than a deletion.
-#
-# Three triggers were tried and measured before this one. A literal file list plus five literal
-# openers reported clean over nine untagged blocks inside its own four files. Widening to a
-# stop-word vocabulary (paused|complete:|failed after|…) still missed `Loop halted — budget
-# exhausted` and `Final re-review:` — a closed list in a third spelling. Grading every plain
-# fence across all 31 commands flagged 57 blocks, most of them invocation examples and log-line
-# formats the rule exempts, so it over-fired as badly as the others under-fired.
-#
-# What that measurement establishes is finding H5: the rule's population is open-ended and NOT
-# mechanically derivable, because "is this printed output or an example?" is a judgement. So the
-# sweep is scoped to the one population where the answer is structural and the operator-facing
-# cost is highest — the fix loops' and /review-iterate's printed exit templates: a plain fence,
-# no language tag, not a `Read` pointer, not an invocation line. 24 such blocks today, all
-# tagged, zero false positives. Everything outside that scope is behavioural, and the recovery
-# is the operator asking which work a line belongs to — the cost already priced above.
-#
-# The file set is derived, not listed: /active was committed mid-review, proving a literal list
-# goes stale within the hour.
-st_sweep_bad=""
-st_files=$(find "$CLAUDE/commands" -maxdepth 1 -type f \( -name 'review-*-fix-loop.md' -o -name 'review-iterate.md' \) | sort)
-st_n_files=$(printf '%s\n' "$st_files" | $GREP -c . || true)
-if [ "$st_n_files" -eq 0 ]; then
-    st_sweep_bad="0 loop-exit command files found — the sweep ran over nothing; "
+# =============================================================================
+# request-provenance: one assertion for the single owner of the request-composition rule.
+# =============================================================================
+
+# A provider grades against the document the request carries, so a fact summarised away or stated
+# from inference is invisible to every slot at once — measured twice at the cost of a round each.
+# The rule has one owner and five consumers; the previous form pinned two prose copies by a slogan
+# and greened on the rule's own revocation, so every conjunct below is operative content and the
+# body is extracted before matching, never grepped whole-file.
+echo "== Request provenance: review-setup owns the rule, and every consumer points at it =="
+rp_bad=""
+RP_OWNER="$CLAUDE/skills/workflows/review-setup/SKILL.md"
+RP_ANCHOR='## Request provenance — every composed section comes from the artifact, never from your reading of it'
+RP_READERS="review-code review-design review-fix review-mr review-spec"
+
+rp_body=$(extract-section "$RP_OWNER" "$RP_ANCHOR" 2>&1)
+rp_rc=$?
+if [ "$rp_rc" -ne 0 ] || [ -z "$rp_body" ]; then
+    rp_bad="${rp_bad}extract-section on review-setup/SKILL.md '$RP_ANCHOR' failed or returned an empty body (rc=$rp_rc): $rp_body; "
 else
-    st_graded=0
-    while IFS= read -r st_f; do
-        [ -n "$st_f" ] || continue
-        # Per fence: grade the first non-empty body line, and forbid a tag on any later line —
-        # the rule says later lines inherit, so a second tag is the per-line tagging it bars.
-        st_out=$(awk '
-            function strip(s) { sub(/^[[:space:]]*"?/, "", s); return s }
-            # One fence state. The language is recorded when the fence OPENS; a closing line
-            # never carries one, so a two-rule toggle reads every close as a new plain fence —
-            # which is what the first version of this walker did, flooding on prose.
-            !inf && /^[[:space:]]*(```|~~~)/ {
-                inf = 1; first = 1
-                lang = ($0 ~ /^[[:space:]]*(```|~~~)[A-Za-z0-9]/) ? 1 : 0
-                next
-            }
-            inf && /^[[:space:]]*(```|~~~)[[:space:]]*$/ { inf = 0; next }
-            !inf || lang { next }
-            /^[[:space:]]*$/ { next }
-            {
-                line = strip($0)
-                if (first) {
-                    first = 0
-                    if (line ~ /^Read /) { lang = 1; next }    # a Read pointer is not output
-                    # An invocation example is a bare slash command, optionally with args. A
-                    # terminal stop may ALSO start with a slash (`/review-iterate paused — …`),
-                    # so the em dash separates them: probing showed a bare `^\/` filter
-                    # exempted every /review-iterate pause stop from its own sweep.
-                    if (line ~ /^\/[a-z-]+/ && line !~ / — /) { lang = 1; next }
-                    graded++
-                    if (line !~ /^\[<tag>\]/) print "untagged first line: " line
-                } else if (line ~ /^\[<tag>\]/) {
-                    print "tag on a later line (the rule says later lines inherit): " line
-                }
-            }
-            END { printf "GRADED=%d\n", graded }
-        ' "$st_f")
-        st_graded=$(( st_graded + $(printf '%s\n' "$st_out" | sed -n 's/^GRADED=//p') ))
-        st_hits=$(printf '%s\n' "$st_out" | $GREP -v '^GRADED=' || true)
-        [ -z "$st_hits" ] \
-            || st_sweep_bad="${st_sweep_bad}${st_f#"$CLAUDE"/}: $(printf '%s' "$st_hits" | tr '\n' '|'); "
-        # Inline blockers are prose, not fenced templates, and three of them print a terminal stop.
-        st_inline=$($GREP -o 'surface a blocker: "[^"]*"' "$st_f" | $GREP -v 'surface a blocker: "\[<tag>\]' || true)
-        [ -z "$st_inline" ] \
-            || st_sweep_bad="${st_sweep_bad}${st_f#"$CLAUDE"/}: untagged inline blocker: $(printf '%s' "$st_inline" | tr '\n' '|'); "
-    done <<EOF
-$st_files
-EOF
-    # F5-style positive control: a trigger that matches nothing reads identically to a clean corpus.
-    [ "${st_graded:-0}" -gt 0 ] \
-        || st_sweep_bad="${st_sweep_bad}the fence walker graded 0 blocks across $st_n_files file(s) — the sweep matched nothing; "
+    # Each literal is content the rule would lose if it were weakened, not a label restating its
+    # title: the fallback chain, the per-section scope, and the named extraction command. A pin on
+    # the title alone survived inversion, deletion of the fallback, and outright revocation.
+    while IFS='|' read -r rp_what rp_lit; do
+        [ -n "$rp_lit" ] || continue
+        n=$(printf '%s\n' "$rp_body" | $GREP -coF "$rp_lit")
+        [ "$n" -ge 1 ] \
+            || rp_bad="${rp_bad}review-setup/SKILL.md's provenance section no longer states $rp_what; "
+    done <<'RP_CONJUNCTS'
+the design §3 source|§3 Functional Requirements, Non-Functional Requirements and Constraints
+the ticket fallback|the ticket's Scope and Acceptance Criteria
+the ledger fallback|the observed-failure ledger entry's `**Proposed resolution**` block
+the no-source outcome|the request says no authoritative source exists
+that the rule binds every composed section|every section of a provider request the orchestrator composes, not only one
+that an asserted fact is composed material too|A fact you assert about the subject is composed material too
+the named extraction command|extract-section <design> '## 3. Implementation Context'
+RP_CONJUNCTS
 fi
 
-if [ -z "$st_sweep_bad" ]; then
-    pass "all $st_graded printed exit block(s) across $st_n_files derived loop-exit command file(s) carry exactly one subject tag, on the first line, and every inline blocker carries one"
+# The owner is worthless if a consumer stops reading it, and a surviving inline copy would let a
+# consumer drift from the owner silently — which is the defect the hoist removed.
+for cmd in $RP_READERS; do
+    f="$CLAUDE/commands/$cmd.md"
+    [ -s "$f" ] || { rp_bad="${rp_bad}commands/$cmd.md is missing or empty; "; continue; }
+    $GREP -qF 'review-setup/SKILL.md' "$f" \
+        || rp_bad="${rp_bad}$cmd.md no longer reads review-setup/SKILL.md, so the provenance rule does not reach it; "
+    $GREP -qF 'never from your reading of it' "$f" \
+        && rp_bad="${rp_bad}$cmd.md carries an inline copy of the provenance rule — it belongs to review-setup/SKILL.md alone; "
+done
+
+if [ -z "$rp_bad" ]; then
+    pass "review-setup/SKILL.md states the request-composition rule with its full fallback chain, and all five review commands read it with no inline copy"
 else
-    fail "every printed loop-exit block carries exactly one subject tag, on its first line" "$st_sweep_bad"
+    fail "review-setup/SKILL.md states the request-composition rule with its full fallback chain, and all five review commands read it with no inline copy" "$rp_bad"
+fi
+
+echo "== bounded-correction: CLAUDE.md's Exception bullet names /fix-mr alone, and no deleted command name survives =="
+
+bc1_bad=""
+cr_body=$(extract-section "$CLAUDE/CLAUDE.md" "## Critical Rules" 2>/dev/null)
+if [ -z "$cr_body" ]; then
+    bc1_bad="${bc1_bad}extract-section found no '## Critical Rules' body in CLAUDE.md — extraction broken; "
+else
+    exc_line=$(printf '%s\n' "$cr_body" | $GREP -m1 -F '**Exception:**')
+    if [ -z "$exc_line" ]; then
+        bc1_bad="${bc1_bad}CLAUDE.md's Critical Rules carries no '**Exception:**' bullet; "
+    else
+        printf '%s' "$exc_line" | $GREP -qF '/fix-mr' \
+            || bc1_bad="${bc1_bad}the Exception bullet no longer names /fix-mr; "
+        for dead in '/review-code-fix-loop' '/review-design-fix-loop' '/review-article-fix-loop' '/review-iterate'; do
+            printf '%s' "$exc_line" | $GREP -qF "$dead" \
+                && bc1_bad="${bc1_bad}the Exception bullet still names the deleted $dead; "
+        done
+    fi
+fi
+# The deletion's own completeness gate: none of the five deleted artefacts' names may resolve
+# anywhere under platforms/claude/ — scoped there and not to T1_ROOTS, since platforms/kimi/'s
+# mirror of regression-test/SKILL.md keeps two of these names by design (see this suite's
+# own Constraints) and would false-red a dual-root scan.
+dead_hits=$($GREP -rlE 'review-code-fix-loop|review-design-fix-loop|review-article-fix-loop|review-iterate|fix-loop-round|fix.loop' --include='*.md' "$CLAUDE" 2>/dev/null | sort -u)
+[ -z "$dead_hits" ] \
+    || bc1_bad="${bc1_bad}a deleted artefact's name still resolves under platforms/claude/: $(printf '%s' "$dead_hits" | tr '\n' ' '); "
+
+if [ -z "$bc1_bad" ]; then
+    pass "CLAUDE.md's Exception bullet names /fix-mr alone, and no deleted command name resolves anywhere under platforms/claude/"
+else
+    fail "CLAUDE.md's Exception bullet names /fix-mr alone, and no deleted command name resolves anywhere under platforms/claude/" "$bc1_bad"
+fi
+
+echo "== bounded-correction: fix-pass/SKILL.md is reachable from the three surviving review commands =="
+
+bc2_bad=""
+FIXPASS="$CLAUDE/skills/workflows/fix-pass/SKILL.md"
+if [ ! -s "$FIXPASS" ]; then
+    bc2_bad="${bc2_bad}fix-pass/SKILL.md is missing or empty; "
+else
+    for cmd in review-code review-design review-article; do
+        $GREP -qF "$cmd" "$FIXPASS" \
+            || bc2_bad="${bc2_bad}fix-pass/SKILL.md's description does not name $cmd as a reader; "
+    done
+fi
+# Each of the three fix-route sections carries its own Read pointer, matched under the heading
+# that file actually has — review-code.md and its review-design counterpart use "## After Resolving CHANGES
+# REQUESTED Findings", review-article.md uses "## After Resolving Findings". A rewrite that
+# assumes one uniform heading name across all three fails rather than silently matching nothing.
+for cmd in review-code review-design review-article; do
+    f="$CLAUDE/commands/$cmd.md"
+    case "$cmd" in
+        review-article) heading='## After Resolving Findings' ;;
+        *)               heading='## After Resolving CHANGES REQUESTED Findings' ;;
+    esac
+    section=$(extract-section "$f" "$heading" 2>/dev/null)
+    if [ -z "$section" ]; then
+        bc2_bad="${bc2_bad}$cmd.md: '$heading' did not extract; "
+        continue
+    fi
+    printf '%s\n' "$section" | $GREP -qF 'Read ~/.claude/skills/workflows/fix-pass/SKILL.md' \
+        || bc2_bad="${bc2_bad}$cmd.md's '$heading' section does not read fix-pass/SKILL.md; "
+done
+# Declared-reader-list vs actual-pointer-holder agreement: the condition that self-adjusts and
+# passes silently with the skill orphaned if nothing checks it.
+n_readers=$($GREP -rl 'Read ~/.claude/skills/workflows/fix-pass/SKILL.md' --include='*.md' "$CLAUDE" | wc -l | tr -d ' ')
+[ "$n_readers" -eq 3 ] \
+    || bc2_bad="${bc2_bad}fix-pass/SKILL.md has $n_readers Read-pointer holder(s) under platforms/claude/, want exactly 3; "
+
+if [ -z "$bc2_bad" ]; then
+    pass "fix-pass/SKILL.md's declared readers and its three actual Read-pointer holders agree, each matched under its own file's fix-route heading"
+else
+    fail "fix-pass/SKILL.md's declared readers and its three actual Read-pointer holders agree, each matched under its own file's fix-route heading" "$bc2_bad"
+fi
+
+echo "== bounded-correction: the dropped-findings write runs on every outcome, and review-design.md's revision-bump close path =="
+
+bc3_bad=""
+for cmd in review-code review-design; do
+    f="$CLAUDE/commands/$cmd.md"
+
+    # H3: the write obligation must sit where every outcome reaches it. The fix-route section
+    # below only opens on CHANGES REQUESTED, so a write obligation living there never runs on a
+    # pass that returns APPROVED despite adjudication refuting or splitting a finding in the same round —
+    # that is exactly what the prior location missed.
+    actions_section=$(extract-section "$f" '## Actions' 2>/dev/null)
+    if [ -z "$actions_section" ]; then
+        bc3_bad="${bc3_bad}$cmd.md: '## Actions' did not extract; "
+    else
+        printf '%s\n' "$actions_section" | $GREP -qF 'dropped-findings.md' \
+            || bc3_bad="${bc3_bad}$cmd.md's ## Actions does not record what this review dropped — an APPROVED pass with a refuted or split finding would never write it; "
+        printf '%s\n' "$actions_section" | $GREP -qF 'No findings dropped' \
+            || bc3_bad="${bc3_bad}$cmd.md's ## Actions does not state the No-findings-dropped entry form; "
+        printf '%s\n' "$actions_section" | $GREP -qiF 'on every outcome' \
+            || bc3_bad="${bc3_bad}$cmd.md's ## Actions does not state that the write runs on every outcome, not only CHANGES REQUESTED; "
+    fi
+
+    section=$(extract-section "$f" '## After Resolving CHANGES REQUESTED Findings' 2>/dev/null)
+    if [ -z "$section" ]; then
+        bc3_bad="${bc3_bad}$cmd.md: '## After Resolving CHANGES REQUESTED Findings' did not extract; "
+        continue
+    fi
+    # Regression guard for H3 itself: the fix-route section must not carry its own copy of the
+    # write instruction — that duplicate is the unreachable-on-APPROVED location this finding
+    # corrects. A pointer back to ## Actions (which still names dropped-findings.md in prose) is
+    # fine; a second "Add an entry to ..." instruction is the regression.
+    printf '%s\n' "$section" | $GREP -qF 'Add an entry to `<issue-folder>/dropped-findings.md`' \
+        && bc3_bad="${bc3_bad}$cmd.md's fix-route section still instructs writing the dropped-findings entry itself — the write must live only in ## Actions, reached on every outcome; "
+    if [ "$cmd" = review-design ]; then
+        printf '%s\n' "$section" | $GREP -qiF 're-check the open-questions gate' \
+            || bc3_bad="${bc3_bad}review-design.md's fix-route section does not re-check the open-questions gate before closing; "
+        printf '%s\n' "$section" | $GREP -qF 'Read ~/.claude/skills/workflows/design-revision-bump/SKILL.md' \
+            || bc3_bad="${bc3_bad}review-design.md's fix-route section does not read design-revision-bump/SKILL.md; "
+        printf '%s\n' "$section" | $GREP -qF 'edit `**Status:**` to `Approved`' \
+            || bc3_bad="${bc3_bad}review-design.md's fix-route section does not state the Status: Approved write; "
+        printf '%s\n' "$section" | $GREP -qF '**Approved:**' \
+            || bc3_bad="${bc3_bad}review-design.md's fix-route section does not state the Approved: date write; "
+    fi
+done
+# review-article.md owns no dropped-findings write — only review-code.md and its review-design
+# counterpart do, per the decision that split this write by command — and no deleted file may hold it either. review-article.md has
+# no '## Actions' heading at all (its own fix route is '## After Resolving Findings'), so this
+# is a whole-file check rather than a section-scoped one: there is no section it could have
+# been correctly misplaced into, only one it should never appear in at all.
+$GREP -qF 'dropped-findings.md' "$CLAUDE/commands/review-article.md" \
+    && bc3_bad="${bc3_bad}review-article.md carries a dropped-findings write obligation it was not given; "
+
+if [ -z "$bc3_bad" ]; then
+    pass "the dropped-findings write sits in review-code.md's and review-design.md's Actions section, reached on every outcome, with no duplicate left in the CHANGES REQUESTED-only fix-route section, and review-design.md's close path states the revision bump, the open-questions re-check and both design.md header writes"
+else
+    fail "the dropped-findings write sits in review-code.md's and review-design.md's Actions section, reached on every outcome, with no duplicate left in the CHANGES REQUESTED-only fix-route section, and review-design.md's close path states the revision bump, the open-questions re-check and both design.md header writes" "$bc3_bad"
+fi
+
+echo "== bounded-correction: the dropped-findings ledger reaches every provider, not Claude alone =="
+
+bc4_bad=""
+# H1: the ledger must route to Codex and Kimi, not only the Claude reviewer prompt. Both of
+# those backends read only the shared review-request document (agent_flow/prompting.py ->
+# build_review_prompt() embeds its whole raw_markdown), so the template must carry a section
+# for it, mirroring the Observed-Failure Ledger it already carries one for.
+RRT="$CLAUDE/skills/workflows/planning/REVIEW-REQUEST-TEMPLATE.md"
+rrt_df_section=$(extract-section "$RRT" '## Dropped Findings Ledger' 2>/dev/null)
+if [ -z "$rrt_df_section" ]; then
+    bc4_bad="${bc4_bad}REVIEW-REQUEST-TEMPLATE.md carries no '## Dropped Findings Ledger' section, so Codex and Kimi never receive it; "
+else
+    printf '%s\n' "$rrt_df_section" | $GREP -qF '~~~markdown' \
+        || bc4_bad="${bc4_bad}REVIEW-REQUEST-TEMPLATE.md's Dropped Findings Ledger section has no ~~~markdown paste fence; "
+    printf '%s\n' "$rrt_df_section" | $GREP -qF 'dropped-findings.md' \
+        || bc4_bad="${bc4_bad}REVIEW-REQUEST-TEMPLATE.md's Dropped Findings Ledger section does not name dropped-findings.md; "
+fi
+
+for cmd in review-code review-design; do
+    f="$CLAUDE/commands/$cmd.md"
+    section=$(extract-section "$f" '## Setup' 2>/dev/null)
+    if [ -z "$section" ]; then
+        bc4_bad="${bc4_bad}$cmd.md: '## Setup' did not extract; "
+        continue
+    fi
+    # M1/M2: scope every check to the dropped-findings paragraph itself, not the whole Setup
+    # section. ~~~markdown and the ledger filename both recur in review-code.md's sibling
+    # Observed-Failure paragraph and its own "Ledger for Codex" bullet, so a section-wide grep
+    # for either stays green with the dropped-findings paragraph deleted outright.
+    df_para=$(printf '%s\n' "$section" | awk '/\*\*The dropped-findings ledger\*\*/,/^$/')
+    if [ -z "$df_para" ]; then
+        bc4_bad="${bc4_bad}$cmd.md's Setup carries no dropped-findings-ledger paragraph; "
+    else
+        printf '%s\n' "$df_para" | $GREP -qF 'dropped-findings.md' \
+            || bc4_bad="${bc4_bad}$cmd.md's Setup dropped-findings paragraph does not name dropped-findings.md; "
+        printf '%s\n' "$df_para" | $GREP -qF '~~~markdown' \
+            || bc4_bad="${bc4_bad}$cmd.md's Setup does not paste the dropped-findings ledger into a ~~~markdown fence; "
+        printf '%s\n' "$df_para" | $GREP -qiF 'every provider prompt' \
+            || bc4_bad="${bc4_bad}$cmd.md's Setup dropped-findings paragraph still delivers to Claude's prompt alone, not every provider prompt; "
+        printf '%s\n' "$df_para" | $GREP -qiF 'never read by an agent' \
+            || bc4_bad="${bc4_bad}$cmd.md's Setup does not state the never-Read-by-an-agent prohibition; "
+        printf '%s\n' "$df_para" | $GREP -qiF 'stating its absence explicitly' \
+            || bc4_bad="${bc4_bad}$cmd.md's Setup does not state the absence statement; "
+        printf '%s\n' "$df_para" | $GREP -qiF 'not raised again unless this pass holds new evidence' \
+            || bc4_bad="${bc4_bad}$cmd.md's Setup does not state the no-reraise sentence; "
+    fi
+    # H1: the Codex/Kimi routing bullet, scoped the same way — this is what gets the ledger
+    # from the Claude-only paste above into the shared request document the other two read.
+    # Anchored on "Ledger for Codex" alone, not "...and Kimi" — an anchor that itself contains
+    # the word the inner check tests for would make that check unreachable dead code: renaming
+    # the bullet's title to drop "and Kimi" breaks the anchor before the inner grep ever runs,
+    # instead of landing on the "does not name Kimi" message it should produce.
+    df_codex_para=$(printf '%s\n' "$section" | awk '/\*\*Ledger for Codex/,/^$/')
+    if [ -z "$df_codex_para" ]; then
+        bc4_bad="${bc4_bad}$cmd.md's Setup has no Codex/Kimi routing bullet for the dropped-findings ledger; "
+    else
+        printf '%s\n' "$df_codex_para" | $GREP -qF '## Dropped Findings Ledger' \
+            || bc4_bad="${bc4_bad}$cmd.md's Codex/Kimi routing bullet does not populate the request's Dropped Findings Ledger section; "
+        printf '%s\n' "$df_codex_para" | $GREP -qF 'Kimi' \
+            || bc4_bad="${bc4_bad}$cmd.md's Codex/Kimi routing bullet does not name Kimi; "
+    fi
+done
+$GREP -qF "written by \`/review-code\`'s and \`/review-design\`'s \`## Actions\`" "$PLANNING_SKILL" \
+    || bc4_bad="${bc4_bad}planning/SKILL.md's dropped-findings.md row does not name the new writer location; "
+$GREP -qiF 'pasted whole into every provider prompt' "$CLAUDE/skills/workflows/planning/SKILL.md" \
+    || bc4_bad="${bc4_bad}planning/SKILL.md's dropped-findings.md row still restricts delivery to Claude reviewers rather than every provider prompt; "
+
+if [ -z "$bc4_bad" ]; then
+    pass "the dropped-findings ledger reaches every provider prompt: review-code.md's and review-design.md's Setup sections paste it for Claude and route it to Codex and Kimi via the shared request document, the template carries the section, and planning/SKILL.md names the same reach"
+else
+    fail "the dropped-findings ledger reaches every provider prompt: review-code.md's and review-design.md's Setup sections paste it for Claude and route it to Codex and Kimi via the shared request document, the template carries the section, and planning/SKILL.md names the same reach" "$bc4_bad"
+fi
+
+echo "== bounded-correction: the /design consistency pass between Step 3 and Step 4 =="
+
+bc5_bad=""
+DESIGN_CMD2="$CLAUDE/commands/design.md"
+step3b_section=$(extract-section "$DESIGN_CMD2" '### Step 3b: Reconcile the brief against the record (blocking gate)' 2>&1)
+step3b_rc=$?
+if [ "$step3b_rc" -ne 0 ] || [ -z "$step3b_section" ]; then
+    bc5_bad="${bc5_bad}design.md's Step 3b did not extract or is empty (rc=$step3b_rc); "
+else
+    BC5_LIT='Reconcile the three inputs in the turn that reaches this step, and end the turn on the question below'
+    n_lit=$(printf '%s\n' "$step3b_section" | $GREP -oF "$BC5_LIT" | wc -l | tr -d ' ')
+    [ "$n_lit" -eq 1 ] \
+        || bc5_bad="${bc5_bad}Step 3b's reconciliation-and-turn-binding literal occurs $n_lit time(s) in its own section, want exactly 1; "
+    printf '%s\n' "$step3b_section" | $GREP -qF 'Proceed on this brief?' \
+        || bc5_bad="${bc5_bad}Step 3b does not print the no-disagreement question ('Proceed on this brief?'); "
+    printf '%s\n' "$step3b_section" | $GREP -qiF 'ask the user which reading governs' \
+        || bc5_bad="${bc5_bad}Step 3b does not ask the user which reading governs on a disagreement; "
+fi
+# Order: Step 3b must sit between Step 3 and Step 4, not before Step 3 or after Step 4.
+ln3=$($GREP -n '^### Step 3:' "$DESIGN_CMD2" | head -1 | cut -d: -f1)
+ln3b=$($GREP -n '^### Step 3b:' "$DESIGN_CMD2" | head -1 | cut -d: -f1)
+ln4=$($GREP -n '^### Step 4:' "$DESIGN_CMD2" | head -1 | cut -d: -f1)
+if [ -z "$ln3" ] || [ -z "$ln3b" ] || [ -z "$ln4" ]; then
+    bc5_bad="${bc5_bad}one of Step 3 / Step 3b / Step 4 headings is missing from design.md; "
+elif ! { [ "$ln3" -lt "$ln3b" ] && [ "$ln3b" -lt "$ln4" ]; }; then
+    bc5_bad="${bc5_bad}design.md's steps are not ordered 3 < 3b < 4 (found lines $ln3, $ln3b, $ln4); "
+fi
+# Absence half: the literal resolves to the /design command's own file and nowhere else under platforms/claude/.
+bc5_files=$($GREP -rlF "Reconcile the three inputs in the turn that reaches this step" --include='*.md' "$CLAUDE" 2>/dev/null | sort -u)
+[ "$bc5_files" = "$DESIGN_CMD2" ] \
+    || bc5_bad="${bc5_bad}the reconciliation literal resolves outside design.md: $(printf '%s' "$bc5_files" | tr '\n' ' '); "
+
+if [ -z "$bc5_bad" ]; then
+    pass "design.md's Step 3b reconciles the Q&A decision, the on-disk Clarifications record and the design consequence, binds itself to the turn that reaches it, and ends on a user-answered question"
+else
+    fail "design.md's Step 3b reconciles the Q&A decision, the on-disk Clarifications record and the design consequence, binds itself to the turn that reaches it, and ends on a user-answered question" "$bc5_bad"
+fi
+
+echo "== bounded-correction: design-revision-bump/SKILL.md is reachable, and gates on no condition its caller cannot set =="
+
+bc6_bad=""
+DRB="$CLAUDE/skills/workflows/design-revision-bump/SKILL.md"
+if [ ! -s "$DRB" ]; then
+    bc6_bad="${bc6_bad}design-revision-bump/SKILL.md is missing or empty; "
+else
+    desc_line=$($GREP -m1 -E '^description:' "$DRB")
+    printf '%s' "$desc_line" | $GREP -qF 'review-design.md' \
+        || bc6_bad="${bc6_bad}design-revision-bump/SKILL.md's description does not name review-design.md as its caller; "
+    # H2: the skill used to gate on design_modified, a variable only the deleted loops ever
+    # set. The one live caller never sets it, so the skill must carry no such condition — this
+    # reads the body too, not only the description the prior check stopped at.
+    $GREP -qF 'design_modified' "$DRB" \
+        && bc6_bad="${bc6_bad}design-revision-bump/SKILL.md still gates on design_modified, which review-design.md never sets; "
+fi
+n_drb_readers=$($GREP -rl 'Read ~/.claude/skills/workflows/design-revision-bump/SKILL.md' --include='*.md' "$CLAUDE" | wc -l | tr -d ' ')
+[ "$n_drb_readers" -gt 0 ] \
+    || bc6_bad="${bc6_bad}no file under platforms/claude/ holds a Read pointer at design-revision-bump/SKILL.md — it is orphaned; "
+
+# The caller must establish whatever condition the skill states. The skill no longer evaluates
+# a flag of its own, so the condition is structural: the Read pointer must sit inside the
+# Mediums-only close path ("Where the gate passes ... close it without another review pass"),
+# never at the fix-route section's top level where it would run unconditionally on every
+# CHANGES REQUESTED pass, fixed or not.
+RD="$CLAUDE/commands/review-design.md"
+ln_close=$($GREP -nF 'Where the gate passes, and the review carried zero Critical and zero High' "$RD" | head -1 | cut -d: -f1)
+ln_critrule=$($GREP -nF '## Critical Rule' "$RD" | head -1 | cut -d: -f1)
+if [ -z "$ln_close" ] || [ -z "$ln_critrule" ]; then
+    bc6_bad="${bc6_bad}review-design.md's Mediums-only close path or its '## Critical Rule' terminator did not resolve; "
+else
+    rd_close=$(sed -n "${ln_close},${ln_critrule}p" "$RD")
+    printf '%s\n' "$rd_close" | $GREP -qF 'Read ~/.claude/skills/workflows/design-revision-bump/SKILL.md' \
+        || bc6_bad="${bc6_bad}review-design.md reads design-revision-bump/SKILL.md outside the Mediums-only close path that is its only live condition; "
+    # H2's other half: the **Approved:** write must read the bumped revision, not the pre-fix
+    # one — the exact hole this finding names; the prior bc6 read the description line and the
+    # reader count and never reached this sentence.
+    printf '%s\n' "$rd_close" | $GREP -qF 'reading the bumped revision rather than the pre-fix one' \
+        || bc6_bad="${bc6_bad}review-design.md's **Approved:** write in the close path does not state that it reads the bumped revision rather than the pre-fix one; "
+    ln_bump=$(printf '%s\n' "$rd_close" | $GREP -nF 'Read ~/.claude/skills/workflows/design-revision-bump/SKILL.md' | head -1 | cut -d: -f1)
+    ln_approved=$(printf '%s\n' "$rd_close" | $GREP -nF 'reading the bumped revision rather than the pre-fix one' | head -1 | cut -d: -f1)
+    if [ -n "$ln_bump" ] && [ -n "$ln_approved" ] && [ "$ln_bump" -ge "$ln_approved" ]; then
+        bc6_bad="${bc6_bad}review-design.md's **Approved:** write precedes the revision bump in the close path — it would read the pre-fix revision; "
+    fi
+fi
+
+if [ -z "$bc6_bad" ]; then
+    pass "design-revision-bump/SKILL.md's description names a caller that exists, states no condition the caller cannot set, at least one file reads it, and review-design.md's Mediums-only close path invokes it before writing a header that reads the bumped revision"
+else
+    fail "design-revision-bump/SKILL.md's description names a caller that exists, states no condition the caller cannot set, at least one file reads it, and review-design.md's Mediums-only close path invokes it before writing a header that reads the bumped revision" "$bc6_bad"
+fi
+
+echo "== bounded-correction: the two-provider floor binds selection, not only return =="
+
+bc7_bad=""
+PROTO2="$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md"
+wpdnr_body=$(extract-section "$PROTO2" '### When a provider does not return' 2>/dev/null)
+if [ -z "$wpdnr_body" ]; then
+    bc7_bad="${bc7_bad}extract-section found no '### When a provider does not return' body; "
+else
+    printf '%s\n' "$wpdnr_body" | $GREP -qiF 'launches at least two' \
+        || bc7_bad="${bc7_bad}### When a provider does not return does not state a launch minimum naming selection (expected 'launches at least two'); "
+    printf '%s\n' "$wpdnr_body" | $GREP -qF 'Fewer than two slots returned' \
+        || bc7_bad="${bc7_bad}### When a provider does not return lost its 'Fewer than two slots returned' row — the launched-but-failed case needs its own rule too; "
+fi
+wvtc_body=$(extract-section "$PROTO2" '### What verifies the correction' 2>/dev/null)
+if [ -z "$wvtc_body" ]; then
+    bc7_bad="${bc7_bad}extract-section found no '### What verifies the correction' body; "
+else
+    printf '%s\n' "$wvtc_body" | $GREP -qiF 'two providers' \
+        || bc7_bad="${bc7_bad}### What verifies the correction does not state the two-provider minimum on its targeted non-author route; "
+    printf '%s\n' "$wvtc_body" | $GREP -qiF 'never a single slot' \
+        || bc7_bad="${bc7_bad}### What verifies the correction does not rule out a single-slot targeted review; "
+fi
+
+if [ -z "$bc7_bad" ]; then
+    pass "the two-provider floor binds slot selection in both the return-failure section and the verification-route table, not return alone"
+else
+    fail "the two-provider floor binds slot selection in both the return-failure section and the verification-route table, not return alone" "$bc7_bad"
+fi
+
+echo "== bounded-correction: round-verdict's reason table binds each row's evidence to its own Signal cell =="
+
+# The reason table must not admit a row
+# satisfied solely by the fix response's own narration of what it did — that is the
+# per-finding fix report, which a fix pass authors itself and can manufacture. Round 0's bc8
+# greped the whole table for each required phrase and counted rows separately, so the gate,
+# doc-metrics and severity-report phrases could be redistributed among rows while another row
+# carried nothing but the per-finding fix report, and the block still passed. Match each row by
+# its own Signal cell first, then assert that same line's Reads cell — a phrase moved onto a
+# sibling row no longer satisfies the row it was moved off of.
+bc8_bad=""
+RV="$CLAUDE/skills/workflows/round-verdict/SKILL.md"
+rv_table=$(extract-section "$RV" '## What the reason rests on' 2>/dev/null)
+if [ -z "$rv_table" ]; then
+    bc8_bad="${bc8_bad}round-verdict/SKILL.md: '## What the reason rests on' did not extract; "
+else
+    n_rows=$(printf '%s\n' "$rv_table" | $GREP -c '^| ')
+    # header + 3 data rows = 4 lines starting '| ' (the separator '|---|---|' has no space
+    # after its leading pipe, so it never matches this pattern).
+    [ "$n_rows" -eq 4 ] \
+        || bc8_bad="${bc8_bad}the reason table carries $n_rows '| '-prefixed line(s), want 4 (header, 3 rows) — a row was added or removed with nothing checking what it reads from; "
+
+    rv_row1=$(printf '%s\n' "$rv_table" | $GREP -F '| Every fix proven by execution |')
+    if [ -z "$rv_row1" ]; then
+        bc8_bad="${bc8_bad}row 1's Signal cell ('every fix proven by execution') was not found; "
+    else
+        printf '%s' "$rv_row1" | $GREP -qF 'Not a claim in the fix response' \
+            || bc8_bad="${bc8_bad}row 1's own Reads cell no longer excludes the fix response as its own evidence; "
+        printf '%s' "$rv_row1" | $GREP -qF 'a gate that exists and ran' \
+            || bc8_bad="${bc8_bad}row 1's own Reads cell no longer names an executed gate as its evidence; "
+    fi
+
+    rv_row2=$(printf '%s\n' "$rv_table" | $GREP -F '| The fix added mechanism rather than subtracting it |')
+    if [ -z "$rv_row2" ]; then
+        bc8_bad="${bc8_bad}row 2's Signal cell ('the fix added mechanism rather than subtracting it') was not found; "
+    else
+        printf '%s' "$rv_row2" | $GREP -qF 'doc-metrics' \
+            || bc8_bad="${bc8_bad}row 2's own Reads cell no longer names doc-metrics as its evidence; "
+    fi
+
+    rv_row3=$(printf '%s\n' "$rv_table" | $GREP -F '| What remains is Low or advisory |')
+    if [ -z "$rv_row3" ]; then
+        bc8_bad="${bc8_bad}row 3's Signal cell ('what remains is Low or advisory') was not found; "
+    else
+        printf '%s' "$rv_row3" | $GREP -qF "the report's own severity sections" \
+            || bc8_bad="${bc8_bad}row 3's own Reads cell no longer names the review report's own severity sections as its evidence; "
+    fi
+fi
+
+if [ -z "$bc8_bad" ]; then
+    pass "round-verdict/SKILL.md's reason table ships 3 rows, each row's own Reads cell naming executable or review-report evidence rather than the per-finding fix report as its only source"
+else
+    fail "round-verdict/SKILL.md's reason table ships 3 rows, each row's own Reads cell naming executable or review-report evidence rather than the per-finding fix report as its only source" "$bc8_bad"
 fi
 
 echo

@@ -43,6 +43,10 @@ Typical files to pack:
 
 **The observed-failure ledger** (`<issue-folder>/observed-failures.md`, resolved per `~/.claude/skills/workflows/issue-folder-resolve/SKILL.md`) if one exists — mandatory when present, stays orchestrator-read and is pasted whole into every prompt's fence. Agents are instructed to validate its entries and waivers but may not Read it themselves; without it inline they will report a valid, user-approved waiver as a missing test, producing a finding no coder can fix. If it does not exist, say so explicitly in the prompt rather than omitting the topic.
 
+**The dropped-findings ledger** (`<issue-folder>/dropped-findings.md`, resolved per `~/.claude/skills/workflows/issue-folder-resolve/SKILL.md`) if one exists — mandatory when present, stays orchestrator-read and is pasted whole into every provider prompt inside a `~~~markdown` fence, stating its absence explicitly when there is none. Never Read by an agent itself. A finding already recorded there is not raised again unless this pass holds new evidence the entry does not answer.
+
+**Ledger for Codex and Kimi (dropped findings):** Populate the review-request's `## Dropped Findings Ledger` section with the contents of `<issue-folder>/dropped-findings.md` **inside the template's `~~~markdown` fence** — or the literal `No dropped findings exist for this work.` Codex and Kimi both read only this document, through the same `raw_markdown` path the Observed-Failure Ledger above already uses — omitting the section drops the ledger from two of the three provider prompts, which is the gap this bullet exists to close.
+
 **Prior review:** If `planning/<goal>/milestone-XX/issues/<NNN-name>/code-review.md` exists from a previous review cycle, read it. Include it in every agent prompt with the instruction: "A prior review exists. For each finding previously marked CHANGES REQUESTED or REJECTED, verify whether it has been addressed in the current implementation. Re-raise unaddressed findings at their original severity; note addressed ones explicitly."
 
 **Evidence for Codex:** Before writing the provider review-request document, run the project's build and test commands and capture their output (exit codes + last 40 lines). Populate the Evidence section with this data. If the build or tests fail, note this prominently — Codex must factor it into its assessment.
@@ -83,7 +87,7 @@ This skill always writes a **single** file `code-review.md` inside the issue fol
    Read ~/.claude/skills/workflows/review-hard-gate/SKILL.md
    ```
    - **§2's gate for code** — the project's tests, lint, type checks and existing verification suites. Record what ran and what did not.
-   - **Every provider prompt must include** the bundle path and its `lines` count, the two quoted `analysis.md` sections (plus the orchestrator-supplied entry-point existence result when on-device scope applies), the ledger, the Review Scope section, the scheduled-deletion list, the three-row relation table, and the review checklist — the checklist carries Test Quality Pass Step 3 and its severity table, so no separate paste is needed. See the Observed-Failure Regression Requirement section below, and the three Required Checks in `review-output-format/SKILL.md`.
+   - **Every provider prompt must include** the bundle path and its `lines` count, the two quoted `analysis.md` sections (plus the orchestrator-supplied entry-point existence result when on-device scope applies), the observed-failure ledger, the dropped-findings ledger, the Review Scope section, the scheduled-deletion list, the three-row relation table, and the review checklist — the checklist carries Test Quality Pass Step 3 and its severity table, so no separate paste is needed. See the Observed-Failure Regression Requirement section below, and the three Required Checks in `review-output-format/SKILL.md`.
    - **Before launching the adjudicators:** reuse the `Repository:` value from the provider request document if one was written; otherwise run `pwd` in the main conversation's shell. Supply it as the `Repository:` field in each adjudicator prompt, alongside the Review Scope section, the scheduled-deletion list and the relation table, pasted the way they reached the providers. Without the path, a finding's relative locations cannot be resolved and every finding is silently refuted and discarded — the report then reads as though the findings were wrong rather than unadjudicated, which is indistinguishable in the output.
 2. Format consolidated findings as a markdown review report:
    ```
@@ -96,6 +100,8 @@ This skill always writes a **single** file `code-review.md` inside the issue fol
    ```
    Read ~/.claude/skills/workflows/status-marker-verify/SKILL.md
    ```
+
+4a. **Record what this review dropped — on every outcome, not only CHANGES REQUESTED.** Add an entry to `<issue-folder>/dropped-findings.md` for every finding this pass dropped — refuted by §5, or discarded for any other stated reason — naming the pass, what dropped it, and why; or one dated `No findings dropped` entry naming the pass when it dropped none. Run this step whether the report lands APPROVED, CHANGES REQUESTED or REJECTED: §5 can refute or split a finding in a pass that still closes zero Critical, zero High and every Medium fixed, and that pass still needs its drop recorded — an APPROVED pass is not an exemption.
 
 5. After writing, ask the user if they want to `open <path>` the review file
 
@@ -151,9 +157,19 @@ Applicability and the trigger list live in that fragment — do not work from a 
 - ⚠️ **Request Changes:** One or more Critical or High findings → fix and re-review
 - ❌ **Reject:** One or more Critical findings → redesign needed
 
-**A Medium costs a fix, not a round.** This command only reports; it fixes nothing. Where it finds zero Critical and zero High with Mediums open, write `CHANGES REQUESTED` so the next actor has an obligation on disk — then the fix pass clears the Mediums and the approval follows without a second review. `/review-code-fix-loop` does exactly that in one run; outside the loop it is the user's call whether to fix now or defer, and the report is where that decision is read from.
+**A Medium costs a fix, not a round.** This command only reports; it fixes nothing. Where it finds zero Critical and zero High with Mediums open, write `CHANGES REQUESTED` so the next actor has an obligation on disk — then the fix pass clears the Mediums and the approval follows without a second review, per `## After Resolving CHANGES REQUESTED Findings` below. It is the user's call whether to fix now or defer, and the report is where that decision is read from.
 
 ## After Resolving CHANGES REQUESTED Findings
+
+**What this review dropped is already recorded** — `## Actions` step 4a writes it on every outcome, not only here, so a pass that resolves with Mediums fixed and no re-review still has its drop on disk.
+
+**Fixing the findings:**
+
+```
+Read ~/.claude/skills/workflows/fix-pass/SKILL.md
+```
+
+Pass both of its instructions to whoever fixes the findings, verbatim.
 
 When a review returns CHANGES REQUESTED and fixes touch `docs/` or `planning/**/issues/*/` files:
 

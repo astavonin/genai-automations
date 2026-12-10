@@ -86,6 +86,20 @@ An entry whose `**Status:**` is `covered`, `waived`, or `out-of-scope` is resolv
 
 ---
 
+## Dropped Findings Ledger
+
+Contents of `<issue-folder>/dropped-findings.md`, pasted verbatim — or the literal line `No dropped findings exist for this work.` when there is none. Codex and Kimi both read only this document — `agent_flow/prompting.py` → `build_review_prompt()` embeds the whole `raw_markdown` for each — so without this section neither can see that a finding was already refuted or discarded in an earlier round, and will raise it again with no record of why it left.
+
+**Fill this from the issue folder, never from this template's placeholder.** Run `ls <issue-folder>/dropped-findings.md` before writing the section.
+
+~~~markdown
+# (paste ledger here, or: No dropped findings exist for this work.)
+~~~
+
+An entry carries no `**Status:**` field, no finding ID, and no severity — see `planning/SKILL.md`'s entry-format block. The outer fence uses `~~~` so a pasted entry's own `## <date>` heading does not terminate this section early.
+
+---
+
 ## Evidence
 
 Verification run before this review. **This section MUST contain a non-empty fenced code block — codex-flow will reject the request otherwise.** For design-only reviews with no commands to run, use the placeholder below as-is.

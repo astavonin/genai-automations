@@ -324,6 +324,14 @@ or any revision cycle. Articles do not carry a status header in the article file
 
 ## After Resolving Findings
 
+**Fixing the findings:**
+
+```
+Read ~/.claude/skills/workflows/fix-pass/SKILL.md
+```
+
+Pass both of its instructions to whoever fixes the findings, verbatim.
+
 1. Edit the article file to address the findings.
 2. Re-run `/review-article`.
 

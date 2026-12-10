@@ -14,7 +14,9 @@ This is distinct from `/start` (which loads *project context*). `/refresh` reloa
 1. Read core behavioral configuration:
    ```
    Read ~/.claude/CLAUDE.md
+   Read ~/.claude/skills/workflows/orchestration/SKILL.md
    ```
+   The second file holds the four concerns only the main session acts on — commit format, the planning tree, the open-file question, and `projctl`. They left `CLAUDE.md` because it is injected into every subagent; this command runs in the main session, so it reads both.
 
 2. Read complete workflow definition:
    ```

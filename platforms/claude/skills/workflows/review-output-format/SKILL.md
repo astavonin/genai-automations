@@ -37,7 +37,7 @@ Shape is owned by `~/.claude/skills/domains/quality-attributes/references/consen
 **Assessment:** ✅ Approve | ⚠️ Request Changes | ❌ Reject
 **Fingerprint:** <digest recorded at §1, before any provider launched>
 **Providers:** Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>
-**Adjudication:** <N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>
+**Adjudication:** <J> judgment of <N> findings → <C> confirmed, <R> refuted, <S> split | ✗ not run — empty judgment set (<M> mechanical, <K> corroborated, 0 judgment) | ✗ not run — unresolved required path: <path>
 **Scheduled deletions:** <N> listed | none scheduled — <reason> | ✗ not supplied
 **Class:** <value> (declared | defaulted)
 
@@ -61,7 +61,7 @@ Severity sets the approval bar; §4's ranking sets the reading order. Every find
 ### Low
 - **L1** [attribute] [class] [providers] Description...
 
-**`Regression case:` is the `Required test:` obligation** that `behavioral-bug-test/SKILL.md`, `review-checklist.md` → Testability, and the fix loops' discharge rule all name. One obligation, one field — a finding does not carry both.
+**`Regression case:` is the `Required test:` obligation** that `behavioral-bug-test/SKILL.md`, `review-checklist.md` → Testability, and `review-fix.md`'s discharge rule all name. One obligation, one field — a finding does not carry both.
 
 **A finding that cannot name all three of trigger, correction and regression case is not included here** — it goes to `## Unadjudicated` with what it does have. That rule is §4's, and it is what stops a correction pass becoming an append.
 
@@ -73,7 +73,7 @@ Severity sets the approval bar; §4's ranking sets the reading order. Every find
 
 These are **not** findings of this review. They carry no settled verdict and do not count toward the totals in `## Findings` — an unadjudicated Medium is not an open Medium under `## Assessment Criteria`, which reads settled findings only. **They are not thereby harmless:** §6's condition 5 forbids recommending approval while judgment dissent stands unresolved, so an unadjudicated Critical or High is reported to the user as an open question rather than silently passed.
 
-A fix loop copies this section into `<issue-folder>/dropped-findings.md` under its existing Protocol Deviation. Standalone reviews leave it in the report, which is its only home.
+`review-code.md` and `review-design.md` copy this section into `<issue-folder>/dropped-findings.md` from `## Actions`, right after the report is written, on every outcome — not only a CHANGES REQUESTED pass that goes on to fix findings. `/review-article`, `/review-spec` and `/review-fix` leave it in the report, which is its only home for them.
 
 ## Gate
 
@@ -120,7 +120,7 @@ A candidate qualifies when ALL are true: domain-neutral, self-contained, stable 
 <rationale and required actions if not approved; reference findings by ID e.g. "Fix C1, H2 before proceeding">
 ```
 
-**The Adjudication report line's alternation is shared verbatim across three sites** — this template, `review-design.md`, and `review-spec.md` — and pinned byte-for-byte. A file introducing that line must carry the full `<N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>` alternation and be added to `adjudication_sites` in `tests/verify-config-consistency.sh`; a copy carrying only one half of the alternation is treated as an uncontrolled fourth site by that scan. A bare field with no alternation text at all, reading only `✓ ran` with no unresolved/confirmed/refuted/split counts, resolves to neither half and is invisible to it — catching that is a review responsibility, not this guard's.
+**The Adjudication report line's alternation is shared verbatim across three sites** — this template, `review-design.md`, and `review-spec.md` — and pinned byte-for-byte. A file introducing that line must carry the full `<J> judgment of <N> findings → <C> confirmed, <R> refuted, <S> split | ✗ not run — empty judgment set (<M> mechanical, <K> corroborated, 0 judgment) | ✗ not run — unresolved required path: <path>` alternation and be added to `adjudication_sites` in `tests/verify-config-consistency.sh`; a copy carrying only part of the alternation is treated as an uncontrolled fourth site by that scan. A bare field with no alternation text at all, reading only `✓ ran` with no judgment/confirmed/refuted/split counts, resolves to no branch and is invisible to it — catching that is a review responsibility, not this guard's. The skip branch's two values are §5's own closed set — an empty judgment set, or an unresolved required path — and the empty-set branch carries the §4 classification counts so the claim is derivable from the report rather than asserted free-text.
 
 **The Providers line is one field naming all three slots, never one field per provider.** A per-provider field reads as complete when two of three are missing, which is the exact condition §6's approval condition 1 exists to catch.
 
@@ -148,10 +148,7 @@ IDs are prefixed by severity: `C` = Critical, `H` = High, `M` = Medium, `L` = Lo
 
 **Name every Medium fixed on that path** in the conversational report, since no review pass ever graded those fixes. An approval reached this way rests on the fixes being small and mechanically verified — the build and test suites still run — not on a reviewer having read them.
 
-**Scope of this criterion:** the **initial** review pass of code, design, spec and article reviews, and of the three `*-fix-loop` commands that wrap them. Three callers are out of scope and stay out:
+**Scope of this criterion:** the **initial** review pass of code, design, spec and article reviews. Two callers are out of scope and stay out:
 
 - **Fix reviews keep their own bar** (`review-fix.md` → Assessment) — zero Critical and zero High, **Mediums uncounted**, with every observed-failure regression severity raised to High in compensation. That is a looser bar on Mediums and a stricter one on regressions, not this criterion.
-- **`/review-mr` reviews merge requests we do not own** (`review-mr.md` → Step 6) — zero Critical and zero High, **Mediums uncounted**. There is no issue folder, no ledger and no fix loop, so a Medium gate would have no mechanism to satisfy.
-- **`/review-iterate` runs one unconditional final sweep** (`review-iterate.md` → Key Constraints). A Medium sends work back through a review there, which this criterion does not permit — that divergence is known and tracked, not licensed.
-
-**After the initial pass, the three fix loops diverge the same way.** Their three-branch routing sits at Step 1 only; a Step 3 re-review returning zero Critical and zero High with Mediums open matches the fragment's below-cap row and takes another full round. Known and tracked, not licensed — the same status as `/review-iterate`.
+- **`/review-mr` reviews merge requests we do not own** (`review-mr.md` → Step 6) — zero Critical and zero High, **Mediums uncounted**. There is no issue folder and no ledger, so a Medium gate would have no mechanism to satisfy.

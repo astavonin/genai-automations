@@ -34,7 +34,7 @@ planning/
 │               ├── code-review.md       # Code review (Phase 5)
 │               ├── codex-review.md      # Codex review of our issue
 │               ├── observed-failures.md # Append-only ledger of failures that actually occurred
-│               └── dropped-findings.md  # Append-only ledger of findings a fix loop dropped
+│               └── dropped-findings.md  # Append-only ledger of findings a review pass dropped
 ```
 
 ## File Purposes
@@ -105,8 +105,8 @@ Do not invent new phase labels. If a transition is not listed here, leave the Ph
 - `code-review.md` — code review (Phase 5)
 - `codex-*.md` — codex review outputs (optional)
 - Any member of the **ledger class** — `observed-failures.md`, and `dropped-findings.md` alongside it — is **exempt from the one-final-output convention**: each is an append-only ledger, never overwritten or consolidated, so each entry keeps its own record.
-  - `observed-failures.md` — ledger of failures that actually occurred and how each is covered (written by `/diagnose`, `/ci-debug`, `/review-code-fix-loop`, `/review-iterate`, and `/fix-mr`'s Fix Chain, resolved by `/implement`, read by `/verify` and the review commands). Also valid at `planning/reviews-orphan/<slug>/` for unlinked hotfixes.
-  - `dropped-findings.md` — ledger of findings a fix loop dropped, written by the first `/review-code-fix-loop`, `/review-design-fix-loop`, or `/review-article-fix-loop` pass against the folder. One entry per drop, or one dated `No findings dropped` entry per pass that drops none. Read by the orchestrator and pasted whole into each Claude reviewer's prompt — never Read by an agent itself. Entry format:
+  - `observed-failures.md` — ledger of failures that actually occurred and how each is covered (written by `/diagnose`, `/ci-debug`, and `/fix-mr`'s Fix Chain, resolved by `/implement`, read by `/verify` and the review commands). Also valid at `planning/reviews-orphan/<slug>/` for unlinked hotfixes.
+  - `dropped-findings.md` — ledger of findings a review pass dropped, written by `/review-code`'s and `/review-design`'s `## Actions`, against the folder, on every outcome — not only a fix-route close, since §5 can refute or split a finding in a pass that still approves. One entry per drop, or one dated `No findings dropped` entry per pass that drops none. Read by the orchestrator and pasted whole into every provider prompt — never Read by an agent itself. Entry format:
 
     ```markdown
     # Dropped Findings — <issue or fix name>

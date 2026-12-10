@@ -47,7 +47,7 @@ Produce a structured Markdown document:
 ### Code: <Descriptive title>
 [`path/to/file.ext:10-25`](https://github.com/<owner>/<repo>/blob/<hash>/path/to/file.ext#L10-L25)
 <!-- Any draft under planning/book/ MUST use this permalink form — it is the only form
-     SCOPES.md Scope 1.1 and the fix-loop annotation check accept — and Book Article Mode
+     SCOPES.md Scope 1.1 accepts — and Book Article Mode
      additionally requires the FULL hash from the brief's metadata block, per
      BRIEF-TEMPLATE.md Rules, because SCOPES.md compares it against the article-wide hash.
      For other drafts, `path/to/file.ext` → `symbol()` is fine when the code is not pushed. -->

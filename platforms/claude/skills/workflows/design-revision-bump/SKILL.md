@@ -1,11 +1,11 @@
 ---
 name: design-revision-bump
-description: Increment **Revision:** in design.md; insert the field if absent. Call at every exit point where design_modified is true.
+description: Increment **Revision:** in design.md; insert the field if absent. Called unconditionally by review-design.md's `## After Resolving CHANGES REQUESTED Findings` Mediums-only close path — its only live caller, with no precondition of its own left to evaluate.
 ---
 
 # Design Revision Bump
 
-Increment `**Revision:**` in the design doc. Run this at every terminal stop where `design_modified = true` — both normal completion and early exits (gate re-fire, blocker, stall, CHANGES REQUESTED).
+Increment `**Revision:**` in the design doc. The one live caller, `review-design.md`'s Mediums-only close path ("Where the gate passes, and the review carried zero Critical and zero High with the Mediums now fixed and the build and test suites passing, close it without another review pass"), invokes this skill unconditionally once that path is reached — there is no flag for this skill to check; the caller's own enclosing prose is what gates invocation. Run it every time that path runs, before the `**Approved:**` header write that reads the bumped revision.
 
 ## Procedure
 

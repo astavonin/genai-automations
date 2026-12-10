@@ -243,7 +243,7 @@ Everything else is inherited from §5, which states it: both confirm to include,
 **Assessment:** ✅ Approve | ⚠️ Request Changes | ❌ Reject
 **Fingerprint:** <digest recorded at §1, before any provider launched>
 **Providers:** Claude ✓ ran | ✗ not run — <reason> · Codex ✓ ran | ✗ not run — <reason> · Kimi ✓ ran | ✗ not run — <reason>
-**Adjudication:** <N> unresolved → <C> confirmed, <R> refuted, <S> split | ✗ not run — <reason if skipped>
+**Adjudication:** <J> judgment of <N> findings → <C> confirmed, <R> refuted, <S> split | ✗ not run — empty judgment set (<M> mechanical, <K> corroborated, 0 judgment) | ✗ not run — unresolved required path: <path>
 **spec-verify:** <PASS/FAIL/SKIP counts, or "not applicable — main spec">
 
 ## Findings (<N> — ranked by §4 workflow effect)

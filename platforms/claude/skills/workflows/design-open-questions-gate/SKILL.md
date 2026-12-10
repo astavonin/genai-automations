@@ -1,6 +1,6 @@
 ---
 name: design-open-questions-gate
-description: Pre-flight gate used by /review-design and /review-design-fix-loop. Blocks any review pass if design.md Open Questions section contains unresolved open questions. Read this fragment before launching any reviewer agents.
+description: Pre-flight gate used by /review-design, at Step 0 and again in its fix-route section's Mediums-only close path. Blocks any review pass if design.md Open Questions section contains unresolved open questions. Read this fragment before launching any reviewer agents.
 ---
 
 # Design Open Questions Gate
