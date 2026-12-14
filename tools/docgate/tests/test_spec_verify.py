@@ -641,7 +641,7 @@ def test_more_than_one_folder_blocks(spec_folder) -> None:
 
 
 def test_an_unsubstituted_placeholder_blocks() -> None:
-    result = spec_run("planning/book/appendix/issues/<issue-folder>")
+    result = spec_run("planning/project/issues/<issue-folder>")
 
     assert result.code == 1
     assert "placeholder left in path" in result.output
@@ -663,35 +663,34 @@ def test_a_folder_holding_no_spec_exits_zero_with_its_reason(spec_folder) -> Non
     assert summary(result.output, "FAIL") == ""
 
 
-def test_a_main_spec_exits_zero_with_its_reason(spec_folder) -> None:
+def test_an_article_spec_with_no_section_five_blocks_like_any_other_spec(spec_folder) -> None:
+    # A **Article:**-headed spec used to short-circuit to a no-scan skip before this
+    # branch was cut; it must now fail the same "no parseable §5" check a **Page:**
+    # spec in the same shape already fails, proving the skip is actually gone.
     folder = spec_folder("# Spec — 04 Thing\n\n**Article:** `04-thing`\n\n## 1. Scope\n")
 
     result = spec_run(folder)
 
-    assert result.code == 0
-    assert "main spec" in result.output
-    assert summary(result.output, "FAIL") == ""
+    assert result.code == 1
+    assert "no parseable §5" in result.output
 
 
-def test_a_main_spec_skip_carries_no_summary_counter_unlike_a_clean_scan(spec_folder) -> None:
-    # A caller reading only the exit code cannot tell "not scanned" from "scanned and
-    # clean" apart — both exit 0. The output must: a clean run always prints every
-    # summary counter, so a skip is distinguishable only if it prints none of them.
-    skip_folder = spec_folder("# Spec — 04 Thing\n\n**Article:** `04-thing`\n\n## 1. Scope\n")
-    skip_result = spec_run(skip_folder)
-
-    # The clean half is asserted directly over the parsed fixture, through the mirror
-    # seam — same falsifiability as running it through a folder, with no subprocess and
-    # no real network reach for the fixture's five on-device rows.
-    document = load_spec(CLEAN_SPEC)
-    clean_output = render(
-        verify(document, runner=mirror_runner(document), fetcher=_mirror_fetcher(document))
+def test_an_article_spec_with_a_full_claim_graph_scans_and_prints_every_counter(
+    spec_folder,
+) -> None:
+    # The removed branch used to skip every **Article:**-headed spec unconditionally.
+    # A full fact contract under that header must now scan exactly like one under
+    # **Page:**, printing every summary counter rather than the bare skip reason.
+    body = CLEAN_SPEC.read_text(encoding="utf-8").replace(
+        "**Page:** `A9-clean-fixture`", "**Article:** `a9-clean-fixture`"
     )
+    folder = spec_folder(body)
+
+    result = spec_run(folder)
 
     counters = ("PASS:", "FAIL:", "SKIP:", "TOKENS:", "GRAPH:", "COVERS:")
-    assert skip_result.code == 0
-    assert not any(line.startswith(counters) for line in skip_result.output.splitlines())
-    assert all(summary(clean_output, label.rstrip(":")) != "" for label in counters)
+    assert result.code == 0
+    assert all(summary(result.output, label.rstrip(":")) != "" for label in counters)
 
 
 def test_a_spec_carrying_both_header_fields_blocks(spec_folder) -> None:
@@ -716,7 +715,7 @@ def test_a_spec_carrying_neither_header_field_blocks(spec_folder) -> None:
     assert "neither **Page:** nor **Article:**" in result.output
 
 
-def test_an_appendix_spec_with_no_parseable_section_five_blocks(spec_folder) -> None:
+def test_a_spec_with_no_parseable_section_five_blocks(spec_folder) -> None:
     body = CLEAN_SPEC.read_text(encoding="utf-8").split("## 5. Verification Procedure")[0]
     folder = spec_folder(body)
 

@@ -33,8 +33,6 @@ command -v kimi-flow >/dev/null || echo "BLOCKER: kimi-flow not on PATH"
 >
 > **No justification overrides this gate.** If any provider cannot launch, do not send the others — surface the blocker first and fix that slot. Two providers are the floor; below that the round is void, so a slot you know will fail is a blocker now, not a `not run` annotation later.
 
-**One exemption: `/review-article`.** Condition 3 is inapplicable there — `agent_flow/evidence.py` → `prepare_review_evidence` rejects any request carrying `Article` or `Companion code repo`, so the Kimi and Claude backends cannot serve a factual-accuracy review at all. Its conforming shape is its own scope-differentiated Claude agents plus Codex, enumerated in its Step 2. No other command is exempt, and no caller may claim this one by analogy.
-
 **Where the Kimi review lands.** All three slots read one request document with one `Output File`, but they do not collide: `agent_flow/backends/kimi/runner.py` → `default_review_output()` rewrites `codex`→`kimi` in that path's stem, or appends `.kimi` where the name carries no `codex`. So a request writing `codex-review.md` yields `kimi-review.md` beside it. Read the Kimi slot's findings there, and add that derived name to the command's intermediate-deletion `rm -f` list — no `--output` override is needed, though `kimi-flow review` accepts one and `codex-flow review` does not.
 
 **One tracked background task per provider, never one call spawning subshells** — §2's rule, and what makes a missing slot visible instead of silent.

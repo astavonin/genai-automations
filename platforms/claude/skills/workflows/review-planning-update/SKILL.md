@@ -1,6 +1,6 @@
 ---
 name: review-planning-update
-description: Shared fragment — 3-way review outcome planning update + push. Called by review-design, review-code, review-fix, review-article after the status marker is verified. Caller specifies approved_phase, review_label, approved_next, escalation, and issue_folder. Steps 1-2 auto-skip when issue_folder matches the appendix issue-folder form; Step 3 (push) always runs.
+description: Shared fragment — 3-way review outcome planning update + push. Called by review-design, review-code, review-fix, review-article after the status marker is verified. Caller specifies approved_phase, review_label, approved_next, escalation, caller, and issue_folder. Steps 1-2 auto-skip when caller is /review-article; Step 3 (push) always runs.
 allowed-tools: Bash
 compatibility: claude-code
 metadata:
@@ -19,7 +19,8 @@ Three-way planning state update (APPROVED / CHANGES REQUESTED / REJECTED) follow
 - **`review_label`** — short human label for the review type (e.g., `design review`, `code review`, `fix review`)
 - **`approved_next`** — what comes next after approval (e.g., `ready for implementation`, `ready for MR`)
 - **`escalation`** — `standard` or `elevated` (`elevated` for `/review-code` adds the "check before /complete" line)
-- **`issue_folder`** — the resolved issue-folder path already established in the calling command's context (e.g. `planning/<goal>/milestone-XX/status.md`'s sibling `planning/<goal>/milestone-XX/issues/<NNN-name>/`, or, for `/review-article`, the page-type-resolved path per `~/.claude/skills/workflows/page-type/SKILL.md`). Required so Steps 1-2 can test the path form directly instead of re-deriving it.
+- **`caller`** — the name of the command invoking this fragment (e.g. `/review-design`, `/review-article`). Required so Steps 1-2 can test the caller directly instead of re-deriving an issue-folder shape.
+- **`issue_folder`** — the resolved issue-folder path already established in the calling command's context (e.g., `planning/<goal>/milestone-XX/status.md`'s sibling `planning/<goal>/milestone-XX/issues/<NNN-name>/`, or, for `/review-article`, the explicit argument it was given).
 
 **Convention:** code-review callers use `escalation = elevated`; design-review and fix-review callers use `escalation = standard`.
 
@@ -27,11 +28,11 @@ Three-way planning state update (APPROVED / CHANGES REQUESTED / REJECTED) follow
 
 ### 1. Update the status file (canonical phase vocabulary)
 
-**Skip condition.** If `issue_folder` matches the appendix issue-folder form `planning/book/appendix/issues/A<N>-<slug>/` (per `~/.claude/skills/workflows/page-type/SKILL.md` → Resolution), skip this step and Step 2, and go directly to Step 3 (push). Its review-gate record is the `**Status:**` marker `/review-article` already writes into `article-review.md`; no separate planning-state file exists for it.
+**Skip condition.** If `caller` is `/review-article`, skip this step and Step 2, and go directly to Step 3 (push). An article's issue folder is a flat `planning/<goal>/<slug>/` shape with no `milestone-XX` component to parse and no `status.md`; its review-gate record is the `**Status:**` marker `/review-article` already writes into `article-review.md`.
 
-Otherwise, parse `<goal>` and `milestone-XX` from `issue_folder` itself and derive `planning/<goal>/milestone-XX/status.md` — not from `planning/progress.md`, which `page-type/SKILL.md` → "Obtaining the path" states can resolve no article, main or appendix, so it is not a fallback path source here:
+Otherwise, parse `<goal>` and `milestone-XX` from `issue_folder` itself and derive `planning/<goal>/milestone-XX/status.md` — not from `planning/progress.md`, which cannot resolve an article's issue-folder path, so it is not a fallback path source here:
 
-Note: `milestone-XX` is a pattern — substitute the actual folder name, including any name suffix (e.g., `milestone-01-foundations`). For the article workflow, `goal=book` and the full folder name (with suffix) must be used.
+Note: `milestone-XX` is a pattern — substitute the actual folder name, including any name suffix (e.g., `milestone-01-foundations`).
 
 - `APPROVED` → set Phase to `approved_phase`
 - `CHANGES REQUESTED` → set Phase to `changes requested 🔄`
@@ -39,7 +40,7 @@ Note: `milestone-XX` is a pattern — substitute the actual folder name, includi
 
 ### 2. Update `planning/progress.md`
 
-**Skipped together with Step 1** when `issue_folder` matches the appendix form — see the skip condition there.
+**Skipped together with Step 1** when `caller` is `/review-article` — see the skip condition there.
 
 Otherwise, in the **Active** section, find the entry for the reviewed issue(s). Replace or append:
 

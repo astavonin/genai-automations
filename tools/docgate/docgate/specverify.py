@@ -1,6 +1,6 @@
-"""Mechanical verification of an appendix spec's fact contract.
+"""Mechanical verification of a spec's fact contract.
 
-`APPENDIX-SPEC-TEMPLATE.md` §5 makes every on-device claim reproducible: the row records
+`SPEC-TEMPLATE.md` §5 makes every on-device claim reproducible: the row records
 the command, the captured output, the host, and the date. This module re-runs what the
 row says it ran and checks that the tokens its Conclusion turns on are still there, plus
 the two document-only Source Requirements — SR7 field presence and SR8 §2↔§5 graph
@@ -162,7 +162,7 @@ class VerificationRow:
 
 @dataclass(frozen=True)
 class SpecDocument:
-    """One parsed appendix spec: its §2 claims and its §5 verification rows."""
+    """One parsed spec: its §2 claims and its §5 verification rows."""
 
     path: str
     claims: tuple[ClaimRow, ...]
@@ -395,7 +395,7 @@ def _unindented(line: str) -> str:
 
 
 def parse_spec(text: str, path: str) -> SpecDocument:
-    """Parse one appendix spec into its §2 claims and its §5 verification rows."""
+    """Parse one spec into its §2 claims and its §5 verification rows."""
     fences = FenceTracker()
     claims: list[ClaimRow] = []
     rows: list[VerificationRow] = []

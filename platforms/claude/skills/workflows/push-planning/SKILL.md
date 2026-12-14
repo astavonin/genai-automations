@@ -31,7 +31,7 @@ Current callers (commands with custom column updates that don't fit the standard
 
 ### 1. Push planning state
 
-Note: When reading or writing `planning/<goal>/milestone-XX/` paths referenced by calling skills, substitute the actual folder name including any name suffix (e.g., `milestone-01-foundations`). For the article workflow, `goal=book`.
+Note: When reading or writing `planning/<goal>/milestone-XX/` paths referenced by calling skills, substitute the actual folder name including any name suffix (e.g., `milestone-01-foundations`).
 
 ```bash
 projctl sync push

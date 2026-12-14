@@ -57,8 +57,6 @@ CLAUDE="$ROOT/platforms/claude"
 # The four orchestrator-only concerns left CLAUDE.md in the 2026-12-11 split, because that
 # file is injected into every subagent and 72% of it served the main session alone.
 ORCHESTRATION="$CLAUDE/skills/workflows/orchestration/SKILL.md"
-PAGETYPE="$CLAUDE/skills/workflows/page-type/SKILL.md"
-APPENDIX_TEMPLATE="$CLAUDE/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md"
 
 # The Command-files section near the end of this suite extracts Markdown sections through
 # docgate's extract-section rather than carrying a second fence-aware parser here — one
@@ -84,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=120
+EXPECTED_TESTS=114
 
 PASS=0
 FAIL=0
@@ -332,313 +330,6 @@ else
 fi
 
 
-echo "== Appendix path-form agreement =="
-
-# T2(b) / M5: page-type/SKILL.md's Resolution table is the single source for the appendix
-# issue-folder shape (`A<N>-<slug>`, not a bare glob). A site that spells out the loose form
-# silently accepts a folder the fragment itself says must be rejected.
-#
-# Two hardcodes made this fragile. (1) matching the row by its label text ("Issue folder")
-# false-reds on a benign label rename — extract the first data row after the table's header
-# separator instead, which is structural, not textual. (2) extracting the appendix cell by
-# backtick field POSITION (awk -F'`' '{print $4}') silently shifts to the wrong field when an
-# unrelated backtick-quoted token is added anywhere earlier in the row — extract by content
-# instead: the backtick-quoted segment that contains "appendix/issues/", wherever it sits.
-res_row=$(awk '
-  /^## Resolution/ { f=1 }
-  f && /^\|---/ { sep=1; next }
-  f && sep && /^\|/ { print; exit }
-' "$PAGETYPE")
-appendix_form=$(printf '%s' "$res_row" | $GREP -oE '`[^`]*appendix/issues/[^`]*`' | tr -d '`')
-if [ -z "$appendix_form" ]; then
-    fail "appendix issue-folder form extracted from the Resolution table" "row='$res_row'"
-else
-    # The glob character is what makes a form "loose", not a trailing slash after it — a
-    # trailing-slash requirement here lets `appendix/issues/*` (no slash) through unnoticed.
-    loose_hits=$($GREP -rn 'appendix/issues/\*' --include='*.md' "$CLAUDE" || true)
-    if [ -z "$loose_hits" ]; then
-        pass "the loose appendix form (appendix/issues/*, no A<N> identifier) appears nowhere"
-    else
-        fail "the loose appendix form (appendix/issues/*, no A<N> identifier) appears nowhere" "$loose_hits"
-    fi
-
-    bad_sites=""
-    n_sites=0
-    while IFS= read -r file; do
-        n_sites=$((n_sites + 1))
-        $GREP -qF "$appendix_form" "$file" || bad_sites="$bad_sites${file#"$ROOT"/} (spells out an appendix path but not the canonical form)\n"
-    done < <($GREP -rl 'appendix/issues/' --include='*.md' "$CLAUDE")
-    if [ "$n_sites" -eq 0 ]; then
-        fail "every site spelling out the appendix path uses the canonical form" "no site spells the path out at all — extraction broken"
-    elif [ -z "$bad_sites" ]; then
-        pass "every site spelling out the appendix path ($n_sites of them) uses the canonical form"
-    else
-        fail "every site spelling out the appendix path uses the canonical form" "$(printf "%b" "$bad_sites")"
-    fi
-fi
-
-echo "== Rejection-block deferral =="
-
-# T2(c) / M4: only the three commands that independently resolve and reject a page-type
-# path (spec, write, review-article) can hit the rejection branch — review-article-fix-loop
-# delegates entirely to /review-article, and the non-command consumers never resolve a path
-# at all, so scoping this to "every Consumers-table row" would force an artificial reference
-# into files with nothing to defer to.
-#
-# Accepting EITHER the block's first line OR the phrase "fragment's error text" means a
-# consumer that RESTATES the block verbatim also satisfies the check, since restating
-# includes the first line — the opposite of deferring to it. It also cannot tell a genuine
-# deferral from a surviving sentence that names the phrase while mandating the forbidden
-# fallback behaviour ("...today, guess the closest page type and continue"). Extracting
-# block_first_line from PAGETYPE itself, rather than hardcoding the sentence, also keeps the
-# check from false-redding on a benign reword of that line.
-block_first_line=$(awk '
-  /\*\*Rejection is mandatory\.\*\*/ { f=1 }
-  f && /^```/ { fence++; if (fence == 1) next; else exit }
-  f && fence == 1 { print; exit }
-' "$PAGETYPE")
-if [ -z "$block_first_line" ]; then
-    fail "rejection block first line found in page-type/SKILL.md" "extraction found none"
-else
-    bad=""
-    for rel in commands/spec.md commands/review-article.md; do
-        f="$CLAUDE/$rel"
-        if $GREP -qF "$block_first_line" "$f"; then
-            bad="$bad$rel (restates the rejection block verbatim instead of deferring)\n"
-        elif ! $GREP -qF "fragment's error text" "$f"; then
-            bad="$bad$rel (no deferral phrase found)\n"
-        elif $GREP -qiE 'guess[^.]*page type' "$f"; then
-            bad="$bad$rel (deferral phrase present but a guess-and-continue sentence survives)\n"
-        fi
-    done
-    if [ -z "$bad" ]; then
-        pass "every path-resolving command defers to the fragment's rejection text without restating or bypassing it"
-    else
-        fail "every path-resolving command defers to the fragment's rejection text without restating or bypassing it" "$(printf "%b" "$bad")"
-    fi
-fi
-
-echo "== Source Requirement (SR) set agreement =="
-
-# T2(d) / M2: commands/spec.md's "Section rules to enforce — appendix" bullet is a summary
-# of APPENDIX-SPEC-TEMPLATE.md §3; an omitted SR silently changes what a spec is graded on
-# without changing what SCOPES.md Scope 2A checks it against.
-#
-# Bounded on `## 3\.` (the number only) rather than `## 3\. Source Requirements` (the
-# number plus its current title) — a benign heading reword would otherwise false-red this
-# extraction even though every SR line inside the section is untouched.
-tmpl_sr=$(awk '/^## 3\./{f=1;next} /^## 4\./{f=0} f' "$APPENDIX_TEMPLATE" \
-    | $GREP -oE 'SR[0-9]+' | sort -u)
-spec_sr=$($GREP -oE 'SR[0-9]+' "$CLAUDE/commands/spec.md" | sort -u)
-n_tmpl=$(printf '%s\n' "$tmpl_sr" | $GREP -c . || true)
-if [ "$n_tmpl" -eq 0 ]; then
-    fail "SR set extracted from APPENDIX-SPEC-TEMPLATE.md §3" "extraction found none"
-elif [ "$tmpl_sr" = "$spec_sr" ]; then
-    pass "SR set ($n_tmpl rules) agrees between APPENDIX-SPEC-TEMPLATE.md §3 and commands/spec.md"
-else
-    fail "SR set agrees between APPENDIX-SPEC-TEMPLATE.md §3 and commands/spec.md" \
-         "$(diff <(printf '%s\n' "$tmpl_sr") <(printf '%s\n' "$spec_sr"))"
-fi
-
-echo "== SP-9 section lists agree with the templates they name =="
-
-# Both SP-9 criteria in commands/review-spec.md hardcode their template's §1-§5 section list.
-# The block cannot point at the template instead — it is pasted whole into provider and adjudicator
-# verifier prompts, which hold no other document — so this is a real mirror, and SP-9 is the
-# only blocker-severity criterion in the command: a retitled or renumbered template section
-# silently changes what a spec review blocks on, in the one criterion that can stop an approval.
-#
-# Both sides extract by content, neither by position. Template side: its own `## N. Title`
-# headings. Command side: the first contiguous comma-separated `§N Title` run starting at §1,
-# which is immune to a reword of the lead-in ("The sections ... requires are present:") and
-# stops at the sentence's period — a lead-in-anchored match instead swallows the later
-# "a spec with no §2 has no claims" into the list. The pair is selected by the `planning/<name>`
-# path on the criterion line, not by order: `SPEC-TEMPLATE.md` is a suffix of
-# `APPENDIX-SPEC-TEMPLATE.md`, so a bare basename match returns the appendix line for both.
-REVIEW_SPEC="$CLAUDE/commands/review-spec.md"
-sp9_word='[A-Za-z][A-Za-z-]*( [A-Z][A-Za-z-]*)*'
-sp9_run="§1 $sp9_word(, §[2-5] $sp9_word)*"
-bad=""
-n_sp9=0
-for tmpl in APPENDIX-SPEC-TEMPLATE.md SPEC-TEMPLATE.md; do
-    n_sp9=$((n_sp9 + 1))
-    tmpl_sections=$($GREP -oE '^## [1-5]\. .+' "$CLAUDE/skills/workflows/planning/$tmpl" \
-        | sed -E 's/^## ([1-5])\. /§\1 /' | sort)
-    sp9_line=$($GREP -m1 -E "SP-9 —.*planning/$tmpl" "$REVIEW_SPEC")
-    crit_sections=$(printf '%s' "$sp9_line" | $GREP -oE "$sp9_run" | head -1 \
-        | tr ',' '\n' | sed 's/^ //' | sort)
-    n_tmpl_sec=$(printf '%s\n' "$tmpl_sections" | $GREP -c . || true)
-    n_crit_sec=$(printf '%s\n' "$crit_sections" | $GREP -c . || true)
-    if [ -z "$sp9_line" ]; then
-        bad="$bad$tmpl: no SP-9 criterion line names it; "
-    elif [ "$n_tmpl_sec" -eq 0 ]; then
-        bad="$bad$tmpl: no '## N. Title' headings extracted from the template; "
-    elif [ "$n_crit_sec" -eq 0 ]; then
-        bad="$bad$tmpl: no section run extracted from its SP-9 criterion; "
-    elif [ "$tmpl_sections" != "$crit_sections" ]; then
-        bad="$bad$tmpl: $(diff <(printf '%s\n' "$tmpl_sections") <(printf '%s\n' "$crit_sections") \
-            | sed 's/^</only in template: /; s/^>/only in SP-9: /' | tr '\n' ' '); "
-    fi
-done
-if [ -z "$bad" ]; then
-    pass "both SP-9 section lists ($n_sp9 criteria) equal the §1-§5 headings of the template each names"
-else
-    fail "both SP-9 section lists equal the §1-§5 headings of the template each names" "$bad"
-fi
-
-echo "== the Approved-writer rule survives where APPENDIX-SPEC-TEMPLATE.md points =="
-
-# APPENDIX-SPEC-TEMPLATE.md's ## Rules does not restate the Draft/Approved rule — it points
-# at SPEC-TEMPLATE.md's ## Rules for it. That pointer is a backticked prose path, not a
-# `Read ~/.claude/<path>` directive, so the Read-pointer loop above does not cover it:
-# deleting the target entry leaves the appendix template pointing at a section that is gone
-# and takes /review-spec's sole-writer contract with it, in both templates at once.
-# Anchor on the entry's own claim, not on a heading or a bare basename — SPEC-TEMPLATE.md is
-# a suffix of APPENDIX-SPEC-TEMPLATE.md, and the appendix file names both paths.
-approved_rule='`/review-spec` is the only writer of `Approved`'
-bad=""
-spec_rules=$(awk '/^## Rules/{f=1;next} f && /^## /{f=0} f' \
-    "$CLAUDE/skills/workflows/planning/SPEC-TEMPLATE.md")
-printf '%s' "$spec_rules" | $GREP -qF "$approved_rule" \
-    || bad="SPEC-TEMPLATE.md ## Rules no longer states the sole-writer rule; "
-appendix_rule=$($GREP -m1 -F "$approved_rule" \
-    "$CLAUDE/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md")
-if [ -z "$appendix_rule" ]; then
-    bad="${bad}APPENDIX-SPEC-TEMPLATE.md no longer carries the rule entry; "
-else
-    printf '%s' "$appendix_rule" | $GREP -qF 'planning/SPEC-TEMPLATE.md' \
-        || bad="${bad}APPENDIX-SPEC-TEMPLATE.md's rule entry no longer points at SPEC-TEMPLATE.md; "
-fi
-if [ -z "$bad" ]; then
-    pass "SPEC-TEMPLATE.md ## Rules holds the Approved-writer rule the appendix template points at"
-else
-    fail "SPEC-TEMPLATE.md ## Rules holds the Approved-writer rule the appendix template points at" "$bad"
-fi
-
-echo "== page-type/SKILL.md Consumers-table completeness =="
-
-# T2(e) / M3: the Consumers table is a manually maintained index; it must equal the
-# discovered referrer set exactly, or a new consumer joins silently and the table
-# under-reports again on day one, which is how this drift started.
-table_paths=$($GREP -oE '^\| `~/\.claude/[^`]+`' "$PAGETYPE" | sed -E 's#^\| `~/\.claude/##' | sed -E 's/`$//' | sort -u)
-n_table=$(printf '%s\n' "$table_paths" | $GREP -c . || true)
-discovered=$($GREP -rl -F 'page-type/SKILL.md' --include='*.md' "$CLAUDE" \
-    | sed "s#^$CLAUDE/##" | $GREP -v -F 'skills/workflows/page-type/SKILL.md' | sort -u)
-if [ "$n_table" -eq 0 ]; then
-    fail "Consumers table rows extracted from page-type/SKILL.md" "extraction found none"
-elif [ "$table_paths" = "$discovered" ]; then
-    pass "Consumers table ($n_table rows) equals the discovered referrer set"
-else
-    fail "Consumers table equals the discovered referrer set" \
-         "$(diff <(printf '%s\n' "$table_paths") <(printf '%s\n' "$discovered") | sed 's/^</  only in table: /; s/^>/  only on disk: /')"
-fi
-
-echo "== Article-review commands avoid hardcoded milestone-form issue-folder paths =="
-
-# A literal milestone-form path spelled out in review-article.md and then passed as a
-# parameter VALUE to another skill (e.g. status-marker-verify's `review_file`) is functionally
-# wrong for an appendix page, not just a readability shortcut — the receiving skill has no way
-# to know the command's internal path convention. Check against the general pattern — any
-# `milestone-XX` segment immediately followed by `/issues/<NNN-name>`, book-prefixed or not —
-# rather than one exact historical literal.
-REVIEWARTICLE="$CLAUDE/commands/review-article.md"
-bad=""
-n=$($GREP -cE 'milestone-XX[^/]*/issues/<NNN-name>' "$REVIEWARTICLE" || true)
-[ "$n" -gt 0 ] && bad="${bad}${REVIEWARTICLE#"$ROOT"/}: $n hardcoded occurrence(s)\n"
-if [ -z "$bad" ]; then
-    pass "review-article.md does not hardcode a milestone-form issue-folder path — it uses <issue-folder>"
-else
-    fail "review-article.md does not hardcode a milestone-form issue-folder path" "$(printf "%b" "$bad")"
-fi
-
-echo "== Appendix TODO match rule: single statement =="
-
-# T1 ledger entry 1 (the A-page TODO rule drift): TODOS.md's header claims it "owns the TODO
-# extraction rules and is authoritative for them," but page-type/SKILL.md restated the exact
-# appendix match rule (the A2-vs-A20 whole-token-boundary example) despite its own text
-# claiming to state only the identifier mapping.
-#
-# A bare `grep -rl 'A20'` file-level match has two failure modes — (1) gutting the operative
-# clause while some unrelated prose mention of "A20" survives in the owner file still passes
-# green, since the file itself still matches; (2) an unrelated `0xA20` token anywhere in the
-# corpus turns it red. Anchor on the operative clause's structural content — the
-# backtick-quoted `A2`/`A20` pair on the same line — which is immune to both: deleting the
-# clause drops the pair entirely (extraction goes to zero, correctly caught below), and
-# `0xA20` is not backtick-quoted as `A20` paired with a backtick-quoted `A2` on that line.
-owner="skills/workflows/article-review/TODOS.md"
-op_pattern='`A2`.*`A20`'
-sites=$($GREP -rlE "$op_pattern" --include='*.md' "$CLAUDE" | sed "s#^$CLAUDE/##" | sort -u)
-n_sites=$(printf '%s\n' "$sites" | $GREP -c . || true)
-if [ "$n_sites" -eq 0 ]; then
-    fail "the appendix TODO match rule's operative clause is stated somewhere" "extraction found no \`A2\`...\`A20\` pair — the rule text may have changed or been deleted"
-elif [ "$n_sites" -eq 1 ] && [ "$sites" = "$owner" ]; then
-    pass "the appendix TODO match rule has exactly one statement ($owner)"
-else
-    fail "the appendix TODO match rule has exactly one statement ($owner)" "found in: $sites"
-fi
-
-echo "== TODOS.md consumers name the appendix branch =="
-
-# The assertion above only catches the rule losing its single statement. It does not catch
-# commands/review-article.md's 2b reverting to an unbranched form that never mentions the
-# appendix page type — the Consumers-table check is satisfied by any reference to
-# page-type/SKILL.md anywhere in the file, which the Setup section's unrelated read call
-# already provides regardless of what 2b itself says. Check that each of the three commands
-# reading TODOS.md names both "step 0a" and "appendix" within the paragraph that follows the
-# read call — text an unbranched revert would drop.
-missing=""
-n_consumers=0
-for rel in commands/spec.md commands/review-article.md; do
-    f="$CLAUDE/$rel"
-    n_consumers=$((n_consumers + 1))
-    window=$($GREP -A8 -F 'article-review/TODOS.md' "$f")
-    if printf '%s' "$window" | $GREP -qi 'step 0a' && printf '%s' "$window" | $GREP -qi 'appendix'; then
-        :
-    else
-        missing="$missing$rel\n"
-    fi
-done
-if [ "$n_consumers" -eq 0 ]; then
-    fail "every command reading TODOS.md names step 0a and appendix in its TODO-scan step" "extraction found no consumers — broken"
-elif [ -z "$missing" ]; then
-    pass "all $n_consumers command(s) reading TODOS.md name step 0a and appendix in their TODO-scan step"
-else
-    fail "every command reading TODOS.md names step 0a and appendix in its TODO-scan step" "$(printf "%b" "$missing")"
-fi
-
-echo "== Unverified-claim marker: three mandated hops survive verbatim =="
-
-# The [UNVERIFIED:] marker is the direct mitigation for a claim sourced from analysis.md —
-# see observed-failures.md entry 2. It only works if the token survives every hop verbatim.
-# Anchored to each hop's actual definition text, not a bare "[UNVERIFIED:" substring — a
-# prose mention of the token (e.g. inside another hop's own explanatory aside) would
-# otherwise satisfy a looser check without the definition itself surviving.
-#
-# Hop 4's anchor text — "claim marked `[UNVERIFIED: ...]` or `[VERIFY: ...]`" — occurs TWICE
-# in SCOPES.md: at Scope 2A criterion 2 itself, and again in the Codex Requirements bullet
-# "Unverified claims hedged (2A.2, appendix only)". Either satisfies a whole-file `grep -qF`,
-# so deleting criterion 2 outright while the Codex bullet survives would still pass. Anchor
-# hop 4 on criterion 2's own numbering instead — the line matching `^2\. \*\*Every claim
-# marked` — so only that specific criterion, not any occurrence of the phrase, is checked.
-missing_hop=""
-$GREP -qF '`[UNVERIFIED: <what is missing>]`' "$CLAUDE/skills/workflows/page-type/SKILL.md" \
-    || missing_hop="${missing_hop}skills/workflows/page-type/SKILL.md (marker table)\n"
-$GREP -qF '[UNVERIFIED: no device access]' "$CLAUDE/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md" \
-    || missing_hop="${missing_hop}skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md (§2 example row)\n"
-criterion2=$($GREP -m1 -E '^2\. \*\*Every claim marked' "$CLAUDE/skills/workflows/article-review/SCOPES.md")
-if [ -z "$criterion2" ]; then
-    missing_hop="${missing_hop}skills/workflows/article-review/SCOPES.md (Scope 2A criterion 2 — no line starting '2. **Every claim marked')\n"
-else
-    printf '%s' "$criterion2" | $GREP -qF '[UNVERIFIED: ...]' \
-        || missing_hop="${missing_hop}skills/workflows/article-review/SCOPES.md (Scope 2A criterion 2 — missing the marker token)\n"
-fi
-if [ -z "$missing_hop" ]; then
-    pass "the [UNVERIFIED:] marker's definition is stated at all 3 mandated hops"
-else
-    fail "the [UNVERIFIED:] marker's definition is stated at all 3 mandated hops" "missing from:\n$(printf "%b" "$missing_hop")"
-fi
-
-
 echo "== review-planning-update: no dangling optional-parameter mechanism =="
 
 # A documented-but-unpassed optional parameter made an appendix review silently derive a
@@ -659,175 +350,323 @@ else
     fail "no optional-parameter mechanism or status_file has reappeared" "$(printf "%b" "$bad")"
 fi
 
-echo "== page-type vocabulary implies a pointer to the fragment =="
+echo "== No file references a bare or planning/-prefixed book/ path segment, or the goal=book literal =="
 
-# The Consumers-table check above can only see a file that ALREADY names page-type/SKILL.md
-# — it is blind to a file that carries appendix-page-type behaviour without naming the
-# fragment at all (review-planning-update/SKILL.md once carried appendix rules with zero
-# references, invisible to that discovery method). Add the converse: every file using
-# page-type vocabulary (the appendix path shape or its identifier placeholder) must point
-# back to the fragment somewhere.
-vocab_hits=$($GREP -rl -E 'appendix/issues/|A<N>-<slug>' --include='*.md' "$CLAUDE" \
-    | sed "s#^$CLAUDE/##" | $GREP -v -F 'skills/workflows/page-type/SKILL.md' | sort -u)
-n_vocab=$(printf '%s\n' "$vocab_hits" | $GREP -c . || true)
-missing=""
-while IFS= read -r rel; do
-    [ -n "$rel" ] || continue
-    $GREP -qF 'page-type/SKILL.md' "$CLAUDE/$rel" || missing="$missing$rel\n"
-done <<EOF
-$vocab_hits
-EOF
-if [ "$n_vocab" -eq 0 ]; then
-    fail "every file carrying page-type vocabulary points back to page-type/SKILL.md" "extraction found no files carrying appendix vocabulary — broken"
-elif [ -z "$missing" ]; then
-    pass "all $n_vocab file(s) carrying page-type vocabulary point back to page-type/SKILL.md"
+# planning/genai-automations/article-review-facts-only deletes every planning/book/ rule.
+# A bare "book/milestone-XX/..." spelling (the form commands/review-article.md's deleted
+# Path pattern note used to substitute in) is the same path convention without the
+# planning/ prefix, so a prefix-only guard would miss its reinstatement. goal=book carries
+# no trailing slash, so it needs its own literal rather than widening to a bare \bbook\b,
+# which would fire on ordinary prose.
+book_hits=$($GREP -rlE '\bbook/|goal=book' --include='*.md' "$CLAUDE" || true)
+if [ -z "$book_hits" ]; then
+    pass "no file under platforms/claude/ references a book/ path segment or the goal=book literal"
 else
-    fail "every file carrying page-type vocabulary points back to page-type/SKILL.md" "$(printf "%b" "$missing")"
+    fail "no file under platforms/claude/ references a book/ path segment or the goal=book literal" "$book_hits"
 fi
 
-echo "== A-pages never cite code: no conditional carve-out remains =="
+echo "== SCOPES.md carries no per-agent scope assignment =="
 
-# page-type/SKILL.md states unconditionally that an A-page never cites code. A conditional
-# carve-out ("...or appendix if the draft cites code" / "If the draft does cite code...")
-# reopens the path this rule exists to close — guard against its reintroduction the same way
-# the bare-MODE-token check above guards its own deletion.
-carveout_hits=$($GREP -rniE 'or appendix if the draft cites code|if the draft does cite code' --include='*.md' "$CLAUDE" || true)
-if [ -z "$carveout_hits" ]; then
-    pass "no 'appendix ... cites code' conditional carve-out remains in the corpus"
-else
-    fail "no 'appendix ... cites code' conditional carve-out remains in the corpus" "$carveout_hits"
-fi
-
-# Round-3 stall diagnosis: every assertion added that round guarded a deletion staying
-# deleted (status_file, the carve-out phrases, the bare MODE token) — none guarded a
-# newly-added rule's presence, which is how inverting the rule at its source (H1, H2 in
-# planning/genai-automations/appendix-page-type/code-review.md) left the whole suite green.
-# The five blocks below close that gap for the six round-3 rules the report identifies as
-# unguarded, anchored on each rule's own operative content rather than on the absence of
-# its predecessor.
-
-echo "== review-planning-update Steps 1-2: skip condition tests issue_folder against the appendix form =="
-
-# H2: the predicate this replaces had no explicit input and, read structurally, was
-# satisfied by every flat non-milestone planning/ folder in this repo. The fix takes the
-# resolved issue-folder path as an explicit `issue_folder` parameter and tests it against
-# the appendix form specifically. Anchor on the "**Skip condition.**" line itself (this
-# fragment's paragraphs are unwrapped, one per line) so a revert to the old generic wording
-# — which has neither `issue_folder` nor the appendix form on that line — is caught.
-RPU="$CLAUDE/skills/workflows/review-planning-update/SKILL.md"
-skip_line=$($GREP -m1 -F '**Skip condition.**' "$RPU")
-bad=""
-if [ -z "$skip_line" ]; then
-    bad="no '**Skip condition.**' line found in Step 1"
-else
-    printf '%s' "$skip_line" | $GREP -qF 'issue_folder' || bad="${bad}skip condition does not test issue_folder; "
-    printf '%s' "$skip_line" | $GREP -qF 'appendix/issues/A<N>-<slug>' || bad="${bad}skip condition does not name the appendix issue-folder form; "
-fi
-$GREP -qF 'Applies only to a page type with a milestone folder' "$RPU" \
-    && bad="${bad}the old no-input predicate sentence has reappeared; "
-if [ -z "$bad" ]; then
-    pass "Steps 1-2 skip condition tests the explicit issue_folder parameter against the appendix issue-folder form"
-else
-    fail "Steps 1-2 skip condition tests the explicit issue_folder parameter against the appendix issue-folder form" "$bad"
-fi
-
-echo "== A-pages never cite code: the rule itself is present and unconditional =="
-
-# H1: every deletion the appendix simplification made (carve-outs, Scope 1 suppression,
-# the fix-loop annotation exemption) is downstream of this one sentence. The carve-out
-# guard above only catches a *reintroduced* carve-out phrase — it cannot notice this
-# sentence itself being softened or deleted. Anchor on the exact bolded sentence and
-# reject any conditional token on it.
-rule_line=$($GREP -m1 -F '**An appendix page never cites code.**' "$PAGETYPE")
-if [ -z "$rule_line" ]; then
-    fail "the 'An appendix page never cites code' rule is present in page-type/SKILL.md → Resolution" \
-         "the bolded sentence is absent — extraction found no exact match"
-elif printf '%s' "$rule_line" | $GREP -qiE '\b(if|unless|except|when)\b'; then
-    fail "the 'An appendix page never cites code' rule is present in page-type/SKILL.md → Resolution" \
-         "the sentence carries a conditional token: $rule_line"
-else
-    pass "the 'An appendix page never cites code' rule is present in page-type/SKILL.md → Resolution and carries no conditional token"
-fi
-
-
-
-echo "== review-article.md Step 2: Agent 1's appendix Scope-1 suppression and Scope 2A reassignment are intact =="
-
-# T1: a plain revert of Agent 1's launch bullet to the unbranched main-only form stayed
-# green under the old suite, and round 3 separately left Agent 1 launched with nothing to
-# do for an appendix page (H6, fixed by reassigning it Scope 2A) — this assertion guards
-# both the suppression clause and its replacement on the same anchored line.
-agent1_line=$($GREP -m1 -F '**Agent 1**' "$CLAUDE/commands/review-article.md")
-bad=""
-if [ -z "$agent1_line" ]; then
-    bad="no '**Agent 1**' launch line found in Step 2"
-else
-    printf '%s' "$agent1_line" | $GREP -qiF 'appendix' || bad="${bad}no appendix branch in the Agent 1 launch line; "
-    printf '%s' "$agent1_line" | $GREP -qF 'Scope 1 is suppressed entirely' || bad="${bad}the Scope-1 suppression instruction is gone; "
-    printf '%s' "$agent1_line" | $GREP -qF 'Scope 2A' || bad="${bad}Agent 1 is no longer reassigned Scope 2A; "
-fi
-if [ -z "$bad" ]; then
-    pass "review-article.md Step 2 keeps Agent 1's appendix Scope-1 suppression and Scope 2A reassignment"
-else
-    fail "review-article.md Step 2 keeps Agent 1's appendix Scope-1 suppression and Scope 2A reassignment" "$bad"
-fi
-
-echo "== Scope 2A criteria, Codex bullets, and label-mapping rows agree =="
-
-# This mirror is load-bearing and cannot be collapsed into a single pointer — codex-flow
-# review runs with --ignore-user-config --ignore-rules and reads only its bundled resources
-# plus the request document, so the Codex-facing bullets cannot just say "see SCOPES.md";
-# the criteria text must be copied into the request verbatim. A dropped bullet or a severity
-# that disagrees between the criteria and the Codex-facing copy means Claude and Codex grade
-# an appendix draft against different rules inside the same review.
+# Per-agent scope assignment dissolved when /review-article moved to the standard
+# three-identical-slots shape; a reintroduced "*(Agent N)*" tag would silently resurrect
+# scope-differentiated dispatch.
 SCOPES="$CLAUDE/skills/workflows/article-review/SCOPES.md"
-# Criteria severities: bound extraction to the Scope 2A section only — its numbered
-# criteria share the "N. **...**" shape with every other scope's numbered list, so an
-# unbounded extraction silently grabs the wrong scope's items instead of failing loudly.
-#
-# Criteria 3 and 4 moved to /review-spec, so the surviving numbers are 1, 2 and 5 — a gap,
-# not a range. The two extraction regexes (`^[1-5]\.` and `2A\.[1-5] — `) still bound the
-# same span and need no edit; only the enumerated loop and the expected count follow the
-# deletion. Renumbering 5 to 3 would silently rewrite the `terminology-binding` mapping.
-scope2a_section=$(awk '/^### Scope 2A/{f=1} f && /^## Scope 3/{f=0} f' "$SCOPES")
-crit_sev=$(printf '%s\n' "$scope2a_section" | $GREP -oE '^[1-5]\.|Severity: \*\*[A-Za-z]+\*\*' \
-    | sed 's/\*//g' | paste -d' ' - - | sort -n | sed -E 's/^[0-9]+\. //')
-# Codex bullet severities: extracted per criterion number rather than by a single regex
-# spanning "(2A.N, appendix only) ... Severity: X" — greedy `.*` between the tag and the
-# severity crosses the first unrelated period in the bullet's own prose (e.g. "spec.md"),
-# so it never reaches the real "Severity:" token.
-bullet_sev=""
-for n in 1 2 5; do
-    line=$($GREP -E "\(2A\.$n, appendix only\)" "$SCOPES")
-    sev=$(printf '%s' "$line" | $GREP -oE 'Severity: [A-Za-z]+' | tail -1)
-    bullet_sev="$bullet_sev$sev
-"
-done
-bullet_sev=$(printf '%s' "$bullet_sev" | sed '/^$/d')
-label_rows=$($GREP -oE '2A\.[1-5] — ' "$SCOPES" | sort -u)
-n_crit=$(printf '%s\n' "$crit_sev" | $GREP -c . || true)
-# Counted from the file, not from the loop above. Deriving this count from `for n in 1 2 5`
-# made it measure the loop instead of the document: a leftover bullet for a deleted criterion
-# is invisible to it, so the partial deletion this assertion exists to catch passed green.
-# `n_label` was already an unbounded scan; this is the same shape.
-n_bullet=$($GREP -cE '\(2A\.[0-9]+, appendix only\)' "$SCOPES" || true)
-n_label=$(printf '%s\n' "$label_rows" | $GREP -c . || true)
-if [ "$n_crit" -ne 3 ] || [ "$n_bullet" -ne 3 ] || [ "$n_label" -ne 3 ]; then
-    fail "Scope 2A has 3 criteria, 3 Codex bullets, and 3 label-mapping rows" \
-         "criteria=$n_crit bullets=$n_bullet label-rows=$n_label"
-elif [ "$crit_sev" = "$bullet_sev" ]; then
-    pass "Scope 2A's 3 criteria, Codex bullets, and label-mapping rows agree in count and severity"
+agent_hits=$($GREP -nE '\*\(Agent [0-9]+( and Agent [0-9]+)?\)\*' "$SCOPES" || true)
+if [ -z "$agent_hits" ]; then
+    pass "SCOPES.md carries no *(Agent N)* scope assignment"
 else
-    fail "Scope 2A's 3 criteria, Codex bullets, and label-mapping rows agree in count and severity" \
-         "$(diff <(printf '%s\n' "$crit_sev") <(printf '%s\n' "$bullet_sev"))"
+    fail "SCOPES.md carries no *(Agent N)* scope assignment" "$agent_hits"
+fi
+
+echo "== Every SCOPES.md criterion reaches the Requirements bullets, Review Focus, and the label mapping, except the declared Scope 1.1 exclusion =="
+
+# Scope 5 carried no requirements bullet, Review Focus entry, or label-mapping row, so
+# Codex and Kimi excluded it silently while review-article.md asserted all three slots
+# receive every scope. Criterion IDs are derived from SCOPES.md's own numbered items
+# rather than pinned here, so a scope SCOPES.md adds later is covered the same way.
+# Review Focus sits inside CODEX-REQUEST-TEMPLATE.md's ~~~markdown fence, invisible to
+# extract-section's own heading scan from the outer document, so the fence body is lifted
+# into a scratch file and re-extracted from there.
+CODEX_REQ="$CLAUDE/skills/workflows/article-review/CODEX-REQUEST-TEMPLATE.md"
+sp_reqs_body=$(extract-section "$SCOPES" '## Codex Review-Request Requirements' 2>&1)
+sp_reqs_rc=$?
+sp_mapping_body=$(extract-section "$SCOPES" '## Codex Label → Scope Criterion Mapping' 2>&1)
+sp_mapping_rc=$?
+sp_template_body=$(extract-section "$CODEX_REQ" '# Article Review — Codex/Kimi Review-Request Template' 2>&1)
+sp_template_rc=$?
+scope_parity_bad=""
+if [ "$sp_reqs_rc" -ne 0 ] || [ "$sp_mapping_rc" -ne 0 ] || [ "$sp_template_rc" -ne 0 ]; then
+    scope_parity_bad="one of the channel sections could not be extracted (reqs rc=$sp_reqs_rc, mapping rc=$sp_mapping_rc, template rc=$sp_template_rc)"
+else
+    sp_fence_tmp=$(mktemp)
+    printf '%s\n' "$sp_template_body" | awk '/^~~~/{f=!f;next} f' > "$sp_fence_tmp"
+    sp_focus_body=$(extract-section "$sp_fence_tmp" '## Review Focus' 2>&1)
+    sp_focus_rc=$?
+    rm -f "$sp_fence_tmp"
+    if [ "$sp_focus_rc" -ne 0 ]; then
+        scope_parity_bad="could not extract ## Review Focus from the request fence (rc=$sp_focus_rc)"
+    fi
+fi
+if [ -z "$scope_parity_bad" ]; then
+    while IFS= read -r sp_heading; do
+        [ -z "$sp_heading" ] && continue
+        sp_scope_num=$(printf '%s' "$sp_heading" | $GREP -oE 'Scope [0-9]+' | $GREP -oE '[0-9]+')
+        sp_scope_body=$(extract-section "$SCOPES" "$sp_heading" 2>/dev/null)
+        sp_item_nums=$(printf '%s\n' "$sp_scope_body" | $GREP -oE '^[0-9]+\.' | tr -d '.')
+        for sp_item_num in $sp_item_nums; do
+            sp_id="${sp_scope_num}.${sp_item_num}"
+            [ "$sp_id" = "1.1" ] && continue
+            sp_id_pat=$(printf '%s' "$sp_id" | sed 's/\./\\./')
+            printf '%s' "$sp_reqs_body" | $GREP -qE "\(${sp_id_pat}[,)]" \
+                || scope_parity_bad="${scope_parity_bad}${sp_id} missing from the Requirements bullets; "
+            printf '%s' "$sp_focus_body" | $GREP -qE "\(${sp_id_pat}[,)]" \
+                || scope_parity_bad="${scope_parity_bad}${sp_id} missing from Review Focus; "
+            printf '%s' "$sp_mapping_body" | $GREP -qF "Scope ${sp_id} " \
+                || scope_parity_bad="${scope_parity_bad}${sp_id} missing from the label mapping table; "
+        done
+    done < <($GREP -oE '^## Scope [0-9]+ — .*' "$SCOPES")
+fi
+if [ -z "$scope_parity_bad" ]; then
+    pass "every SCOPES.md criterion reaches the Requirements bullets, Review Focus, and the label mapping, except the declared Scope 1.1 exclusion"
+else
+    fail "every SCOPES.md criterion reaches the Requirements bullets, Review Focus, and the label mapping, except the declared Scope 1.1 exclusion" "$scope_parity_bad"
+fi
+
+echo "== Article review-request template's ~~~markdown fence carries Review bundle, not the two refused field names =="
+
+# **Review bundle:** occurs three times in this file: a prose lead-in and a backticked
+# mention outside the fence, and the real field inside it. A whole-file grep is satisfied
+# by either decoy, so the field is pinned inside the fenced request body alone.
+bundle_fence_body=$(extract-section "$CODEX_REQ" '# Article Review — Codex/Kimi Review-Request Template' 2>&1)
+bundle_fence_rc=$?
+bundle_fence_bad=""
+if [ "$bundle_fence_rc" -ne 0 ] || [ -z "$bundle_fence_body" ]; then
+    bundle_fence_bad="could not extract the template body (rc=$bundle_fence_rc)"
+else
+    bundle_fence=$(printf '%s\n' "$bundle_fence_body" | awk '/^~~~/{f=!f;next} f')
+    printf '%s\n' "$bundle_fence" | $GREP -qE '^\*\*Review bundle:\*\*' \
+        || bundle_fence_bad="${bundle_fence_bad}no **Review bundle:** field at line start inside the fence; "
+    printf '%s\n' "$bundle_fence" | $GREP -qE '^\*\*Article:\*\*' \
+        && bundle_fence_bad="${bundle_fence_bad}refused **Article:** field present inside the fence; "
+    printf '%s\n' "$bundle_fence" | $GREP -qE '^\*\*Companion code repo:\*\*' \
+        && bundle_fence_bad="${bundle_fence_bad}refused **Companion code repo:** field present inside the fence; "
+fi
+if [ -z "$bundle_fence_bad" ]; then
+    pass "the article review-request template's fenced request body carries a Review bundle field and neither refused field name"
+else
+    fail "the article review-request template's fenced request body carries a Review bundle field and neither refused field name" "$bundle_fence_bad"
+fi
+
+echo "== No command file instructs writing a refused Context field name =="
+
+# prepare_review_evidence() refuses **Article:** and **Companion code repo:** as Context
+# field names wherever they land, whatever the value; review-spec.md cited a precedent
+# that had already lost both fields and reinstated the companion-repo one. Scoped to files
+# that mention ## Context at all, since review-article.md's own **Article:** is its output
+# template's title field, unrelated to a request's Context section.
+ctx_field_bad=""
+for ctx_f in "$CLAUDE"/commands/*.md; do
+    $GREP -qF '## Context' "$ctx_f" || continue
+    $GREP -qE '\*\*Article:\*\*' "$ctx_f" && ctx_field_bad="${ctx_field_bad}$(basename "$ctx_f") names **Article:**; "
+    $GREP -qE '\*\*Companion code repo:\*\*' "$ctx_f" && ctx_field_bad="${ctx_field_bad}$(basename "$ctx_f") names **Companion code repo:**; "
+done
+if [ -z "$ctx_field_bad" ]; then
+    pass "no file under platforms/claude/commands/ instructs writing a refused Context field name"
+else
+    fail "no file under platforms/claude/commands/ instructs writing a refused Context field name" "$ctx_field_bad"
+fi
+
+echo "== None of the three single-provider carve-out records survives =="
+
+# §5 of planning/genai-automations/article-review-facts-only names three exact records of
+# the carve-out that let /review-article run with only Claude plus Codex. The three-provider
+# cap is uniform only if none of the three can silently come back.
+RHG="$CLAUDE/skills/workflows/review-hard-gate/SKILL.md"
+CRP="$CLAUDE/skills/domains/quality-attributes/references/consensus-review-protocol.md"
+RA="$CLAUDE/commands/review-article.md"
+bad=""
+$GREP -qF 'One exemption' "$RHG" && bad="${bad}review-hard-gate/SKILL.md's 'One exemption' record is back; "
+$GREP -qF 'Review of an **article**' "$CRP" && bad="${bad}consensus-review-protocol.md's Agent cap article row is back; "
+$GREP -qF 'sanctioned exception' "$RA" && bad="${bad}review-article.md's 'The sanctioned exception' record is back; "
+if [ -z "$bad" ]; then
+    pass "none of the three single-provider carve-out records survives"
+else
+    fail "none of the three single-provider carve-out records survives" "$bad"
+fi
+
+echo "== page-type/SKILL.md and APPENDIX-SPEC-TEMPLATE.md are gone, and SPEC-TEMPLATE.md's fact contract has operative content in every section =="
+
+# The fragment and the appendix template own nothing once their five rules are deleted or
+# relocated; a stray pointer left anywhere targets a file that no longer exists — scanned
+# across tools/docgate too, since that tree sat outside the original sweep's scope. Each
+# of the fact contract's four sections is checked for the content that makes it operative,
+# not just its heading: a trimmed-back §3 that kept its own title would otherwise pass.
+SPEC_TEMPLATE="$CLAUDE/skills/workflows/planning/SPEC-TEMPLATE.md"
+bad=""
+[ -e "$CLAUDE/skills/workflows/page-type/SKILL.md" ] && bad="${bad}page-type/SKILL.md still exists; "
+[ -e "$CLAUDE/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md" ] && bad="${bad}APPENDIX-SPEC-TEMPLATE.md still exists; "
+pt_refs=$($GREP -rl 'page-type/SKILL\.md' --include='*.md' --include='*.py' "$CLAUDE" "$ROOT/tools/docgate" || true)
+[ -n "$pt_refs" ] && bad="${bad}page-type/SKILL.md still referenced in: $pt_refs; "
+at_refs=$($GREP -rl 'APPENDIX-SPEC-TEMPLATE\.md' --include='*.md' --include='*.py' "$CLAUDE" "$ROOT/tools/docgate" || true)
+[ -n "$at_refs" ] && bad="${bad}APPENDIX-SPEC-TEMPLATE.md still referenced in: $at_refs; "
+$GREP -qF '## 2. Claims' "$SPEC_TEMPLATE" || bad="${bad}SPEC-TEMPLATE.md is missing '## 2. Claims'; "
+$GREP -qF '| ID | Claim | Source | Verified by |' "$SPEC_TEMPLATE" || bad="${bad}§2's claims table header is gone; "
+$GREP -qF '## 3. Source Requirements' "$SPEC_TEMPLATE" || bad="${bad}SPEC-TEMPLATE.md is missing '## 3. Source Requirements'; "
+for sr in SR1 SR2 SR3 SR4 SR5 SR6 SR7 SR8; do
+    $GREP -qF "**${sr}:**" "$SPEC_TEMPLATE" || bad="${bad}$sr is gone from §3; "
+done
+$GREP -qF '## 4. Terminology Contract' "$SPEC_TEMPLATE" || bad="${bad}SPEC-TEMPLATE.md is missing '## 4. Terminology Contract'; "
+$GREP -qF '**Definition:**' "$SPEC_TEMPLATE" || bad="${bad}§4's Definition field is gone; "
+$GREP -qF '**Invariants:**' "$SPEC_TEMPLATE" || bad="${bad}§4's Invariants field is gone; "
+$GREP -qF '## 5. Verification Procedure' "$SPEC_TEMPLATE" || bad="${bad}SPEC-TEMPLATE.md is missing '## 5. Verification Procedure'; "
+for field in Establishes Method 'Ran on' 'Run date' 'Side effects' Conclusion; do
+    $GREP -qF "**${field}:**" "$SPEC_TEMPLATE" || bad="${bad}§5's **${field}:** field is gone; "
+done
+if [ -z "$bad" ]; then
+    pass "page-type/SKILL.md and APPENDIX-SPEC-TEMPLATE.md are absent and unreferenced anywhere including tools/docgate, and SPEC-TEMPLATE.md's §2-§5 fact contract carries operative content"
+else
+    fail "page-type/SKILL.md and APPENDIX-SPEC-TEMPLATE.md are absent and unreferenced anywhere including tools/docgate, and SPEC-TEMPLATE.md's §2-§5 fact contract carries operative content" "$bad"
+fi
+
+echo "== SCOPES.md carries scope headings for exactly 1, 2 and 5 =="
+
+# Scope 2A folded into Scope 2 as one criterion set and Scopes 3-4 were deleted outright; a
+# dropped or re-separated scope must be caught whatever heading level it survives at — Scope
+# 2A shipped as a ### subsection, so a ## -only pin would green on exactly that survival.
+scope_numbers=$($GREP -oE '^#{2,3} Scope [0-9A-Za-z]+' "$SCOPES" | $GREP -oE '[0-9A-Za-z]+$' | sort -u | tr '\n' ' ')
+if [ "$scope_numbers" = "1 2 5 " ]; then
+    pass "SCOPES.md carries scope headings for exactly 1, 2 and 5, at any heading level"
+else
+    fail "SCOPES.md carries scope headings for exactly 1, 2 and 5, at any heading level" "found: $scope_numbers"
+fi
+
+echo "== SPEC-TEMPLATE.md's ## Rules section carries the [UNVERIFIED:] hedging rule by its own clauses, and names neither [VERIFY:] nor /write =="
+
+# [UNVERIFIED: occurs three times in SPEC-TEMPLATE.md: §2's prose, §2's example cell, and
+# the ## Rules bullet that is the actual rule. A whole-file grep for the token is satisfied
+# by either decoy, so the rule is pinned by its own distinctive clauses inside ## Rules.
+rules_body=$(extract-section "$SPEC_TEMPLATE" '## Rules' 2>&1)
+rules_rc=$?
+bad=""
+if [ "$rules_rc" -ne 0 ] || [ -z "$rules_body" ]; then
+    bad="could not extract SPEC-TEMPLATE.md's ## Rules section (rc=$rules_rc)"
+else
+    printf '%s\n' "$rules_body" | $GREP -qF '[UNVERIFIED:' || bad="${bad}## Rules carries no [UNVERIFIED:] rule; "
+    printf '%s\n' "$rules_body" | $GREP -qF 'travels verbatim' || bad="${bad}the 'travels verbatim' clause is gone; "
+    printf '%s\n' "$rules_body" | $GREP -qF 'hedged or absent' || bad="${bad}the 'hedged or absent' clause is gone; "
+fi
+$GREP -qF '[VERIFY:' "$SPEC_TEMPLATE" && bad="${bad}[VERIFY:] token present; "
+$GREP -qF '/write' "$SPEC_TEMPLATE" && bad="${bad}/write reference present; "
+if [ -z "$bad" ]; then
+    pass "SPEC-TEMPLATE.md's ## Rules section carries the [UNVERIFIED:] hedging rule by its own clauses, and names neither [VERIFY:] nor /write"
+else
+    fail "SPEC-TEMPLATE.md's ## Rules section carries the [UNVERIFIED:] hedging rule by its own clauses, and names neither [VERIFY:] nor /write" "$bad"
+fi
+
+echo "== SCOPES.md's Scope 2 body and its Requirements bullet carry the same new-claim instruction and verdict vocabulary =="
+
+# The vocabulary publishes twice — Scope 2.8's criterion body and the Codex Review-Request
+# Requirements bullet — and a whole-file grep is satisfied by whichever copy a one-sided
+# rename left standing. Both sites are checked, each scoped to its own section, so a rename
+# in either alone reds.
+scope2_body=$(extract-section "$SCOPES" '## Scope 2 — Facts Accuracy' 2>&1)
+scope2_rc=$?
+vp_reqs_body=$(extract-section "$SCOPES" '## Codex Review-Request Requirements' 2>&1)
+vp_reqs_rc=$?
+verdict_bad=""
+if [ "$scope2_rc" -ne 0 ] || [ -z "$scope2_body" ]; then
+    verdict_bad="${verdict_bad}could not extract ## Scope 2 — Facts Accuracy (rc=$scope2_rc); "
+fi
+if [ "$vp_reqs_rc" -ne 0 ] || [ -z "$vp_reqs_body" ]; then
+    verdict_bad="${verdict_bad}could not extract ## Codex Review-Request Requirements (rc=$vp_reqs_rc); "
+fi
+if [ -z "$verdict_bad" ]; then
+    printf '%s\n' "$scope2_body" | $GREP -qF '**New-claim verification.**' || verdict_bad="${verdict_bad}Scope 2 body: no new-claim-verification criterion; "
+    printf '%s\n' "$scope2_body" | $GREP -qF '`correct`' || verdict_bad="${verdict_bad}Scope 2 body: verdict 'correct' missing; "
+    printf '%s\n' "$scope2_body" | $GREP -qF '`wrong`' || verdict_bad="${verdict_bad}Scope 2 body: verdict 'wrong' missing; "
+    printf '%s\n' "$scope2_body" | $GREP -qF '`unknown`' || verdict_bad="${verdict_bad}Scope 2 body: verdict 'unknown' missing; "
+    printf '%s\n' "$scope2_body" | $GREP -qF 'also files it as an ordinary factual finding' || verdict_bad="${verdict_bad}Scope 2 body: the dual-filing sentence is missing; "
+    printf '%s\n' "$vp_reqs_body" | $GREP -qF '`correct`' || verdict_bad="${verdict_bad}Requirements bullet: verdict 'correct' missing; "
+    printf '%s\n' "$vp_reqs_body" | $GREP -qF '`wrong`' || verdict_bad="${verdict_bad}Requirements bullet: verdict 'wrong' missing; "
+    printf '%s\n' "$vp_reqs_body" | $GREP -qF '`unknown`' || verdict_bad="${verdict_bad}Requirements bullet: verdict 'unknown' missing; "
+fi
+if [ -z "$verdict_bad" ]; then
+    pass "SCOPES.md's Scope 2 body and its Requirements bullet carry the same new-claim instruction and verdict vocabulary"
+else
+    fail "SCOPES.md's Scope 2 body and its Requirements bullet carry the same new-claim instruction and verdict vocabulary" "$verdict_bad"
+fi
+
+echo "== spec-verify scans an **Article:**-headed spec instead of exiting 0 unscanned =="
+
+# The deleted main-kind no-scan branch used to skip every **Article:**-headed spec before
+# spec_main() ever parsed its §2<->§5 claim graph. A broken graph on such a spec must now
+# surface as a reported GRAPH/FAIL line, not the silent "nothing to scan" exit the branch
+# used to produce.
+sv_dir=$(mktemp -d) && [ -d "$sv_dir" ] || sv_dir=""
+if [ -z "$sv_dir" ]; then
+    fail "spec-verify scans an **Article:**-headed spec rather than exiting 0 unscanned" \
+         "mktemp -d failed to create a scratch directory"
+else
+    cat > "$sv_dir/spec.md" <<'SPECEOF'
+# Spec — Test Article
+
+**Article:** `test-article`
+**Companion repo:** none
+**Status:** Draft
+
+## 1. Scope
+
+### In Scope
+
+- test
+
+## 2. Claims
+
+| ID | Claim | Source | Verified by |
+|----|-------|--------|-------------|
+| C1 | real claim | test source | V1 |
+| C2 | broken claim | test source | V9 |
+
+## 5. Verification Procedure
+
+### V1 — establishes C1
+
+**Establishes:** C1
+**Method:** documentation lookup
+**Ran on:** `test.md`
+**Run date:** 2026-01-01
+**Side effects:** none
+
+```bash
+true
+```
+
+    ok
+
+**Conclusion:** `ok`
+SPECEOF
+    sv_out=$(spec-verify "$sv_dir" 2>&1); sv_rc=$?
+    rm -rf "$sv_dir"
+    if [ "$sv_rc" -ne 0 ]; then
+        fail "spec-verify scans an **Article:**-headed spec rather than exiting 0 unscanned" \
+             "exit $sv_rc: $sv_out"
+    elif printf '%s' "$sv_out" | $GREP -qF 'nothing to scan'; then
+        fail "spec-verify scans an **Article:**-headed spec rather than exiting 0 unscanned" \
+             "the no-scan branch fired: $sv_out"
+    elif ! printf '%s' "$sv_out" | $GREP -qF 'C2 is verified by V9, which is no §5 row'; then
+        fail "spec-verify scans an **Article:**-headed spec rather than exiting 0 unscanned" \
+             "the broken §2<->§5 claim graph was not reported: $sv_out"
+    else
+        pass "spec-verify scans an **Article:**-headed spec and reports its broken §2<->§5 claim graph"
+    fi
 fi
 
 echo "== Templates named in CLAUDE.md's numbered-heading exemption exist =="
 
-# CLAUDE.md's Markdown Writing section names four templates as the sole exemption to the
+# CLAUDE.md's Markdown Writing section names the templates that are the sole exemption to the
 # unnumbered-heading rule. Nothing checked that the named files actually exist, so a typo'd
-# or renamed template (e.g. APPENDIX-FACT-SPEC-TEMPLATE.md for the real
-# APPENDIX-SPEC-TEMPLATE.md) would silently exempt the wrong file and un-exempt the right one.
+# or renamed template (e.g. SPEC-FACT-TEMPLATE.md for the real SPEC-TEMPLATE.md) would
+# silently exempt the wrong file and un-exempt the right one.
 CLAUDE_MD="$CLAUDE/CLAUDE.md"
 tmpl_line=$($GREP -m1 -F 'The only exceptions are docs generated from' "$CLAUDE_MD")
 tmpl_names=$(printf '%s' "$tmpl_line" | $GREP -oE '[A-Z][A-Z-]*TEMPLATE\.md')
@@ -3417,8 +3256,8 @@ fi
 # exact sentence rather than four independent substrings — a substring-only check stays green
 # on a mutation that negates the sentence around an untouched keyword (e.g. "shows" becoming
 # "does not show" while "the reply present and the thread still open" survives intact). The
-# absent-reply sentence is guarded the way the `**Appendix pages:` check already guards its own
-# sentence — the keyword phrase present, and a negation word ahead of the verb it modifies.
+# absent-reply sentence is guarded the same way: the keyword phrase present, and a negation
+# word ahead of the verb it modifies.
 bad=""
 if [ -z "$step6_body" ]; then
     bad="extract-section found no '### Step 6: Post' body in fix-mr.md — extraction broken"
@@ -3911,14 +3750,17 @@ echo "== The Adjudication not-run alternation, the codex-flow no-pipe clause, an
 # as the Premise Question block above.
 delivb_bad=""
 
-# B1: **Adjudication:** gains the same alternation **Providers:** already carries, at the three
-# sites that report an adjudication counter line — review-design.md, review-spec.md, and the
-# shared review-output-format/SKILL.md fragment (serves /review-code and /review-fix, which both
+# B1: **Adjudication:** gains the same alternation **Providers:** already carries, at the four
+# sites that report an adjudication counter line — review-design.md, review-spec.md,
+# review-article.md (moved onto the standard three-provider-plus-adjudicators shape by
+# planning/genai-automations/article-review-facts-only), and the shared
+# review-output-format/SKILL.md fragment (serves /review-code and /review-fix, which both
 # run §5 through the shared protocol). /review-mr posts a YAML instead of this Markdown
 # template, so it is checked separately below (M9), against its own adjudication field.
 adjudication_sites=(
     "$REVIEW_DESIGN_DOC"
     "$CLAUDE/commands/review-spec.md"
+    "$CLAUDE/commands/review-article.md"
     "$CLAUDE/skills/workflows/review-output-format/SKILL.md"
 )
 # The full alternation, pinned as one contiguous literal rather than independent tokens —
@@ -3976,10 +3818,10 @@ for i in "${!adjudication_sites[@]}"; do
 
     n_adj_ok=$((n_adj_ok + 1))
 done
-[ "$n_adj_ok" -eq 3 ] \
-    || delivb_bad="${delivb_bad}only $n_adj_ok of 3 adjudication sites resolved at all — the site list or an anchor may be broken; "
+[ "$n_adj_ok" -eq 4 ] \
+    || delivb_bad="${delivb_bad}only $n_adj_ok of 4 adjudication sites resolved at all — the site list or an anchor may be broken; "
 
-# M5: the three sites' Adjudication lines must be byte-identical, the way T7 already compares its
+# M5: the four sites' Adjudication lines must be byte-identical, the way T7 already compares its
 # shared domain clause — three independent per-site checks cannot catch one copy drifting from
 # the other two while each still passes on its own.
 for i in "${!adjudication_sites[@]}"; do
@@ -3989,7 +3831,7 @@ for i in "${!adjudication_sites[@]}"; do
     fi
 done
 
-# L2: the three sites order their header fields the same way — Adjudication immediately follows
+# L2: the four sites order their header fields the same way — Adjudication immediately follows
 # Codex, with no other **Field:** line between them, in all three templates.
 for f in "${adjudication_sites[@]}"; do
     name="${f#"$ROOT"/}"
@@ -3998,7 +3840,7 @@ for f in "${adjudication_sites[@]}"; do
         || delivb_bad="${delivb_bad}$name: header field order is not Providers immediately followed by Adjudication (found: $order_pair); "
 done
 
-# Cross-root absence half: the Adjudication counter-form line must resolve to exactly these three
+# Cross-root absence half: the Adjudication counter-form line must resolve to exactly these four
 # files under both config roots. Matched on the '**Adjudication:**' prefix plus either half of the
 # alternation — 'unresolved' for a live copy, the not-run phrase for a copy edited down to only
 # that half — rather than requiring 'unresolved' alone, so a fourth site carrying only the
@@ -4016,7 +3858,7 @@ if [ "${T1_ROOTS+set}" = set ]; then
         adj_counter_files=$($GREP -rlE '\*\*Adjudication:\*\*.*(judgment|not run)' "${T1_ROOTS[@]}" 2>/dev/null | sort -u)
         expected_adj_files=$(printf '%s\n' "${adjudication_sites[@]}" | sort -u)
         [ "$adj_counter_files" = "$expected_adj_files" ] \
-            || delivb_bad="${delivb_bad}the Adjudication counter-form line resolves outside the three named sites — carry the full unresolved/not-run alternation there, or add the file to adjudication_sites above if it is a genuine fourth site — found: $(printf '%s' "$adj_counter_files" | tr '\n' ' '); "
+            || delivb_bad="${delivb_bad}the Adjudication counter-form line resolves outside the four named sites — carry the full unresolved/not-run alternation there, or add the file to adjudication_sites above if it is a genuine fifth site — found: $(printf '%s' "$adj_counter_files" | tr '\n' ' '); "
     fi
 else
     delivb_bad="${delivb_bad}T1_ROOTS is unset — this block must run after the T1 block, which declares it; "
@@ -4209,9 +4051,9 @@ for f in "${VIA_DESIGN_SITES[@]}"; do
 done
 
 if [ -z "$delivb_bad" ]; then
-    pass "The Adjudication not-run alternation is present at all 3 sites with its two-route skip branch and judgment-set counts, the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at review-design.md, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse"
+    pass "The Adjudication not-run alternation is present at all 4 sites with its two-route skip branch and judgment-set counts, the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at review-design.md, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse"
 else
-    fail "The Adjudication not-run alternation is present at all 3 sites with its two-route skip branch and judgment-set counts, the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at review-design.md, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse" "$delivb_bad"
+    fail "The Adjudication not-run alternation is present at all 4 sites with its two-route skip branch and judgment-set counts, the counter form resolves nowhere else, review-mr.md's adjudication: and providers: fields mirror it, 'via design review' holds at review-design.md, the no-pipe clause is in consensus-review-protocol.md, and CLAUDE.md states the within-command-turn converse" "$delivb_bad"
 fi
 
 echo "== FR-8: the ledger-class exemption and the entry-format block, each inside its own span (mechanism-proportionality step 5) =="

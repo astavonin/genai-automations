@@ -266,7 +266,6 @@ Approval requires all of:
 | Stage | Agents | Differentiated by |
 |---|---|---|
 | Review (§3) | 3 | provider — Claude, Codex, Kimi |
-| Review of an **article** | 3 Claude + Codex | `prepare_review_evidence` refuses any request carrying `Article` or `Companion code repo`, so the Kimi and Claude backends cannot serve a factual-accuracy review at all. Its three agents are differentiated by **scope** — source files, the live web, the audience baseline — which is this table's own stated justification for more than one. The only sanctioned departure; `/review-article` and `review-hard-gate/SKILL.md` both state it |
 | Adjudication (§5) | 2 | nothing; identical prompts are what make a quorum mean something |
 | A command's own quorum | ≤3 | evidence, never items |
 

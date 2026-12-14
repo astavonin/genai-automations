@@ -1,17 +1,19 @@
 ---
 name: article-review-scopes
-description: Five verification scopes for /review-article — criteria, confirmation methods, severities, and Codex label mapping.
+description: Verification scopes for /review-article — criteria, confirmation methods, severities, and Codex label mapping.
 allowed-tools: Bash
 compatibility: claude-code
 ---
 
 # Article Review — Verification Scopes
 
-Five scopes across three agents. Each criterion specifies what to check, how to confirm
+Three scopes across three provider slots. Each criterion specifies what to check, how to confirm
 it, and what to include as evidence in the finding.
 
-## Scope 1 — Code Accuracy *(Agent 1)*
+## Scope 1 — Code Accuracy
 
+Applies only where a companion repo is in scope (`spec.md`'s `**Companion repo:**` names one).
+An article with no companion repo carries no Scope 1 findings — its absence is never a finding.
 Every criterion is confirmed by direct inspection of the companion repo.
 
 **Article-wide commit hash:** `draft.md` MUST declare the companion-repo commit in its own metadata block, and every permalink hash in the article is compared against that declaration. There is no brief to mirror — the article is written outside this repository, so the check is self-consistency across the draft rather than agreement with a local artifact.
@@ -55,10 +57,11 @@ Every criterion is confirmed by direct inspection of the companion repo.
 
 ---
 
-## Scope 2 — Facts Accuracy *(Agent 2)*
+## Scope 2 — Facts Accuracy
 
-Every finding must cite the authoritative source consulted (URL, spec section, version,
-RFC number). Findings without a cited source are invalid.
+Review runs in one direction: `article → evidence`. A verified spec fact the article does not
+use is expected, never a finding. Every finding must cite the authoritative source consulted
+(URL, spec section, version, RFC number). Findings without a cited source are invalid.
 
 1. **External library API claims** — description of a library's API, return values, error
    conditions, or semantics.
@@ -92,130 +95,37 @@ RFC number). Findings without a cited source are invalid.
    Cite: source URL or paper reference.
    Severity: **Medium** unless presented as a hard guarantee, in which case **High**.
 
----
-
-### Scope 2A — Reference appendix pages *(Agent 1 and Agent 2, additional criteria — Scope 2 above still applies in full)*
-
-Applies when the page type is `appendix` per `~/.claude/skills/workflows/page-type/SKILL.md`. An A-page has no companion implementation, so Scope 1 (Code Accuracy, Agent 1) does not apply to it — but Scope 2's five criteria above (external library, language, hardware/OS, protocol, performance claims) apply exactly as they do to a `main` page, because an A-page's claims are made of nothing else. Scope 2A adds three criteria specific to the fact-contract structure: traceability to the spec's §2 claims table (`APPENDIX-SPEC-TEMPLATE.md`).
-
-**The numbering keeps a gap at 3 and 4.** Those two criteria graded the spec's §3 Source Requirements and its §2↔§5 claim graph; `/review-spec` and `spec-verify` now own both, and this scope grades the draft against the spec. Criterion 5 keeps its number — renumbering it would break the `terminology-binding` label mapping below. Both deleted numbers are spelled bare here, never in the prefixed `<scope>.<n>` form the Codex bullets and label rows use: `tests/verify-config-consistency.sh` counts those two sites by scanning the file for that form, so writing them prefixed in this sentence adds a phantom pair and reds the assertion that measures the gap.
-
-1. **Every factual assertion in the draft traces to a §2 claim, except a claim hedged with `[VERIFY: ...]`.** A `[VERIFY:]` claim has no §2 row by construction (`page-type/SKILL.md` → "The unverified-claim marker" — it is set by `/write` "when carrying a claim no §2 row covers"); criterion 2 below checks whether it is properly hedged instead. An assertion with no claim behind it and no `[VERIFY:]` hedge is the defect class this contract exists to catch.
+6. **Unverified claims hedged** — every claim marked `[UNVERIFIED: ...]` in `spec.md` §2 is
+   absent from the draft or explicitly hedged with the same token. Presenting either as
+   established fact is the fabrication case this contract exists to catch.
+   Confirm: for each spec `[UNVERIFIED:]` row, check whether the same claim appears in the
+   draft unhedged.
    Severity: **High**.
 
-2. **Every claim marked `[UNVERIFIED: ...]` in the spec is absent from the draft or explicitly hedged in it.** Presenting either as established is the A4 failure repeating — a fabricated claim published as established fact, with no verification behind it (not to be confused with the Completeness finding-ID slot `**A4**` in `/review-article`'s own Output template, an unrelated use of the same token). A `[VERIFY:]` claim is sourced from `analysis.md`, the file the A4 fabrication came from, and is exactly as unverified as an `[UNVERIFIED:]` row until someone checks it.
-   Severity: **High**.
-
-5. **§4 Terminology Contract definitions bind.** A main article citing this page for a definition must find the same definition here.
+7. **Terminology Contract definitions bind** — a term the article uses that `spec.md` §4
+   defines matches that definition.
+   Confirm: quote the article's use and the §4 definition; cite both locations.
    Severity: **Medium**.
 
-**Suppressed for an A-page:** Scope 1 in its entirety — no finding for the absence of line ranges, commit hashes, code excerpts, API signatures, or tests, since an A-page never cites code (`page-type/SKILL.md` → Resolution). **Scope 2 is not suppressed:** none of its five criteria key on companion-repo code, so all five remain in force for an A-page's claims.
+8. **New-claim verification.** Every article claim resolves to one of three states against
+   the supplied evidence (spec.md, and the companion repo where one exists): it traces to a
+   verified §2 claim (no finding); it is new but checkable against the companion code (verify
+   it — a mismatch is a finding under the relevant criterion above); or it is new and not
+   checkable from the supplied evidence. For the third state, do not just surface it — verify
+   it against your own knowledge and return a verdict.
 
-## Scope 3 — Prose Accuracy *(Agent 3)*
-
-Confirm each finding by quoting the specific passage that violates the criterion.
-Cite the article section heading and approximate location.
-
-1. **WHY before HOW** — every section opens with motivation before mechanics.
-   Confirm: quote the opening sentence(s); note where motivation is absent.
-   Severity: **High** if a core section jumps straight to code; **Medium** otherwise.
-
-2. **No over-explanation** — the article does not define concepts the target audience
-   already knows. Use the "Technical Familiarity" baseline provided in the agent prompt.
-   Confirm: quote the over-explained passage; cite the baseline used.
-   Severity: **High** if pervasive; **Medium** if occasional.
-
-3. **Trade-offs named** — design decisions cite what was given up, not only what was chosen.
-   Confirm: quote the decision passage; state which trade-off is absent.
-   Severity: **Medium**.
-
-4. **Direct voice** — no hedging words ("might", "could potentially", "arguably"), no
-   preamble before the point.
-   Confirm: quote the hedging passage.
-   Severity: **Low**.
-
-5. **No section duplication** — the same information does not appear in two places.
-   Confirm: cite both locations with section headings.
-   Severity: **Medium**.
-
-6. **Heading hierarchy** — each heading maps to a distinct concept; no heading merely
-   restates its parent heading.
-   Confirm: quote the heading pair.
-   Severity: **Low**.
-
-7. **Language-neutrality** — every technical concept in the article is understandable to
-   a systems engineer at the audience baseline, regardless of their primary language
-   (C++, Rust, Zig, Go). The implementation section may use Rust as its concrete example,
-   but the reader should be able to follow the constraint being encoded, not just the
-   Rust encoding of it.
-   Confirm: identify sections where understanding requires Rust-specific knowledge that
-   isn't necessary to the constraint being explained. Common triggers: unexplained
-   lifetime parameters, GATs, macro syntax, `impl Trait` where the constraint would be
-   clearer in plain English.
-   Severity: **Medium** if a section is Rust-primary rather than concept-primary;
-   **High** if the article is unreadable for a C++ or Zig systems engineer at the
-   audience baseline.
-
-8. **Pipeline framing in section headers** — section headers name pipeline concepts, not
-   Rust artifacts. "What V4L2 promises when you ask for a format" is pipeline framing;
-   "`Format` (requested) vs `FrameLayout` (negotiated)" is code-artifact framing. Rust
-   artifact names may appear inside sections (as evidence, not identity), but should not
-   be the section's identity.
-   Confirm: quote the header; state whether it identifies a pipeline concept or a code
-   artifact.
-   Severity: **Medium** if pervasive; **Low** if occasional.
-
-9. **Style guide compliance** — the article follows the rules in `planning/style-guide.md`
-   (glass-to-glass repo).
-   Confirm: verify no em-dashes; verify AI-detection patterns are absent (no "not X, but Y"
-   chains, no parallel three-item lists with em-dash descriptions, no pre-announced
-   objection counts, no uniform paragraph length); verify no forbidden phrases
-   ("Furthermore", "Additionally", "It's worth noting", "Let's dive in"); verify GitHub
-   permalink format for code (see Scope 1.1); verify MkDocs footnote format for external
-   citations.
-   If `planning/style-guide.md` is absent from the book repo, treat this criterion as
-   not-applicable and flag it once in the review header — do not raise per-pattern
-   findings.
-   Severity: **Medium** per pattern violation; escalate to **High** if the pattern is
-   pervasive.
+   An uncovered claim travels in `requirement_coverage[]`: `requirement` names the claim,
+   `status` carries the verdict, `notes` carries the reason. Each slot returns `correct`,
+   `wrong`, or `unknown` where it cannot judge, and a verdict a slot omits counts as
+   `unknown`. A slot marking a claim `wrong` also files it as an ordinary factual finding,
+   because `requirement_coverage[]` renders separately from findings and only findings reach
+   the approval decision. A majority `correct` stays coverage; anything else is a split that
+   routes to the two adjudicators with every slot's reason, then to `## Unadjudicated` if
+   still split.
 
 ---
 
-## Scope 4 — Completeness *(Agent 3)*
-
-Confirm each finding by citing what is promised or expected and where it is missing.
-The spec is provided as context for what the article is supposed to cover.
-
-**For an `appendix` page**, criteria 2-4 below are phrased for a `main` page's coding
-contract; an A-page never cites code (`page-type/SKILL.md` → Resolution), so read "the
-code"/"companion repo" as spec.md's §2 Claims and §5 Verification Procedure, and "public
-surface" as the §4 Terminology Contract.
-
-1. **Opening promise kept** — the article covers every topic claimed in the opening paragraph.
-   Confirm: list promised topics; for each missing one quote the opening claim and identify
-   the gap.
-   Severity: **High** if a core promised topic is absent.
-
-2. **No stranded reader** — the reader has enough context to extend or debug the code.
-   Confirm: identify the specific gap — what a reader would need that the article omits.
-   Severity: **Medium**.
-
-3. **Key failure modes addressed** — known implementation limitations are acknowledged.
-   Confirm: cite the failure mode from the companion repo; note whether the article
-   acknowledges it.
-   Severity: **Medium**.
-
-4. **Scope coverage noted** — uncovered public surface is explicitly excluded with a note.
-   Confirm: identify uncovered surface; note whether an exclusion note exists.
-   Severity: **Low**.
-
-5. **No inline TODO placeholders** — the article must not contain any `<!-- TODO[ID] -->` comment. These markers indicate deferred or unresolved content registered in `planning/book/todos.md` and are publication blockers.
-   Confirm: search the article for `<!-- TODO[` — cite every occurrence with its section heading.
-   Severity: **High**.
-
----
-
-## Scope 5 — Internal Consistency *(Agent 3)*
+## Scope 5 — Internal Consistency
 
 Every finding must cite all locations where the contradiction appears, with quoted text.
 
@@ -246,31 +156,32 @@ Every finding must cite all locations where the contradiction appears, with quot
 
 ## Codex Review-Request Requirements
 
-Copy these bullet lines verbatim into the `## Requirements` section of the Codex
-review-request document. codex-flow requires `- ` bullet format; do not use numbered
-lists or free text in that section. Each bullet names which page type(s) it applies to;
-`/review-article` Step 1 selects accordingly.
+Copy these bullet lines verbatim into the `## Requirements` section of the article
+review-request document. `codex-flow` requires `- ` bullet format; do not use numbered
+lists or free text in that section.
 
-- **Snippet accurate (1.2, main only):** snippet content matches the exact lines at the cited `path:L10-L25` in the companion repo; compare character by character and quote any divergence. Severity: High.
-- **Numbers match implementation (1.3, main only):** every numeric constant, threshold, or measured value cited in prose matches the companion repo; grep for the value and cite `<short-hash>:path:line`. Severity: High.
-- **Diagrams accurate (1.4, main only):** code-level diagrams must match actual runtime structure/flow (trace code path, cite `<short-hash>:path:line`); higher-level diagrams must not contradict any fact in the companion repo or spec. Severity: High if factually wrong, Low if merely simplified.
-- **External library API claims (2.1, both page types):** check the library's official documentation or source code; cite URL or a pinned `<short-hash>:path:line`, plus library version. Severity: High.
-- **Language semantics claims (2.2, both page types):** check the language specification or authoritative reference (Rust Reference, C++ Standard, Go spec, POSIX, etc.); cite document name and section number. Severity: High.
-- **Hardware and OS interface claims (2.3, both page types):** check the datasheet, kernel documentation (kernel.org/doc, man pages), or POSIX spec; cite document name, section, or URL. Severity: High.
-- **Protocol and wire format claims (2.4, both page types):** check the RFC or protocol specification; cite RFC number and section. Severity: High.
-- **Performance characteristic claims about external systems (2.5, both page types):** check official benchmarks, documentation, or published papers; cite source URL or paper reference. Severity: Medium unless presented as a hard guarantee, in which case High.
-- **Claim traceability (2A.1, appendix only):** every factual assertion in the draft traces to a `spec.md` §2 claim; an assertion with no claim behind it is the defect class this contract exists to catch. Severity: High.
-- **Unverified claims hedged (2A.2, appendix only):** every claim marked `[UNVERIFIED: ...]` in the spec is absent from the draft or explicitly hedged in it; presenting either as established repeats the A4 failure. Severity: High.
-- **Terminology Contract binding (2A.5, appendix only):** a main article citing this A-page for a definition finds the same definition in its §4. Severity: Medium.
-- **Language-neutrality (3.7, both page types):** identify sections where understanding requires Rust-specific knowledge that isn't necessary to the constraint being explained (unexplained lifetime parameters, GATs, macro syntax, `impl Trait` where plain English would be clearer); quote the passage. Severity: Medium if a section is Rust-primary rather than concept-primary; High if the article is unreadable for a C++ or Zig systems engineer at the audience baseline.
-- **Pipeline framing in section headers (3.8, both page types):** section headers name pipeline concepts, not Rust artifacts; quote the header and state whether it identifies a pipeline concept or a code artifact. Severity: Medium if pervasive; Low if occasional.
-- **Style guide compliance (3.9, both page types):** verify article follows `planning/style-guide.md` rules — no em-dashes; no AI-detection patterns ("not X, but Y" chains, parallel three-item em-dash lists, pre-announced objection counts, uniform paragraph length); no forbidden phrases ("Furthermore", "Additionally", "It's worth noting", "Let's dive in"); GitHub permalink format for code; MkDocs footnote format for external citations. Severity: Medium per pattern violation, High if pervasive.
+- **Snippet accurate (1.2, when a companion repo is in scope):** snippet content matches the exact lines at the cited `path:L10-L25` in the companion repo; compare character by character and quote any divergence. Severity: High.
+- **Numbers match implementation (1.3, when a companion repo is in scope):** every numeric constant, threshold, or measured value cited in prose matches the companion repo; grep for the value and cite `<short-hash>:path:line`. Severity: High.
+- **Diagrams accurate (1.4, when a companion repo is in scope):** code-level diagrams must match actual runtime structure/flow (trace code path, cite `<short-hash>:path:line`); higher-level diagrams must not contradict any fact in the companion repo or spec. Severity: High if factually wrong, Low if merely simplified.
+- **External library API claims (2.1):** check the library's official documentation or source code; cite URL or a pinned `<short-hash>:path:line`, plus library version. Severity: High.
+- **Language semantics claims (2.2):** check the language specification or authoritative reference (Rust Reference, C++ Standard, Go spec, POSIX, etc.); cite document name and section number. Severity: High.
+- **Hardware and OS interface claims (2.3):** check the datasheet, kernel documentation (kernel.org/doc, man pages), or POSIX spec; cite document name, section, or URL. Severity: High.
+- **Protocol and wire format claims (2.4):** check the RFC or protocol specification; cite RFC number and section. Severity: High.
+- **Performance characteristic claims about external systems (2.5):** check official benchmarks, documentation, or published papers; cite source URL or paper reference. Severity: Medium unless presented as a hard guarantee, in which case High.
+- **Unverified claims hedged (2.6):** every claim marked `[UNVERIFIED: ...]` in spec.md §2 is absent from the draft or explicitly hedged with the same token. Severity: High.
+- **Terminology Contract binding (2.7):** a term the article uses that spec.md §4 defines matches that definition. Severity: Medium.
+- **New-claim verification (2.8):** every article claim not traced to a verified §2 claim is either checked against the companion repo or verified from your own knowledge, returning `correct`, `wrong`, or `unknown` per claim in `requirement_coverage[]`, with the reason in `notes`. A `wrong` verdict is also filed as a finding under the criterion it violates.
+- **Numbers consistent (5.1):** the same constant, threshold, or measured value is cited the same way throughout; cite all locations and quote the divergent values. Severity: High.
+- **Terminology consistent (5.2):** the same concept is referred to by the same name throughout; list all names used and cite all locations. Severity: Medium.
+- **Design decision descriptions consistent (5.3):** the same decision is described the same way in introduction, deep-dive, and conclusion; quote the divergent descriptions and cite their locations. Severity: High if contradictory, Medium if only emphasis differs.
+- **Code examples consistent with prose (5.4):** when prose describes a behaviour, code examples illustrate the same behaviour; quote the prose claim and cite the contradicting example. Severity: High.
+- **No cross-section contradictions (5.5):** claims in one section do not contradict another; quote both contradicting statements with their section locations. Severity: High if a reader would be directly misled.
 
 ---
 
 ## Codex Label → Scope Criterion Mapping
 
-Used during aggregation to deduplicate Codex findings against Claude findings.
+Used during aggregation to deduplicate Codex findings against Claude and Kimi findings.
 
 | Codex label | Scope criterion |
 |-------------|----------------|
@@ -282,9 +193,11 @@ Used during aggregation to deduplicate Codex findings against Claude findings.
 | `hardware-os-accuracy` | Scope 2.3 — Hardware and OS interface claims |
 | `protocol-accuracy` | Scope 2.4 — Protocol and wire format claims |
 | `performance-claims` | Scope 2.5 — Performance characteristic claims |
-| `language-neutrality` | Scope 3.7 — Language-neutrality |
-| `pipeline-framing` | Scope 3.8 — Pipeline framing in section headers |
-| `style-guide` | Scope 3.9 — Style guide compliance |
-| `claim-traceability` | Scope 2A.1 — Claim traceability |
-| `unverified-marker` | Scope 2A.2 — Unverified claims hedged |
-| `terminology-binding` | Scope 2A.5 — Terminology Contract binding |
+| `unverified-marker` | Scope 2.6 — Unverified claims hedged |
+| `terminology-binding` | Scope 2.7 — Terminology Contract binding |
+| `new-claim-verification` | Scope 2.8 — New-claim verification |
+| `numbers-consistent` | Scope 5.1 — Numbers consistent |
+| `terminology-consistent` | Scope 5.2 — Terminology consistent |
+| `decision-consistency` | Scope 5.3 — Design decision descriptions consistent |
+| `code-prose-consistency` | Scope 5.4 — Code examples consistent with prose |
+| `cross-section-consistency` | Scope 5.5 — No cross-section contradictions |

@@ -130,14 +130,14 @@ Read five things from the output. The first four are mechanical; only the fifth 
 
 The tool owns the target and ceiling numbers and prints them per row, so there is no table to cross-check against and nothing to keep in step.
 
-**Spec fact scan.** An appendix `spec.md` §5 records the command behind every claim; this re-runs the ones declared free of side effects, fetches the documents the rest cite, and checks each `Conclusion:` token against fresh output. It reaches the board over ssh at the host each row's `Ran on:` names, so a run away from that network reports transport skips rather than failures. A folder holding no `spec.md`, and a main spec, each scan nothing and print that reason.
+**Spec fact scan.** `spec.md` §5 records the command behind every claim; this re-runs the ones declared free of side effects, fetches the documents the rest cite, and checks each `Conclusion:` token against fresh output. It reaches the board over ssh at the host each row's `Ran on:` names, so a run away from that network reports transport skips rather than failures. A folder holding no `spec.md` scans nothing and prints that reason.
 
 ```bash
 # Resolved issue folder from Step 1.
 spec-verify "<issue-folder>"
 ```
 
-**Exit contract.** `0` means the scan ran or had nothing to scan — read its output. Any non-zero exit is a blocker, not a clean result: a bad argument, an unsubstituted placeholder, an unresolvable folder, an unreadable file, a `spec.md` carrying neither template's header field, or an appendix spec with no parseable §5. Exit `127` means the package is not installed — `pip install -e ./tools/docgate`. Exit status never encodes `FAIL` rows, so do not wire `&&` to it.
+**Exit contract.** `0` means the scan ran or had nothing to scan — read its output. Any non-zero exit is a blocker, not a clean result: a bad argument, an unsubstituted placeholder, an unresolvable folder, an unreadable file, a `spec.md` carrying no `**Article:**` header field, or a spec with no parseable §5. Exit `127` means the package is not installed — `pip install -e ./tools/docgate`. Exit status never encodes `FAIL` rows, so do not wire `&&` to it.
 
 Read two counters from the summary:
 

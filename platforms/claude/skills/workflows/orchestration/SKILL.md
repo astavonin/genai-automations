@@ -91,7 +91,6 @@ After writing certain files, always ask the user if they want to open the file w
 | Code review reports (`planning/**/issues/*/code-review.md`) | After Phase 5 review is written |
 | MR review YAML (`planning/<epic-slug>/reviews/MR*.yaml`) | After `/review-mr` YAML is written |
 | Issue/Epic YAML files (any YAML created for `projctl create`) | After the YAML is written |
-| Article brief (`planning/book/**/issues/*/brief.md`) | After `/write` in book-article mode writes the brief |
 
 Ask exactly once per file, immediately after writing. Do not open automatically — always ask first. Ask the open-file question in isolation — do not combine it with a phase-advancement question or any other action prompt in the same message.
 

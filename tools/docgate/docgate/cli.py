@@ -167,7 +167,7 @@ def _no_scan(path: Path, reason: str) -> int:
 
 
 def spec_main(argv: list[str] | None = None) -> int:
-    """Verify the fact contract of the appendix spec in one issue folder."""
+    """Verify the fact contract of the spec in one issue folder."""
     arguments = list(sys.argv[1:] if argv is None else argv)
     if len(arguments) != 1:
         problem = "no folder given" if not arguments else "one folder at a time"
@@ -191,10 +191,8 @@ def spec_main(argv: list[str] | None = None) -> int:
         if not kind:
             raise MeasurementError(
                 f"neither **Page:** nor **Article:** in {spec}",
-                "the header field is what tells an appendix spec from a main spec",
+                "the header field is what a spec's fact contract is declared under",
             )
-        if kind == "main":
-            return _no_scan(spec, "main spec (**Article:**) — appendix specs only, nothing to scan")
         document = specverify.parse_spec(text, str(spec))
         # A contract whose §5 has outgrown the claims it carries may hold the rows in a
         # sibling `evidence.md` and leave §5 an index. The two files are one document:
@@ -209,7 +207,7 @@ def spec_main(argv: list[str] | None = None) -> int:
         if not document.rows:
             raise MeasurementError(
                 f"no parseable §5 Verification Procedure in {spec}",
-                "an appendix spec with no `### V<N>` row states no verifiable fact",
+                "a spec with no `### V<N>` row states no verifiable fact",
             )
     except MeasurementError as err:
         _blocker(err)
