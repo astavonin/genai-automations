@@ -1,6 +1,6 @@
 ---
 name: page-type
-description: Shared fragment — single source for the book workflow's two page types (main article, reference appendix page). Owns the path forms, the status file, the spec template, identifier derivation, the TODO match rule, the companion-repo policy, and the unverified-claim marker. Read by spec, write, review-article, review-spec, and the writer agent; article-review/TODOS.md, article-review/SCOPES.md, article-review/CODEX-REQUEST-TEMPLATE.md, planning/BRIEF-TEMPLATE.md, planning/APPENDIX-SPEC-TEMPLATE.md, and review-planning-update/SKILL.md also point back to it.
+description: Shared fragment — single source for the book workflow's two page types (main article, reference appendix page). Owns the path forms, the status file, the spec template, identifier derivation, the TODO match rule, the companion-repo policy, and the unverified-claim marker. Read by spec, review-article, and review-spec; article-review/TODOS.md, article-review/SCOPES.md, article-review/CODEX-REQUEST-TEMPLATE.md, planning/BRIEF-TEMPLATE.md, planning/APPENDIX-SPEC-TEMPLATE.md, and review-planning-update/SKILL.md also point back to it.
 allowed-tools: Bash, Glob, Grep, Read
 compatibility: claude-code
 metadata:
@@ -11,7 +11,7 @@ metadata:
 
 # Page Type — Shared Fragment
 
-**This file is the single source for these rules.** `/spec`, `/write`, `/review-article`, and `agents/writer.md` resolve the page type here and carry no copy of the table below. A restatement in a consumer is how the copies drift: the A-page TODO rule was added to two commands, omitted from the third, and cancelled outright by the fragment all three defer to — a rule with three homes and no owner.
+**This file is the single source for these rules.** `/spec` and `/review-article` resolve the page type here and carry no copy of the table below. A restatement in a consumer is how the copies drift: the A-page TODO rule was added to two commands, omitted from the third, and cancelled outright by the fragment all three defer to — a rule with three homes and no owner.
 
 ## Vocabulary
 
@@ -85,13 +85,10 @@ Listed so an editor knows what else to update. Each holds a one-line summary and
 | File | Uses |
 |---|---|
 | `~/.claude/commands/spec.md` | resolution, template selection, companion policy, identifier |
-| `~/.claude/commands/write.md` | resolution, status file, companion policy, marker propagation |
 | `~/.claude/commands/review-article.md` | resolution, status file, companion policy, marker check, issue-folder argument |
 | `~/.claude/commands/review-spec.md` | obtaining the issue-folder path, both path forms, the rejection rule |
-| `~/.claude/agents/writer.md` | page type passed in the activation token; appendix branch |
 | `~/.claude/skills/workflows/article-review/SCOPES.md` | the appendix review criteria keyed to page type |
 | `~/.claude/skills/workflows/article-review/TODOS.md` | identifier derivation and TODO matching, both types |
-| `~/.claude/skills/workflows/planning/BRIEF-TEMPLATE.md` | the unverified-claim marker, companion metadata sentinel |
 | `~/.claude/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md` | selected by the `appendix` page type |
 | `~/.claude/skills/workflows/review-planning-update/SKILL.md` | the appendix issue-folder-form skip condition for Steps 1-2, taking the resolved path as an explicit `issue_folder` input |
 | `~/.claude/skills/workflows/article-review/CODEX-REQUEST-TEMPLATE.md` | branches Review Scope, Constraints, and Review Focus by page type |

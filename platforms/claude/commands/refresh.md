@@ -30,7 +30,6 @@ This is distinct from `/start` (which loads *project context*). `/refresh` reloa
    Read ~/.claude/agents/devops-engineer.md
    Read ~/.claude/agents/architecture-research-planner.md
    Read ~/.claude/agents/debugger.md
-   Read ~/.claude/agents/writer.md
    ```
 
 4. Read workflow and planning skills:

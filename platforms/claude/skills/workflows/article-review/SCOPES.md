@@ -14,7 +14,7 @@ it, and what to include as evidence in the finding.
 
 Every criterion is confirmed by direct inspection of the companion repo.
 
-**Article-wide commit hash:** `draft.md` MUST include a metadata block mirroring brief.md's `Companion repo commit` field. Permalink commit hashes are compared against this field. If `draft.md` lacks the metadata block, the annotation-hash check falls back to whichever commit hash appears in the first permalink of the article and flags it as a Scope 5.1 Medium finding.
+**Article-wide commit hash:** `draft.md` MUST declare the companion-repo commit in its own metadata block, and every permalink hash in the article is compared against that declaration. There is no brief to mirror — the article is written outside this repository, so the check is self-consistency across the draft rather than agreement with a local artifact.
 
 1. **Annotation present** — every code snippet has an accepted annotation. Two formats accepted:
    - **(a) GitHub permalink line** immediately preceding the code block, in the form
@@ -103,7 +103,7 @@ Applies when the page type is `appendix` per `~/.claude/skills/workflows/page-ty
 1. **Every factual assertion in the draft traces to a §2 claim, except a claim hedged with `[VERIFY: ...]`.** A `[VERIFY:]` claim has no §2 row by construction (`page-type/SKILL.md` → "The unverified-claim marker" — it is set by `/write` "when carrying a claim no §2 row covers"); criterion 2 below checks whether it is properly hedged instead. An assertion with no claim behind it and no `[VERIFY:]` hedge is the defect class this contract exists to catch.
    Severity: **High**.
 
-2. **Every claim marked `[UNVERIFIED: ...]` or `[VERIFY: ...]` is absent from the draft or explicitly hedged in it.** Presenting either as established is the A4 failure repeating — a fabricated claim published as established fact, with no verification behind it (not to be confused with the Completeness finding-ID slot `**A4**` in `/review-article`'s own Output template, an unrelated use of the same token). A `[VERIFY:]` claim is sourced from `analysis.md`, the file the A4 fabrication came from, and is exactly as unverified as an `[UNVERIFIED:]` row until someone checks it.
+2. **Every claim marked `[UNVERIFIED: ...]` in the spec is absent from the draft or explicitly hedged in it.** Presenting either as established is the A4 failure repeating — a fabricated claim published as established fact, with no verification behind it (not to be confused with the Completeness finding-ID slot `**A4**` in `/review-article`'s own Output template, an unrelated use of the same token). A `[VERIFY:]` claim is sourced from `analysis.md`, the file the A4 fabrication came from, and is exactly as unverified as an `[UNVERIFIED:]` row until someone checks it.
    Severity: **High**.
 
 5. **§4 Terminology Contract definitions bind.** A main article citing this page for a definition must find the same definition here.
@@ -260,7 +260,7 @@ lists or free text in that section. Each bullet names which page type(s) it appl
 - **Protocol and wire format claims (2.4, both page types):** check the RFC or protocol specification; cite RFC number and section. Severity: High.
 - **Performance characteristic claims about external systems (2.5, both page types):** check official benchmarks, documentation, or published papers; cite source URL or paper reference. Severity: Medium unless presented as a hard guarantee, in which case High.
 - **Claim traceability (2A.1, appendix only):** every factual assertion in the draft traces to a `spec.md` §2 claim; an assertion with no claim behind it is the defect class this contract exists to catch. Severity: High.
-- **Unverified claims hedged (2A.2, appendix only):** every claim marked `[UNVERIFIED: ...]` or `[VERIFY: ...]` in the spec/brief is absent from the draft or explicitly hedged in it; presenting either as established repeats the A4 failure. Severity: High.
+- **Unverified claims hedged (2A.2, appendix only):** every claim marked `[UNVERIFIED: ...]` in the spec is absent from the draft or explicitly hedged in it; presenting either as established repeats the A4 failure. Severity: High.
 - **Terminology Contract binding (2A.5, appendix only):** a main article citing this A-page for a definition finds the same definition in its §4. Severity: Medium.
 - **Language-neutrality (3.7, both page types):** identify sections where understanding requires Rust-specific knowledge that isn't necessary to the constraint being explained (unexplained lifetime parameters, GATs, macro syntax, `impl Trait` where plain English would be clearer); quote the passage. Severity: Medium if a section is Rust-primary rather than concept-primary; High if the article is unreadable for a C++ or Zig systems engineer at the audience baseline.
 - **Pipeline framing in section headers (3.8, both page types):** section headers name pipeline concepts, not Rust artifacts; quote the header and state whether it identifies a pipeline concept or a code artifact. Severity: Medium if pervasive; Low if occasional.

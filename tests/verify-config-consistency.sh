@@ -84,7 +84,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=125
+EXPECTED_TESTS=120
 
 PASS=0
 FAIL=0
@@ -331,29 +331,6 @@ else
     fail "/review-spec is classified as a workflow command with no phase slot and its command file exists" "$bad"
 fi
 
-echo "== Book page-type activation token =="
-
-# T2(a): write.md and writer.md each declare the [MODE: book-article/*] activation token
-# independently — a mirror with no behavioural model behind it. Require the sets to agree
-# and the superseded bare form (no page-type suffix) to be gone from both.
-write_modes=$($GREP -oE '\[MODE: book-article/[a-z]+\]' "$CLAUDE/commands/write.md" | sort -u)
-writer_modes=$($GREP -oE '\[MODE: book-article/[a-z]+\]' "$CLAUDE/agents/writer.md" | sort -u)
-n_write_modes=$(printf '%s\n' "$write_modes" | $GREP -c . || true)
-if [ "$n_write_modes" -eq 0 ]; then
-    fail "activation-token set extracted from write.md" "extraction found none"
-elif [ "$write_modes" = "$writer_modes" ]; then
-    pass "activation-token set ($n_write_modes forms) agrees between write.md and writer.md"
-else
-    fail "activation-token set agrees between write.md and writer.md" \
-         "$(diff <(printf '%s\n' "$write_modes") <(printf '%s\n' "$writer_modes"))"
-fi
-
-bare_hits=$( { $GREP -F '[MODE: book-article]' "$CLAUDE/commands/write.md" "$CLAUDE/agents/writer.md" || true; } | wc -l)
-if [ "$bare_hits" -eq 0 ]; then
-    pass "the superseded bare [MODE: book-article] token (no page-type suffix) is gone from both"
-else
-    fail "the superseded bare [MODE: book-article] token (no page-type suffix) is gone from both" "$bare_hits occurrence(s) remain"
-fi
 
 echo "== Appendix path-form agreement =="
 
@@ -424,7 +401,7 @@ if [ -z "$block_first_line" ]; then
     fail "rejection block first line found in page-type/SKILL.md" "extraction found none"
 else
     bad=""
-    for rel in commands/spec.md commands/write.md commands/review-article.md; do
+    for rel in commands/spec.md commands/review-article.md; do
         f="$CLAUDE/$rel"
         if $GREP -qF "$block_first_line" "$f"; then
             bad="$bad$rel (restates the rejection block verbatim instead of deferring)\n"
@@ -611,7 +588,7 @@ echo "== TODOS.md consumers name the appendix branch =="
 # read call — text an unbranched revert would drop.
 missing=""
 n_consumers=0
-for rel in commands/spec.md commands/write.md commands/review-article.md; do
+for rel in commands/spec.md commands/review-article.md; do
     f="$CLAUDE/$rel"
     n_consumers=$((n_consumers + 1))
     window=$($GREP -A8 -F 'article-review/TODOS.md' "$f")
@@ -629,7 +606,7 @@ else
     fail "every command reading TODOS.md names step 0a and appendix in its TODO-scan step" "$(printf "%b" "$missing")"
 fi
 
-echo "== Unverified-claim marker: four mandated hops survive verbatim =="
+echo "== Unverified-claim marker: three mandated hops survive verbatim =="
 
 # The [UNVERIFIED:] marker is the direct mitigation for a claim sourced from analysis.md —
 # see observed-failures.md entry 2. It only works if the token survives every hop verbatim.
@@ -648,36 +625,19 @@ $GREP -qF '`[UNVERIFIED: <what is missing>]`' "$CLAUDE/skills/workflows/page-typ
     || missing_hop="${missing_hop}skills/workflows/page-type/SKILL.md (marker table)\n"
 $GREP -qF '[UNVERIFIED: no device access]' "$CLAUDE/skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md" \
     || missing_hop="${missing_hop}skills/workflows/planning/APPENDIX-SPEC-TEMPLATE.md (§2 example row)\n"
-$GREP -qF '[UNVERIFIED: <what is missing>]' "$CLAUDE/skills/workflows/planning/BRIEF-TEMPLATE.md" \
-    || missing_hop="${missing_hop}skills/workflows/planning/BRIEF-TEMPLATE.md (§9 bullet)\n"
 criterion2=$($GREP -m1 -E '^2\. \*\*Every claim marked' "$CLAUDE/skills/workflows/article-review/SCOPES.md")
 if [ -z "$criterion2" ]; then
     missing_hop="${missing_hop}skills/workflows/article-review/SCOPES.md (Scope 2A criterion 2 — no line starting '2. **Every claim marked')\n"
 else
     printf '%s' "$criterion2" | $GREP -qF '[UNVERIFIED: ...]' \
-        && printf '%s' "$criterion2" | $GREP -qF '[VERIFY: ...]' \
-        || missing_hop="${missing_hop}skills/workflows/article-review/SCOPES.md (Scope 2A criterion 2 — missing one of the two marker tokens)\n"
+        || missing_hop="${missing_hop}skills/workflows/article-review/SCOPES.md (Scope 2A criterion 2 — missing the marker token)\n"
 fi
 if [ -z "$missing_hop" ]; then
-    pass "the [UNVERIFIED:] marker's definition is stated at all 4 mandated hops"
+    pass "the [UNVERIFIED:] marker's definition is stated at all 3 mandated hops"
 else
-    fail "the [UNVERIFIED:] marker's definition is stated at all 4 mandated hops" "missing from:\n$(printf "%b" "$missing_hop")"
+    fail "the [UNVERIFIED:] marker's definition is stated at all 3 mandated hops" "missing from:\n$(printf "%b" "$missing_hop")"
 fi
 
-# H3: a whole-file `grep -qF '§9 only'` is satisfied by a decoy sentence anywhere in the
-# file — inverting the Routing (appendix) paragraph itself to "§7.5 and §8" while a decoy
-# "§9 only" sentence survives elsewhere left the old check green. Anchor on the paragraph's
-# own lead-in instead, so only that specific paragraph's content is checked.
-routing_line=$($GREP -m1 -F '**Routing (appendix).**' "$CLAUDE/commands/write.md")
-if [ -z "$routing_line" ]; then
-    fail "write.md 2d's Routing (appendix) paragraph names §9 as the sole destination for unverified rows" \
-         "the '**Routing (appendix).**' paragraph is absent — an unverified claim could silently reach a verified-fact section"
-elif printf '%s' "$routing_line" | $GREP -qF '§9 only' && ! printf '%s' "$routing_line" | $GREP -qF '§7.5 and §8'; then
-    pass "write.md 2d's Routing (appendix) paragraph names §9 as the sole destination for unverified rows"
-else
-    fail "write.md 2d's Routing (appendix) paragraph names §9 as the sole destination for unverified rows" \
-         "paragraph: $routing_line"
-fi
 
 echo "== review-planning-update: no dangling optional-parameter mechanism =="
 
@@ -789,53 +749,7 @@ else
     pass "the 'An appendix page never cites code' rule is present in page-type/SKILL.md → Resolution and carries no conditional token"
 fi
 
-echo "== writer.md Book Article Mode: the [MODE: book-article/appendix] paragraph keeps its operative clauses =="
 
-# T1: a prior mutation replaced this entire branch with a bare pointer to
-# page-type/SKILL.md and every existing assertion stayed green, because the only existing
-# check (Book page-type activation token, above) tests the token SET, not this paragraph's
-# content. Anchor on the paragraph's own lead-in and require its load-bearing sentinels to
-# survive on that line.
-mode_line=$($GREP -m1 -F '`[MODE: book-article/appendix]` — a reference appendix page.' "$CLAUDE/agents/writer.md")
-bad=""
-if [ -z "$mode_line" ]; then
-    bad="the mode paragraph itself is absent"
-else
-    printf '%s' "$mode_line" | $GREP -qF '(none — fact contract)' || bad="${bad}(none — fact contract) clause missing; "
-    printf '%s' "$mode_line" | $GREP -qF 'n/a — appendix page' || bad="${bad}n/a — appendix page clause missing; "
-    printf '%s' "$mode_line" | $GREP -qF 'do not invent a commit hash' || bad="${bad}do-not-invent-a-commit-hash clause missing; "
-    printf '%s' "$mode_line" | $GREP -qF '§9 only' || bad="${bad}§9-only routing clause missing; "
-fi
-if [ -z "$bad" ]; then
-    pass "the [MODE: book-article/appendix] paragraph retains its operative clauses (fact-contract sentinels, no-commit-hash, §9-only routing)"
-else
-    fail "the [MODE: book-article/appendix] paragraph retains its operative clauses" "$bad"
-fi
-
-echo "== write.md step 4: the appendix-additional-pass bullet list is intact =="
-
-# T1: "a rule stated only here does not reach [the agent]" is the bullet list's own stated
-# failure mode. Window-bounded between the heading and the next mode's heading so deleting
-# the whole block (not just individual bullets) is caught too.
-window=$(awk '
-  /\*\*Appendix page — additionally pass\*\*/ { f=1 }
-  f && /\*\*Non-book mode:\*\*/ { exit }
-  f { print }
-' "$CLAUDE/commands/write.md")
-bad=""
-if [ -z "$window" ]; then
-    bad="the 'Appendix page — additionally pass' heading is absent"
-else
-    printf '%s' "$window" | $GREP -qF 'analysis.md' || bad="${bad}analysis.md bullet missing; "
-    printf '%s' "$window" | $GREP -qF '2d routing rule verbatim' || bad="${bad}2d-routing-rule bullet missing; "
-    printf '%s' "$window" | $GREP -qF 'n/a — appendix page' || bad="${bad}companion-metadata bullet missing; "
-    printf '%s' "$window" | $GREP -qF '(none — fact contract)' || bad="${bad}§7.1-§7.4 sentinel bullet missing; "
-fi
-if [ -z "$bad" ]; then
-    pass "write.md step 4 retains all 4 appendix-additional-pass bullets"
-else
-    fail "write.md step 4 retains all 4 appendix-additional-pass bullets" "$bad"
-fi
 
 echo "== review-article.md Step 2: Agent 1's appendix Scope-1 suppression and Scope 2A reassignment are intact =="
 
