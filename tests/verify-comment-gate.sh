@@ -24,7 +24,7 @@ set -uo pipefail
 # AWK_RUNNERS at the loop). A hardcoded floor, matching verify-workflow-safety.sh's and
 # verify-config-consistency.sh's EXPECTED_TESTS: update it by hand when a case is added
 # or removed above the loop.
-BASE_COUNT=187
+BASE_COUNT=194
 
 GREP=/usr/bin/grep
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/platforms/claude/scripts/comment-gate.sh"
@@ -1468,6 +1468,92 @@ assert_not_contains "a present-but-broken awk interpreter: never prints small - 
 # per awk interpreter actually found on the box (2 on gawk-only CI, up to 4 with
 # mawk/busybox installed too) — so only that part stays computed, added to the hardcoded
 # floor below, unlike the sibling suites' single EXPECTED_TESTS constant.
+# =====================================================================================
+# Python docstrings. The classifier typed any non-`#` line as CODE, so a docstring body
+# counted as code in the denominator AND escaped the long-run flag — an 18-line docstring
+# on a 4-line function measured as 18 lines of code and zero comment. Observed 2026-12-11.
+#
+# A declaration's own docstring is the Tier-2 API comment the policy requires, so it is
+# excluded from the ratio; the policy caps it at one line, so it stays measured for length.
+# That asymmetry is deliberate and is what these cases pin.
+# =====================================================================================
+new_repo case_docstring_body_is_not_code
+commit_file f.py <<< ""
+{
+    printf 'def helper(x):\n'
+    printf '    """One line of API doc."""\n'
+    printf '    return x\n'
+    filler 10 1
+} > "$CASE_DIR/f.py"
+out=$(run_gate)
+assert_contains "a one-line docstring is excluded, not counted as code" "$out" "PASS 0% 0/12"
+
+new_repo case_docstring_poem_flags
+commit_file g.py <<< ""
+{
+    printf 'def helper(x):\n'
+    printf '    """Summary line.\n'
+    printf '\n'
+    printf '    Paragraph explaining at length why this exists, which the policy caps at\n'
+    printf '    one line and which nothing previously measured.\n'
+    printf '    """\n'
+    printf '    return x\n'
+    filler 10 1
+} > "$CASE_DIR/g.py"
+out=$(run_gate)
+# A blank line inside the docstring splits the run, which is the behaviour the policy
+# wants: the summary line is declaration-adjacent and stays free, and only the paragraph
+# below it is priced as body bloat and flagged.
+assert_contains "a docstring paragraph is priced, not free" "$out" "WARN 25% 3/12"
+assert_contains "a multi-line docstring flags for length" "$out" \
+    "$(expected_flag_line long-comment-run g.py 4)"
+
+new_repo case_docstring_data_literal_stays_code
+commit_file h.py <<< ""
+{
+    printf 'def build():\n'
+    printf '    body = """# Review Request\n'
+    printf '\n'
+    printf 'Some payload text that is data, not a comment.\n'
+    printf 'More payload.\n'
+    printf '"""\n'
+    printf '    return body\n'
+    filler 10 1
+} > "$CASE_DIR/h.py"
+out=$(run_gate)
+assert_not_contains "a multi-line string literal is data, never a comment run" "$out" \
+    "$(expected_flag_line long-comment-run h.py 2)"
+assert_contains "the literal's body counts as code, not comment" "$out" "PASS 0% 0/16"
+
+new_repo case_module_docstring_is_file_head
+commit_file i.py <<< ""
+{
+    printf '"""Module summary.\n'
+    printf '\n'
+    printf 'A longer explanation of the module, which is the documented file-head class\n'
+    printf 'and stays excluded however long it runs.\n'
+    printf '"""\n'
+    printf 'import os\n'
+    filler 10 1
+} > "$CASE_DIR/i.py"
+out=$(run_gate)
+assert_not_contains "a module docstring is file head, so it is not flagged" "$out" \
+    "$(expected_flag_line long-comment-run i.py 1)"
+
+new_repo case_shell_triple_quote_is_not_a_docstring
+commit_file j.sh <<< ""
+{
+    printf 'f() {\n'
+    printf '  printf \x27"""\x27\n'
+    printf '  echo one\n'
+    printf '  echo two\n'
+    printf '}\n'
+    filler 10 1
+} > "$CASE_DIR/j.sh"
+out=$(run_gate)
+assert_not_contains "shell has no docstrings, so a triple-quote is never comment text" "$out" \
+    "$(expected_flag_line long-comment-run j.sh 2)"
+
 AWK_RUNNERS=0
 
 reference=""

@@ -181,6 +181,18 @@ function is_decl(raw,    t, t2, ind) {
     return 0
 }
 
+# doc_opener: the triple-quote a line leads with, or "" — `r`/`b`/`u`/`f` prefixes included,
+# since a raw docstring is still a docstring.
+function doc_opener(t,    s) {
+    s = t
+    if (s ~ /^[rRbBuUfF]/) s = substr(s, 2)
+    if (substr(s, 1, 3) == "\"\"\"") return "\"\"\""
+    if (substr(s, 1, 3) == "'''") return "'''"
+    return ""
+}
+
+function doc_closes(s, q) { return index(s, q) > 0 }
+
 function is_testdecl(raw,    t) {
     t = ltrim(raw)
     if (FAMILY == "clike") {
@@ -286,7 +298,7 @@ function check_todo(raw, ln,    scan, pos) {
     return "todo-no-ticket"
 }
 
-BEGIN { in_span = 0; total = 0 }
+BEGIN { in_span = 0; total = 0; in_doc = ""; seen_code = 0; prev_text = "" }
 FILENAME == AF { added[$1] = 1; next }
 {
     raw = $0
@@ -312,9 +324,25 @@ FILENAME == AF { added[$1] = 1; next }
             if (op > 0 && index(substr(raw, op + 2), "*/") == 0) in_span = 1
             type[FNR] = "CODE"
         }
+    } else if (in_doc != "") {
+        type[FNR] = "COMMENT"; isdoc[FNR] = 1
+        if (doc_closes(t, in_doc)) in_doc = ""
+    } else if (DOCSTR + 0 == 1 && doc_opener(t) != "" && !seen_code) {
+        # A docstring, not a string literal: a bare triple-quote before any code, or after a
+        # line ending in `:`. A constant assignment that opens a call -- `X = re.compile(`
+        # -- is mid-expression, so the triple-quote below it is data and stays CODE.
+        type[FNR] = "COMMENT"; isdoc[FNR] = 1
+        q = doc_opener(t)
+        if (!doc_closes(substr(t, index(t, q) + 3), q)) in_doc = q
+    } else if (DOCSTR + 0 == 1 && doc_opener(t) != "" && rtrim(prev_text) ~ /:$/) {
+        type[FNR] = "COMMENT"; isdoc[FNR] = 1
+        q = doc_opener(t)
+        if (!doc_closes(substr(t, index(t, q) + 3), q)) in_doc = q
     } else {
         type[FNR] = (substr(t, 1, 1) == "#") ? "COMMENT" : "CODE"
     }
+    if (type[FNR] == "CODE") seen_code = 1
+    if (!is_blank(raw)) prev_text = raw
 }
 END {
     # file-head boundary: the first line that is neither comment nor blank. Comment/blank
@@ -336,14 +364,18 @@ END {
             e = i - 1
             below = (e + 1 <= total) ? is_decl(text[e + 1]) : 0
             above = (s - 1 >= 1) ? is_testdecl(text[s - 1]) : 0
+            # A declaration's own docstring is the Tier-2 API comment the policy requires,
+            # so it is not priced as body bloat -- but the policy caps it at one line, so
+            # unlike every other excluded class it stays measured for length below.
+            docdecl = ((s in isdoc) && (s - 1 >= 1) && is_decl(text[s - 1]))
             for (k = s; k <= e; k++) {
-                ex = (k < H) || below || above
+                ex = (k < H) || below || above || docdecl
                 excluded[k] = ex
             }
             # Run length is a property of the run, not of any line in it, so it is measured
             # here and reported once at the run's first added line. Excluded runs are the
             # documented class (file head, declaration, test head) and are not measured.
-            if (!ex && (e - s + 1) > MAXRUN) {
+            if ((!ex || docdecl) && (e - s + 1) > MAXRUN) {
                 for (k = s; k <= e; k++) if (k in added) { longrun[k] = 1; break }
             }
         } else {
@@ -434,9 +466,13 @@ for relpath in "${ALL_FILES[@]}"; do
         continue
     fi
 
+    # docstr is reset per file: only Python has docstrings, and a stale 1 would make the
+    # classifier read a shell heredoc's triple-quote as comment text.
+    docstr=0
     case "$relpath" in
         *.cc|*.cpp|*.h|*.hpp|*.go|*.rs|*.zig) family=clike ;;
-        *.py|*.sh|*.bash) family=hashcmt ;;  # not "hash" — shellcheck SC2209 misreads that as the builtin
+        *.py) family=hashcmt; docstr=1 ;;
+        *.sh|*.bash) family=hashcmt ;;  # not "hash" — shellcheck SC2209 misreads that as the builtin
         *) family="" ;;
     esac
 
@@ -489,7 +525,7 @@ for relpath in "${ALL_FILES[@]}"; do
     fi
 
     awk_rc=0
-    RESULT=$("$AWK" -v FAMILY="$family" -v AF="$ADDED_FILE" -v MAXRUN="$MAX_COMMENT_RUN" "$CLASSIFIER" "$ADDED_FILE" "$ROOT/$relpath") || awk_rc=$?
+    RESULT=$("$AWK" -v FAMILY="$family" -v DOCSTR="$docstr" -v AF="$ADDED_FILE" -v MAXRUN="$MAX_COMMENT_RUN" "$CLASSIFIER" "$ADDED_FILE" "$ROOT/$relpath") || awk_rc=$?
 
     num=""; den=""
     while IFS=$'\t' read -r tag a b; do
