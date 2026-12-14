@@ -1069,3 +1069,147 @@ No ledger exists for this work.
     assert (
         "'- ' bullet" not in message
     ), "an omitted section must not be reported as a bullet-shape problem"
+
+
+def test_label_grouped_requirements_collect_every_bullet(tmp_path):
+    """The shape `DESIGN-TEMPLATE.md` section 3 writes and `review-setup/SKILL.md` requires be
+    transcribed verbatim: bullets in groups, each under a bold category label, blank lines between.
+
+    Observed 2026-12-11 on #627, twice in one review: first the label line rejected the request and
+    both provider slots died at launch, then -- with the labels removed but the blank line still
+    between the two groups -- the request PASSED carrying 12 of its 19 requirements, and nothing
+    reported the loss. The silent half is why this asserts the count rather than just the absence of
+    an exception.
+    """
+    body = """# Review Request — grouped
+
+**Repository:** `{repo}`
+**Review Scope:** `working-tree`
+**Output File:** `out.md`
+
+---
+
+## Context
+
+**Design doc:** `none`
+
+---
+
+## Requirements
+
+Taken verbatim from the design's section 3:
+
+**Functional Requirements:**
+
+- **FR-1** the first thing
+- **FR-2** the second thing
+
+**Non-Functional Requirements:**
+
+- **NFR-1** the third thing
+
+---
+
+## Constraints
+
+- **C-1** the first limit
+- **Class:** `TEST`
+
+---
+
+## Observed-Failure Ledger
+
+~~~markdown
+No ledger exists for this work.
+~~~
+
+---
+
+## Evidence
+
+```bash
+# nothing run
+```
+
+---
+
+## Review Focus
+
+- correctness
+"""
+    request = tmp_path / "request.md"
+    request.write_text(body.format(repo=tmp_path), encoding="utf-8")
+
+    parsed = parse_review_request(request)
+
+    assert len(parsed.requirements) == 3, (
+        f"every bullet in the section must survive its category labels and the blank line "
+        f"between groups; got {parsed.requirements!r}"
+    )
+    assert any("NFR-1" in item for item in parsed.requirements), (
+        "the group after the blank line is the one that silently vanished"
+    )
+    assert len(parsed.constraints) == 2, parsed.constraints
+
+
+def test_a_field_carrying_a_value_still_ends_the_bullet_region(tmp_path):
+    """The label exemption keys on an EMPTY value, so a real field must still stop collection --
+    otherwise a trailing field's value would be read as though it were a bullet's neighbour."""
+    body = """# Review Request — terminator
+
+**Repository:** `{repo}`
+**Review Scope:** `working-tree`
+**Output File:** `out.md`
+
+---
+
+## Context
+
+**Design doc:** `none`
+
+---
+
+## Requirements
+
+- **FR-1** the only requirement
+
+**Owner:** someone
+
+- **FR-2** past the terminating field
+
+---
+
+## Constraints
+
+- **Class:** `TEST`
+
+---
+
+## Observed-Failure Ledger
+
+~~~markdown
+No ledger exists for this work.
+~~~
+
+---
+
+## Evidence
+
+```bash
+# nothing run
+```
+
+---
+
+## Review Focus
+
+- correctness
+"""
+    request = tmp_path / "request.md"
+    request.write_text(body.format(repo=tmp_path), encoding="utf-8")
+
+    parsed = parse_review_request(request)
+
+    assert len(parsed.requirements) == 1, (
+        f"a field with a value must terminate the region; got {parsed.requirements!r}"
+    )

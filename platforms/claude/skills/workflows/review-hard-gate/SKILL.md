@@ -24,6 +24,22 @@ codex-flow review --help 2>&1 | grep -qE '^\s+--output\b' && echo "UNEXPECTED: c
 command -v kimi-flow >/dev/null || echo "BLOCKER: kimi-flow not on PATH"
 ```
 
+**Parse the request before either path-resolving slot sees it, and chain the check to the launch with `&&` rather than running it as a separate step.** The parser surfaces one violation per run, so an unchained check costs a round-trip per rule; chained, a malformed request cannot reach a provider at all and the habit needs no discipline to hold. The Codex and Kimi slots read one request document, so one parse covers both:
+
+```bash
+python3 -c "
+import sys; sys.path.insert(0,'$HOME/projects/genai-automations/tools/agent-flow')
+from pathlib import Path
+from agent_flow.markdown_parser import parse_review_request
+r = parse_review_request(Path('<abs-path-to-request>'))
+print(f'PASS requirements={len(r.requirements)} constraints={len(r.constraints)} focus={len(r.review_focus)}')
+" && <the provider invocation>
+```
+
+**Read the printed counts, not just `PASS`.** A rejected request is the loud failure; an under-collected one is the quiet one — a section can parse to fewer items than it visibly contains, and the providers then grade against a requirement list shorter than the one you wrote. Compare each count against the document before launching.
+
+**A slot that fails to launch is a defect in the request or the invocation — fix it and relaunch that slot in the same turn.** It is not a `✗ not run` row for the report: §3's launch-rejected row says "fix and relaunch that slot; the other slots' results stand", and completed siblings are reused rather than re-run, so a repaired slot rejoins the round under the same fingerprint. Reserve `not run` for a provider that is genuinely unavailable — no auth, no binary, a permanent provider-side refusal — never for a document you can edit.
+
 ## Gate Block to Include (verbatim, before the launch step)
 
 > **🚫 HARD GATE — do not send this message until ALL THREE conditions are met:**

@@ -24,11 +24,19 @@ REVIEW_REQUEST_TEMPLATE = PLANNING_SKILLS / "REVIEW-REQUEST-TEMPLATE.md"
 
 
 def _bullets_under(path: Path, heading_fragment: str) -> list[str]:
-    """Collect the bullet list following the first line containing ``heading_fragment``."""
+    """Collect the bullet list following the first line containing ``heading_fragment``.
+
+    ``labels_delimit`` mirrors how the real parser reaches each shape: a ``**Label:**``
+    fragment is an implementation-request field, whose sibling label ends the list, while a
+    ``## Heading`` fragment is a review-request section, whose internal labels group bullets
+    rather than terminating them. Hard-coding either value here would test a path no caller
+    takes.
+    """
     lines = path.read_text(encoding="utf-8").split("\n")
+    delimit = not heading_fragment.lstrip().startswith("#")
     for index, line in enumerate(lines):
         if heading_fragment in line:
-            return _collect_bullets(lines, index + 1)
+            return _collect_bullets(lines, index + 1, labels_delimit=delimit)
     pytest.fail(f"{heading_fragment!r} not found in {path.name}")
 
 

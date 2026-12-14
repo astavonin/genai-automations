@@ -300,13 +300,16 @@ def _extract_global_field(lines: list[str], name: str) -> str:
 
 
 def _extract_bullets_after_field(lines: list[str], name: str) -> list[str]:
+    # An implementation request is delimited BY its labels -- `**Functional Requirements:**`
+    # and `**Non-Functional Requirements:**` are sibling fields, so the next label ends this
+    # list. A review request's labels group bullets INSIDE one section instead; hence the flag.
     start = _line_index_for_field(lines, name)
-    return _collect_bullets(lines, start + 1)
+    return _collect_bullets(lines, start + 1, labels_delimit=True)
 
 
 def _extract_bullets_in_section(lines: list[str], heading: str) -> list[str]:
     section = _extract_section(lines, heading)
-    return _collect_bullets(section, 0)
+    return _collect_bullets(section, 0, labels_delimit=False)
 
 
 def _extract_code_block_after_field(lines: list[str], name: str) -> str:
@@ -327,16 +330,45 @@ def _line_index_for_field(lines: list[str], name: str) -> int:
     raise ValidationError(f"Missing required field: {name}")
 
 
-def _collect_bullets(lines: list[str], start: int) -> list[str]:
+def _collect_bullets(lines: list[str], start: int, *, labels_delimit: bool) -> list[str]:
+    """Every `- ` item in the region. `labels_delimit` decides what a bare label means.
+
+    A review request's bullet section is routinely written in groups -- a
+    `**Functional Requirements:**` label, its bullets, a blank line, a
+    `**Non-Functional Requirements:**` label, more bullets. That is the shape
+    `DESIGN-TEMPLATE.md` section 3 uses and `review-setup/SKILL.md` requires be
+    transcribed verbatim, so with `labels_delimit=False` this reads the whole
+    section rather than rejecting it or stopping at the first group.
+
+    Two earlier stopping rules made that shape fail, in opposite and equally bad
+    ways. Breaking on any FIELD_PATTERN line rejected the request outright,
+    because a label is a field match with no value. Breaking on a blank line was
+    worse: it accepted the request and silently kept only the first group, so a
+    review ran against a requirement list missing a third of its entries and
+    nothing said so.
+
+    `labels_delimit=True` is the implementation-request caller, where those same
+    labels are sibling *fields* and the next one genuinely ends this list.
+
+    Either way a label is distinguished from a real field by its empty value -- a
+    field with no value is not a field, which is why `_require_field` rejects one.
+    The region always ends at a heading, at a field carrying a value, and at any
+    other content line once items exist, so trailing prose and tables stay out.
+    """
     items: list[str] = []
     for raw_line in lines[start:]:
         line = raw_line.strip()
         if not line:
-            if items:
+            if items and labels_delimit:
                 break
             continue
-        if HEADING_PATTERN.match(line) or FIELD_PATTERN.match(line):
+        if HEADING_PATTERN.match(line):
             break
+        field = FIELD_PATTERN.match(line)
+        if field:
+            if labels_delimit or field.group("value").strip():
+                break
+            continue
         if line.startswith("- "):
             items.append(line[2:].strip().strip("`"))
             continue
