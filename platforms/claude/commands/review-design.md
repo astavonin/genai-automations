@@ -70,7 +70,7 @@ Only proceed when the gate passes.
    ```
    Use the Edit tool for both. Read the doc's current `**Revision:**` value rather than assuming it — the number recorded is the revision this review actually read, and it moves on every fix pass. `DESIGN-TEMPLATE.md` omits the field by design: a Draft has nothing to record, so this step is what creates it. Skip both edits if status is `CHANGES REQUESTED` or `REJECTED`.
 
-7. **Update planning state** (`approved_phase = implementing 🔨`, `review_label = design review`, `approved_next = ready for implementation`, `escalation = standard`):
+7. **Update planning state** (`approved_phase = implementing 🔨`, `review_label = design review`, `approved_next = ready for implementation`, `escalation = standard`, `caller = /review-design`):
    ```
    Read ~/.claude/skills/workflows/review-planning-update/SKILL.md
    ```
@@ -260,7 +260,7 @@ Where the gate passes, and the review carried zero Critical and zero High with t
    ```
 2. **Set the design doc header** — in `design.md`, edit `**Status:**` to `Approved` and add (or update) the line `**Approved:** <YYYY-MM-DD>, at Revision <N>, via design review (Mediums fixed without re-review)` below `**Revision:**`, reading the bumped revision rather than the pre-fix one.
 3. Overwrite `design-review.md`'s `**Status:**` to `APPROVED`, its `**Assessment:**` to `✅ Approve`, and its `## Recommendation` to name the closed findings; add a `## Mediums Fixed Without Re-Review` heading listing them.
-4. Run `~/.claude/skills/workflows/review-planning-update/SKILL.md` so the phase leaves `changes requested 🔄`.
+4. Run `~/.claude/skills/workflows/review-planning-update/SKILL.md` with `caller = /review-design` so the phase leaves `changes requested 🔄`.
 
 Without this step the work parks there indefinitely, because no other command writes that approval.
 

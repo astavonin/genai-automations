@@ -171,7 +171,7 @@ Apply its Review Severities table with the `/review-fix` rule: every finding in 
 
 **If the fix is linked to an issue** (look for `Ref #NNN` in commits or branch name):
 
-**Planning update** (`approved_phase = code review ✅`, `review_label = fix review`, `approved_next = ready to merge or re-submit`, `escalation = standard`):
+**Planning update** (`approved_phase = code review ✅`, `review_label = fix review`, `approved_next = ready to merge or re-submit`, `escalation = standard`, `caller = /review-fix`):
 ```
 Read ~/.claude/skills/workflows/review-planning-update/SKILL.md
 ```

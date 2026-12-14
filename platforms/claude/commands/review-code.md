@@ -113,7 +113,7 @@ Read ~/.claude/skills/workflows/round-verdict/SKILL.md
 
 State its line, unprompted: **`Another round: yes|no — <reason>`**. The fragment carries the signals the reason rests on; do not restate them here.
 
-6. **Update planning state** (`approved_phase = code review ✅`, `review_label = code review`, `approved_next = ready for MR`, `escalation = elevated`):
+6. **Update planning state** (`approved_phase = code review ✅`, `review_label = code review`, `approved_next = ready for MR`, `escalation = elevated`, `caller = /review-code`):
    ```
    Read ~/.claude/skills/workflows/review-planning-update/SKILL.md
    ```
@@ -177,7 +177,7 @@ When a review returns CHANGES REQUESTED and fixes touch `docs/` or `planning/**/
 2. Fix any blockers reported by `/verify-docs`.
 3. Only then re-run `/review-code`.
 
-**Unless the resolved findings were Mediums only.** A Medium costs a fix, not a round, so re-running `/review-code` would spend the round this bar exists to save. Where the review carried zero Critical and zero High, and the Mediums are now fixed with the build and test suites passing, close it without another review pass: overwrite `code-review.md`'s `**Status:**` to `APPROVED`, its `**Assessment:**` to `✅ Approve`, and its `## Recommendation` to name the closed findings; add a `## Mediums Fixed Without Re-Review` heading listing them; then run `~/.claude/skills/workflows/review-planning-update/SKILL.md` so the phase leaves `changes requested 🔄`. Without this step the work parks there indefinitely, because no other command writes that approval.
+**Unless the resolved findings were Mediums only.** A Medium costs a fix, not a round, so re-running `/review-code` would spend the round this bar exists to save. Where the review carried zero Critical and zero High, and the Mediums are now fixed with the build and test suites passing, close it without another review pass: overwrite `code-review.md`'s `**Status:**` to `APPROVED`, its `**Assessment:**` to `✅ Approve`, and its `## Recommendation` to name the closed findings; add a `## Mediums Fixed Without Re-Review` heading listing them; then run `~/.claude/skills/workflows/review-planning-update/SKILL.md` with `caller = /review-code` so the phase leaves `changes requested 🔄`. Without this step the work parks there indefinitely, because no other command writes that approval.
 
 ## Next Step
 
