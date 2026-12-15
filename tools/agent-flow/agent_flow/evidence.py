@@ -331,6 +331,7 @@ def _working_tree_snapshot(repository: Path, destination: Path) -> EvidenceEntry
         ],
     )
     symlinks = {}
+    skipped_submodules = {}
     for raw_path in listing.split(b"\0"):
         if not raw_path:
             continue
@@ -347,6 +348,15 @@ def _working_tree_snapshot(repository: Path, destination: Path) -> EvidenceEntry
             raise ValidationError(
                 f"Working-tree evidence escapes repository: {relative}"
             ) from error
+        if (
+            not source.is_symlink()
+            and source.is_dir()
+            and _is_submodule_gitlink(repository, relative)
+        ):
+            # A submodule's contents are a separate repository's evidence, not this
+            # one's, so the gitlink is omitted rather than copied or recursed into.
+            skipped_submodules[relative.as_posix()] = "git submodule (gitlink)"
+            continue
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_symlink():
@@ -360,7 +370,9 @@ def _working_tree_snapshot(repository: Path, destination: Path) -> EvidenceEntry
         else:
             raise ValidationError(f"Unsupported working-tree evidence type: {source}")
     (destination / ".agent-flow-symlinks.json").write_text(
-        json.dumps(symlinks, indent=2) + "\n", encoding="utf-8"
+        json.dumps({"symlinks": symlinks, "skipped_submodules": skipped_submodules}, indent=2)
+        + "\n",
+        encoding="utf-8",
     )
     return EvidenceEntry(
         "working-tree-snapshot", "tracked and untracked working-tree files", destination
@@ -371,6 +383,18 @@ def _has_symlink_ancestor(repository: Path, relative: Path) -> bool:
     return any(
         parent != Path(".") and (repository / parent).is_symlink() for parent in relative.parents
     )
+
+
+def _is_submodule_gitlink(repository: Path, relative: Path) -> bool:
+    # `ls-files` only ever reports blobs, symlinks, or gitlinks (mode 160000) --
+    # never a bare directory -- so a tracked path that is a directory on disk is
+    # a submodule only if the index itself records it as a gitlink. Asking the
+    # index directly (rather than inferring from is_dir() alone) also correctly
+    # rejects a directory that merely occupies a tracked file's path on disk,
+    # and an untracked nested repository that ls-files reports with a trailing
+    # slash, which is a directory but never shows a gitlink mode.
+    mode_line = _run_git(repository, ["ls-files", "-s", "-z", "--", relative.as_posix()])
+    return mode_line.startswith(b"160000 ")
 
 
 def _stage_file(locator: _Locator, directory: Path, kind: str) -> EvidenceEntry:

@@ -189,7 +189,40 @@ def test_working_tree_snapshot_skips_symlink_descendants(tmp_path: Path) -> None
     (repository / "real" / "current.txt").write_text("changed later\n", encoding="utf-8")
     assert (snapshot / "real" / "current.txt").read_text(encoding="utf-8") == "selected\n"
     metadata = json.loads((snapshot / ".agent-flow-symlinks.json").read_text(encoding="utf-8"))
-    assert metadata == {"alias": "real"}
+    assert metadata == {"symlinks": {"alias": "real"}, "skipped_submodules": {}}
+
+
+def test_working_tree_snapshot_skips_submodule_gitlink(tmp_path: Path) -> None:
+    submodule_source = tmp_path / "submodule-source"
+    submodule_source.mkdir()
+    _git(submodule_source, "init", "-b", "main")
+    _git(submodule_source, "config", "user.name", "Agent Flow")
+    _git(submodule_source, "config", "user.email", "agent-flow@example.com")
+    (submodule_source / "nested.txt").write_text("nested\n", encoding="utf-8")
+    _git(submodule_source, "add", "nested.txt")
+    _git(submodule_source, "commit", "-m", "Nested root")
+
+    repository = _repository(tmp_path)
+    # A local-path submodule add clones through a fresh subprocess that does not
+    # inherit the parent repository's local config, so file transport must be
+    # allowed via -c on the invocation itself, scoped to this one command only.
+    _git(
+        repository,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        str(submodule_source),
+        "body",
+    )
+    _git(repository, "commit", "-m", "Add submodule")
+
+    plan = prepare_review_evidence(_request(repository, "working-tree"), tmp_path / "run")
+
+    snapshot = plan.entries[2].staged_path
+    assert not (snapshot / "body").exists()
+    metadata = json.loads((snapshot / ".agent-flow-symlinks.json").read_text(encoding="utf-8"))
+    assert metadata["skipped_submodules"] == {"body": "git submodule (gitlink)"}
 
 
 def test_stale_unlocked_lease_does_not_block_new_review_and_is_reclaimed(tmp_path: Path) -> None:
