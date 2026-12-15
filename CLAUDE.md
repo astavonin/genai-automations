@@ -26,7 +26,7 @@ Backup of AI platform configurations:
   - `memory/` - Persistent memory files synced across sessions
   - `settings.json` - Claude Code permissions, hooks, env vars
 - **`codex/`** - Narrowed Codex config backup (subset of `~/.codex/`)
-  - `CODEX.md` - Core Codex guidance and active-skill scope
+  - `AGENTS.md` - Core Codex guidance and active-skill scope. **Named `AGENTS.md`, not `CODEX.md`** — the Codex CLI discovers only this filename for global instructions, so the old name was never read
   - `config.toml` - Default profile and trusted project settings
   - `rules/` - Command allow rules
   - `skills/` - Architecture/review skills plus C++, Python, Go, Rust, Shell, Zig guidance

@@ -233,7 +233,7 @@ When pasting command output into an `Evidence` field, indent it four spaces inst
 |---|---|
 | `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` → Test Quality Pass Step 3 | verbatim copy of the severities; also carries the run criterion, the two clauses' decidable tests, all four clause titles, and all six waiver categories — the one passed inline to reviewer agents |
 | `~/projects/genai-automations/tools/codex-flow/codex_flow/resources/skills/workflows/code-review/SKILL.md` | prose form; the **only** copy that reaches `codex-flow review`, which runs with `--ignore-user-config` |
-| `~/.codex/CODEX.md` → mandatory failure pass 4 | prose form; the severity list for interactive Codex sessions |
+| `~/.codex/AGENTS.md` → mandatory failure pass 4 | prose form; the severity list for interactive Codex sessions |
 | `~/.codex/skills/domains/code-quality/references/code-review-checklist.md` | prose form; defers to CODEX.md pass 4 for severities |
 
 | Condition | Severity |

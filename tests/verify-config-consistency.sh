@@ -1337,7 +1337,7 @@ printf '%s' "$item3" | $GREP -q 'review finding' && t2_bad="${t2_bad}source item
 
 routed_sites=(
     "$CHECKLIST"
-    "$CODEX_DIR/CODEX.md"
+    "$CODEX_DIR/AGENTS.md"
     "$CODEX_DIR/skills/domains/testing/SKILL.md"
     "$CODEX_DIR/skills/domains/code-quality/references/code-review-checklist.md"
     "$ROOT/tools/codex-flow/codex_flow/resources/skills/workflows/code-review/SKILL.md"

@@ -150,7 +150,7 @@ Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and
 
 | Path | Contents |
 |------|----------|
-| `CODEX.md` | Core Codex guidance: active skill scope, implementation and review roles |
+| `AGENTS.md` | Core Codex guidance: active skill scope, implementation and review roles. The CLI discovers this filename only — `CODEX.md` was never read |
 | `config.toml` | Default profile and trusted project settings |
 | `rules/` | Command allow rules for Codex shell execution |
 | `skills/` | Architecture/review skills, code quality, testing, and language guidance (C++, Go, Python, Rust, Shell, Zig) |
