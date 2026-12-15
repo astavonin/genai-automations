@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=114
+EXPECTED_TESTS=117
 
 PASS=0
 FAIL=0
@@ -2788,11 +2788,13 @@ else
     printf '%s' "$word_bound_line" | $GREP -qF 'real' || bad="${bad}the word-bound line does not name a 'real' reply; "
     printf '%s' "$word_bound_line" | $GREP -qF 'by-design' || bad="${bad}the word-bound line does not name a 'by-design' reply; "
     printf '%s' "$word_bound_line" | $GREP -qF 'refuted' || bad="${bad}the word-bound line does not name a 'refuted' reply; "
+    printf '%s' "$word_bound_line" | $GREP -qF 'by-design` + `propose`' \
+        || bad="${bad}the word-bound line does not name the by-design + propose class — it may have been dropped, or widened to every propose reply; "
 fi
 if [ -z "$bad" ]; then
-    pass "fix-mr.md Step 3e states a ~25-30 word bound for a real reply's first sentence, a by-design reply, and a refuted reply"
+    pass "fix-mr.md Step 3e states a ~25-30 word bound for a real reply's first sentence, a by-design reply, a refuted reply, and a by-design + propose reply's added sentence"
 else
-    fail "fix-mr.md Step 3e states a ~25-30 word bound for a real reply's first sentence, a by-design reply, and a refuted reply" "$bad"
+    fail "fix-mr.md Step 3e states a ~25-30 word bound for a real reply's first sentence, a by-design reply, a refuted reply, and a by-design + propose reply's added sentence" "$bad"
 fi
 
 # 10: the key lines at whatever depth `verdict:` sits at, inside the `- ordinal:` block of Step 2's
@@ -2825,14 +2827,17 @@ else
                     printf '%s\n' "$thread_block" | $GREP -qE "^${thread_indent}${key}" \
                         || bad="${bad}no '${key}' key line found inside the thread row's own block, at its indentation depth; "
                 done
+                disposition_line=$(printf '%s\n' "$thread_block" | $GREP -m1 -E "^${thread_indent}disposition:")
+                printf '%s' "$disposition_line" | $GREP -qF 'plus propose on a by-design row' \
+                    || bad="${bad}the disposition: key line's trailing comment no longer scopes propose to a by-design row (reverted toward 'real only'); "
             fi
         fi
     fi
 fi
 if [ -z "$bad" ]; then
-    pass "fix-mr.md Step 2's single \`\`\`yaml fence opens fix_adds, disposition, scope_decision, and branch_movement inside the thread row's own block, at its indentation depth"
+    pass "fix-mr.md Step 2's single \`\`\`yaml fence opens fix_adds, disposition, scope_decision, and branch_movement inside the thread row's own block, at its indentation depth, and disposition's trailing comment scopes propose to a by-design row"
 else
-    fail "fix-mr.md Step 2's single \`\`\`yaml fence opens fix_adds, disposition, scope_decision, and branch_movement inside the thread row's own block, at its indentation depth" "$bad"
+    fail "fix-mr.md Step 2's single \`\`\`yaml fence opens fix_adds, disposition, scope_decision, and branch_movement inside the thread row's own block, at its indentation depth, and disposition's trailing comment scopes propose to a by-design row" "$bad"
 fi
 
 # 11: keyed on the Carries cell alone, cut at the second and third pipe — the four names moved
@@ -2874,12 +2879,14 @@ else
         printf '%s' "$bm_line" | $GREP -qF 'by-design' || bad="${bad}does not name 'by-design'; "
         printf '%s' "$bm_line" | $GREP -qF 'unconditionally' || bad="${bad}does not say 'unconditionally'; "
         printf '%s' "$bm_line" | $GREP -qF 'the gate moves into that class' || bad="${bad}does not say 'the gate moves into that class'; "
+        printf '%s' "$bm_line" | $GREP -qF 'A `real` + `propose` row sits outside this class' \
+            || bad="${bad}the propose exclusion is not qualified to a real + propose row — it may be unqualified and wrongly catch a by-design + propose row; "
     fi
 fi
 if [ -z "$bad" ]; then
-    pass "fix-mr.md's Step 4a branch-movement lead-in derives unconditionally and keys the reply class (refuted, by-design), including a row the gate moves into that class"
+    pass "fix-mr.md's Step 4a branch-movement lead-in derives unconditionally and keys the reply class (refuted, by-design), including a row the gate moves into that class, and its propose exclusion is qualified to a real + propose row"
 else
-    fail "fix-mr.md's Step 4a branch-movement lead-in derives unconditionally and keys the reply class (refuted, by-design), including a row the gate moves into that class" "$bad"
+    fail "fix-mr.md's Step 4a branch-movement lead-in derives unconditionally and keys the reply class (refuted, by-design), including a row the gate moves into that class, and its propose exclusion is qualified to a real + propose row" "$bad"
 fi
 
 # 13: bound to each table's own span, not a shared count over all of Step 3's body — a decoy row
@@ -2950,12 +2957,14 @@ else
             && bad="${bad}the real+propose row's Buys cell wrongly names a force-push or coder dispatch; "
         printf '%s' "$decline_buys" | $GREP -qiE 'force-push|coder dispatch' \
             && bad="${bad}the by-design/refuted row's Buys cell wrongly names a force-push or coder dispatch; "
+        printf '%s' "$decline_buys" | $GREP -qF 'the added sentence naming' \
+            || bad="${bad}the by-design/refuted row's Buys cell does not name the added propose sentence; "
     fi
 fi
 if [ -z "$bad" ]; then
-    pass "fix-mr.md Step 4d's real+fix approval-buys row names the force-push and the run's own edit in its Buys cell, neither the real+propose nor by-design/refuted rows do, and the coder dispatch appears nowhere in Step 4's body"
+    pass "fix-mr.md Step 4d's real+fix approval-buys row names the force-push and the run's own edit in its Buys cell, neither the real+propose nor by-design/refuted rows do, the coder dispatch appears nowhere in Step 4's body, and the by-design/refuted row's Buys cell names its added propose sentence"
 else
-    fail "fix-mr.md Step 4d's real+fix approval-buys row names the force-push and the run's own edit in its Buys cell, neither the real+propose nor by-design/refuted rows do, and the coder dispatch appears nowhere in Step 4's body" "$bad"
+    fail "fix-mr.md Step 4d's real+fix approval-buys row names the force-push and the run's own edit in its Buys cell, neither the real+propose nor by-design/refuted rows do, the coder dispatch appears nowhere in Step 4's body, and the by-design/refuted row's Buys cell names its added propose sentence" "$bad"
 fi
 
 # 15: the declined-row thread_action clause, count-checked to exactly one match — a revert to
@@ -2974,10 +2983,12 @@ else
         || bad="${bad}does not scope thread_action to every row whose verdict or disposition it sets; "
     printf '%s' "$gate_writer_line" | $GREP -qF "whatever Step 3d's table gives the verdict the decline just wrote" \
         || bad="${bad}does not derive a declined row's thread_action from Step 3d's table for its new verdict; "
+    printf '%s' "$gate_writer_line" | $GREP -qF 'on a quorum `by-design` row whose `disposition` the gate writes' \
+        || bad="${bad}does not add the third arm for a quorum by-design row whose disposition the gate writes — a by-design + propose row would reach the scope clause with no arm matching; "
     if [ -z "$bad" ]; then
-        pass "fix-mr.md's gate-last-writer line covers a declined row's thread_action via Step 3d's table"
+        pass "fix-mr.md's gate-last-writer line covers a declined row's thread_action via Step 3d's table, and a quorum by-design row's via a third arm"
     else
-        fail "fix-mr.md's gate-last-writer line covers a declined row's thread_action via Step 3d's table" "$bad"
+        fail "fix-mr.md's gate-last-writer line covers a declined row's thread_action via Step 3d's table, and a quorum by-design row's via a third arm" "$bad"
     fi
 fi
 
@@ -3292,7 +3303,10 @@ fi
 # 24: 6a needs a no-push arm for a real+fix row with no push behind it, and Step 4d's
 # readback must be qualified — its SHA-naming sentence is composed later, after the push. Each
 # clause is checked for a negation word ahead of its verb, the same shape as row 23's guard —
-# a bare substring match is satisfied even when "posts" is preceded by "does not".
+# a bare substring match is satisfied even when "posts" is preceded by "does not". Extended for
+# the by-design improvability step: 6a's reply-bodies clause must drop `declined`, scoped to this
+# Step 6 span — row 32 proves the textually identical 5a clause inside the Step 5 span, and
+# neither conjunct may pass by matching the other section's occurrence.
 bad=""
 APOS="'"
 if [ -z "$step6_body" ]; then
@@ -3306,6 +3320,9 @@ else
         printf '%s' "$nopush_line" | $GREP -qiE "(do not|don${APOS}t|does not|doesn${APOS}t|never)[^.]*posts the approved first sentence" \
             && bad="${bad}a negation sits ahead of 'posts the approved first sentence alone, naming no SHA' — the no-push arm may have been inverted; "
     fi
+    n_6a_partition=$(printf '%s\n' "$step6_body" | $GREP -cF 'A `real` + `propose` row, and a `by-design` or `refuted` row, post the body' || true)
+    [ "$n_6a_partition" -eq 1 ] \
+        || bad="${bad}6a's reply-bodies clause occurs $n_6a_partition time(s) within Step 6's own body, want exactly 1 — 'declined' may have been restored ahead of by-design or refuted; "
 fi
 if [ -z "$step4_body" ]; then
     bad="${bad}extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken; "
@@ -3317,12 +3334,16 @@ else
     else
         printf '%s' "$readback_line" | $GREP -qiE "(do not|don${APOS}t|does not|doesn${APOS}t|never)[^.]*except a \`real\`" \
             && bad="${bad}a negation sits ahead of the real+fix readback exception clause — it may have been inverted; "
+        printf '%s' "$readback_line" | $GREP -qF "a \`real\` + \`propose\` row's \`fix_adds\` line" \
+            || bad="${bad}the readback's propose arm no longer narrows to a real + propose row's fix_adds line; "
+        printf '%s' "$readback_line" | $GREP -qF "a \`by-design\` + \`propose\` row's added sentence" \
+            || bad="${bad}the readback does not join a by-design + propose row's added sentence from Step 4b; "
     fi
 fi
 if [ -z "$bad" ]; then
-    pass "fix-mr.md's Step 6a states an explicit no-push arm for a real+fix row with no push behind it, and Step 4d's readback sentence is qualified for it, neither carrying a negation ahead of its verb"
+    pass "fix-mr.md's Step 6a states an explicit no-push arm for a real+fix row with no push behind it and drops 'declined' from its own reply-bodies clause, and Step 4d's readback sentence is qualified for the no-push arm, narrowed to a real+propose row's fix_adds line, and joined by a by-design+propose row's added sentence, none carrying a negation ahead of its verb"
 else
-    fail "fix-mr.md's Step 6a states an explicit no-push arm for a real+fix row with no push behind it, and Step 4d's readback sentence is qualified for it, neither carrying a negation ahead of its verb" "$bad"
+    fail "fix-mr.md's Step 6a states an explicit no-push arm for a real+fix row with no push behind it and drops 'declined' from its own reply-bodies clause, and Step 4d's readback sentence is qualified for the no-push arm, narrowed to a real+propose row's fix_adds line, and joined by a by-design+propose row's added sentence, none carrying a negation ahead of its verb" "$bad"
 fi
 
 # 25: 5c restores by mark (checkout vs rm -f), and 5d's git add is scoped to a
@@ -3455,6 +3476,93 @@ if [ -z "$bad" ]; then
     pass "fix-mr.md's 5d ledger-write paragraph states both Status shapes, the Test path, the Evidence field, the Reason clause, the replace-by-discussion_id rule, and the after-push ordering"
 else
     fail "fix-mr.md's 5d ledger-write paragraph states both Status shapes, the Test path, the Evidence field, the Reason clause, the replace-by-discussion_id rule, and the after-push ordering" "$bad"
+fi
+
+# 30: the Cheap to improve paragraph, its composition-sentence arm, and its unresolvable
+# condition — each scoped to Step 4's own body and the lead-in count-checked to exactly one
+# match, since the paragraph's own by-design and propose literals would satisfy a whole-body
+# grep that was not itself scoped to the lead-in line.
+bad=""
+if [ -z "$step4_body" ]; then
+    bad="extract-section found no '### Step 4: Approval Gate' body in fix-mr.md — extraction broken"
+else
+    n_cheap_lines=$(printf '%s\n' "$step4_body" | $GREP -cF '**Cheap to improve.**')
+    cheap_line=$($GREP -m1 -F '**Cheap to improve.**' <<< "$step4_body")
+    if [ "$n_cheap_lines" -ne 1 ]; then
+        bad="found $n_cheap_lines '**Cheap to improve.**' lead-in(s) within Step 4's extracted body, want exactly 1"
+    else
+        printf '%s' "$cheap_line" | $GREP -qF 'the approvable `by-design` rows alone' \
+            || bad="${bad}does not scope the judgment to the approvable by-design rows alone; "
+        printf '%s' "$cheap_line" | $GREP -qF 'Cheap means a single-site edit that adds no new mechanism: an added row in an existing table, a widened literal, a deleted clause.' \
+            || bad="${bad}does not state the cheap half of the bar; "
+        printf '%s' "$cheap_line" | $GREP -qF 'Anything needing a new check, a new field, or a second site is not cheap.' \
+            || bad="${bad}does not state the not-cheap half of the bar; "
+        printf '%s' "$cheap_line" | $GREP -qF 'Present each such row beside this judgment' \
+            || bad="${bad}does not state the presentation clause; "
+    fi
+    composition_sentence='`by-design` + `propose` reply is the shipped `by-design` reply plus the improvement Step 4b presented, in the words it presented'
+    n_composition=$(printf '%s\n' "$step4_body" | $GREP -cF "$composition_sentence" || true)
+    [ "$n_composition" -eq 1 ] \
+        || bad="${bad}the by-design propose-reply composition sentence occurs $n_composition time(s), want exactly 1 — it may have reverted to fix_adds alone; "
+    unresolvable_condition='directing `propose` against a `by-design` row the gate did not judge cheap'
+    n_unresolvable=$(printf '%s\n' "$step4_body" | $GREP -cF "$unresolvable_condition" || true)
+    [ "$n_unresolvable" -eq 1 ] \
+        || bad="${bad}the not-cheap unresolvable condition, qualified to a by-design row, occurs $n_unresolvable time(s), want exactly 1 — dropping the qualifier would reach every real + propose direction; "
+    printf '%s\n' "$step4_body" | $GREP -qF 'which of the eight conditions fired' \
+        || bad="${bad}the unresolvable-condition enumeration does not count eight conditions; "
+fi
+if [ -z "$bad" ]; then
+    pass "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts eight conditions including the by-design-qualified not-cheap one"
+else
+    fail "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts eight conditions including the by-design-qualified not-cheap one" "$bad"
+fi
+
+# 31: the by-design row's Thread action cell and Reply cell, each cut to its own cell within
+# the table span row 13 already bounds and counts — row 13 pins the row count, this row reads
+# the cells' content instead.
+bad=""
+if [ -z "$verdict_table_body" ]; then
+    bad="no '| Verdict | Thread action |' table found in Step 3's body"
+elif [ -z "$reply_table_body" ]; then
+    bad="${bad}no '| Verdict | Reply |' table found in Step 3's body; "
+else
+    by_design_action_row=$($GREP -m1 -E '^\| *by-design *\|' <<< "$verdict_table_body")
+    by_design_action_cell=$(printf '%s' "$by_design_action_row" | awk -F'|' '{print $3}')
+    printf '%s' "$by_design_action_cell" | $GREP -qF 'whatever the `disposition`' \
+        || bad="${bad}the by-design row's Thread action cell does not read resolved whatever the disposition — it may have been split into fix/propose arms like the real row; "
+
+    by_design_reply_row=$($GREP -m1 -E '^\| *by-design *\|' <<< "$reply_table_body")
+    by_design_reply_cell=$(printf '%s' "$by_design_reply_row" | awk -F'|' '{print $3}')
+    printf '%s' "$by_design_reply_cell" | $GREP -qF 'Under `disposition: propose`, a third sentence follows' \
+        || bad="${bad}the by-design row's Reply cell does not carry the added propose sentence; "
+fi
+if [ -z "$bad" ]; then
+    pass "fix-mr.md's by-design row states its Thread action as resolved whatever the disposition, and its Reply cell carries the added propose sentence"
+else
+    fail "fix-mr.md's by-design row states its Thread action as resolved whatever the disposition, and its Reply cell carries the added propose sentence" "$bad"
+fi
+
+# 32: the fourth refusal's disposition vocabulary clause and 5a's execution partition, each
+# scoped to Step 5's own body — a bare `propose` match is not enough for the refusal conjunct,
+# since the partition's own real + propose clause would satisfy a substring-only check.
+bad=""
+if [ -z "$step5_body" ]; then
+    bad="extract-section found no '### Step 5: Fix Chain' body in fix-mr.md — extraction broken"
+else
+    refusal_clause="its \`disposition\` is neither \`fix\` nor \`propose\` on a \`real\` row, neither \`propose\` nor \`null\` on a \`by-design\` row, nor \`null\` on a \`refuted\` row"
+    n_refusal=$(printf '%s\n' "$step5_body" | $GREP -cF "$refusal_clause" || true)
+    [ "$n_refusal" -eq 1 ] \
+        || bad="${bad}the fourth refusal's disposition vocabulary clause occurs $n_refusal time(s), want exactly 1 — by-design may now admit fix, or refuted may no longer require null; "
+
+    partition_sentence="a \`real\` + \`propose\` row, and a \`by-design\` or \`refuted\` row, buy their reply alone and, where \`resolvable\`, their resolve"
+    n_partition=$(printf '%s\n' "$step5_body" | $GREP -cF "$partition_sentence" || true)
+    [ "$n_partition" -eq 1 ] \
+        || bad="${bad}5a's execution partition occurs $n_partition time(s), want exactly 1 — 'declined' may have been restored ahead of by-design or refuted, stranding a quorum by-design + propose row with no leg; "
+fi
+if [ -z "$bad" ]; then
+    pass "fix-mr.md's 5a fourth refusal admits propose on a by-design row while still refusing fix there and requiring null on a refuted row, and its execution partition reaches a by-design or refuted row with no disposition, not only a declined one"
+else
+    fail "fix-mr.md's 5a fourth refusal admits propose on a by-design row while still refusing fix there and requiring null on a refuted row, and its execution partition reaches a by-design or refuted row with no disposition, not only a declined one" "$bad"
 fi
 
 # ---------------------------------------------------------------------------
