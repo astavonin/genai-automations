@@ -3097,8 +3097,10 @@ else
             && bad="${bad}the real+propose row's Buys cell wrongly names a force-push or coder dispatch; "
         printf '%s' "$decline_buys" | $GREP -qiE 'force-push|coder dispatch' \
             && bad="${bad}the by-design/refuted row's Buys cell wrongly names a force-push or coder dispatch; "
-        printf '%s' "$decline_buys" | $GREP -qF 'the added sentence naming' \
-            || bad="${bad}the by-design/refuted row's Buys cell does not name the added propose sentence; "
+        # The qualifier is the pin, not just the sentence: without it the cell grants the added
+        # sentence under fix (which FR-3 refuses) or to a refuted row (which nothing then stops).
+        printf '%s' "$decline_buys" | $GREP -qF 'on a `by-design` row under `disposition: propose`, carrying the added sentence naming' \
+            || bad="${bad}the by-design/refuted row's Buys cell does not scope the added propose sentence to a by-design row under propose; "
     fi
 fi
 if [ -z "$bad" ]; then
@@ -3639,17 +3641,45 @@ else
             || bad="${bad}does not state the not-cheap half of the bar; "
         printf '%s' "$cheap_line" | $GREP -qF 'Present each such row beside this judgment' \
             || bad="${bad}does not state the presentation clause; "
+        # Step 4d requires the reply to carry "the improvement Step 4b presented"; this clause is
+        # the only instruction that drafts it, so its deletion strands that requirement.
+        printf '%s' "$cheap_line" | $GREP -qF 'Where cheap, note the improvement in the words the reply would use.' \
+            || bad="${bad}does not state the improvement-drafting clause the reply later consumes; "
     fi
+    # Both conjuncts below cut to their own line rather than searching Step 4's body. The
+    # Cheap-to-improve paragraph plants the same by-design and propose literals, so a body-wide
+    # match is satisfied by a decoy there while the operational line no longer says it at all.
+    composition_line=$($GREP -m1 -F 'reply is the `real` reply without its second sentence' <<< "$step4_body")
     composition_sentence='`by-design` + `propose` reply is the shipped `by-design` reply plus the improvement Step 4b presented, in the words it presented'
-    n_composition=$(printf '%s\n' "$step4_body" | $GREP -cF "$composition_sentence" || true)
-    [ "$n_composition" -eq 1 ] \
-        || bad="${bad}the by-design propose-reply composition sentence occurs $n_composition time(s), want exactly 1 — it may have reverted to fix_adds alone; "
+    if [ -z "$composition_line" ]; then
+        bad="${bad}no Step 4d propose-reply composition line found in Step 4's body; "
+    else
+        printf '%s' "$composition_line" | $GREP -qF "$composition_sentence" \
+            || bad="${bad}the composition line does not carry the by-design propose-reply arm — it may have reverted to fix_adds alone; "
+    fi
+    unresolvable_line=$($GREP -m1 -F '**An unresolvable direction stops the gate and performs nothing.**' <<< "$step4_body")
     unresolvable_condition='directing `propose` against a `by-design` row the gate did not judge cheap'
-    n_unresolvable=$(printf '%s\n' "$step4_body" | $GREP -cF "$unresolvable_condition" || true)
-    [ "$n_unresolvable" -eq 1 ] \
-        || bad="${bad}the not-cheap unresolvable condition, qualified to a by-design row, occurs $n_unresolvable time(s), want exactly 1 — dropping the qualifier would reach every real + propose direction; "
-    printf '%s\n' "$step4_body" | $GREP -qF 'which of the eight conditions fired' \
-        || bad="${bad}the unresolvable-condition enumeration does not count eight conditions; "
+    # The enumeration reports which condition fired; the binding paragraph is where a condition is
+    # established. A condition present only in the report binds cleanly in the paragraph that
+    # decides, so the two adjacent paragraphs contradict on exactly the row FR-7 governs.
+    binding_line=$($GREP -m1 -F '**Every direction binds to exactly one presented row and says what that row owes.**' <<< "$step4_body")
+    if [ -z "$binding_line" ]; then
+        bad="${bad}no direction-binding line found in Step 4's body; "
+    else
+        printf '%s' "$binding_line" | $GREP -qF "$unresolvable_condition" \
+            || bad="${bad}the binding paragraph does not establish the not-cheap condition, so such a direction binds cleanly there while the enumeration calls it unresolvable; "
+    fi
+    if [ -z "$unresolvable_line" ]; then
+        bad="${bad}no unresolvable-direction enumeration line found in Step 4's body; "
+    else
+        # -o | wc -l counts matches; grep -c counts lines, so a second copy appended to this same
+        # line read as one and the enumeration could be contradicted beside itself.
+        n_unresolvable=$(printf '%s' "$unresolvable_line" | $GREP -oF "$unresolvable_condition" | wc -l)
+        [ "$n_unresolvable" -eq 1 ] \
+            || bad="${bad}the not-cheap unresolvable condition, qualified to a by-design row, occurs $n_unresolvable time(s) on the enumeration line, want exactly 1 — dropping the qualifier would reach every real + propose direction; "
+        printf '%s' "$unresolvable_line" | $GREP -qF 'which of the eight conditions fired' \
+            || bad="${bad}the unresolvable-condition enumeration does not count eight conditions; "
+    fi
 fi
 if [ -z "$bad" ]; then
     pass "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts eight conditions including the by-design-qualified not-cheap one"
@@ -3670,11 +3700,20 @@ else
     by_design_action_cell=$(printf '%s' "$by_design_action_row" | awk -F'|' '{print $3}')
     printf '%s' "$by_design_action_cell" | $GREP -qF 'whatever the `disposition`' \
         || bad="${bad}the by-design row's Thread action cell does not read resolved whatever the disposition — it may have been split into fix/propose arms like the real row; "
+    # The outcome, not just the qualifier: this cell is the file's sole authority for a non-real
+    # row's thread action, so inverting it to "left open" while keeping the trailing qualifier
+    # inverts FR-4 at the one site that states it.
+    printf '%s' "$by_design_action_cell" | $GREP -qF 'resolved (if `resolvable`)' \
+        || bad="${bad}the by-design row's Thread action cell no longer states the resolved outcome; "
 
     by_design_reply_row=$($GREP -m1 -E '^\| *by-design *\|' <<< "$reply_table_body")
     by_design_reply_cell=$(printf '%s' "$by_design_reply_row" | awk -F'|' '{print $3}')
-    printf '%s' "$by_design_reply_cell" | $GREP -qF 'Under `disposition: propose`, a third sentence follows' \
+    # "one added sentence follows this reply", never "a third sentence": the shipped reply is one
+    # or two sentences, so fixing the total at three contradicts FR-5 and Step 4d's composition rule.
+    printf '%s' "$by_design_reply_cell" | $GREP -qF 'one added sentence follows this reply' \
         || bad="${bad}the by-design row's Reply cell does not carry the added propose sentence; "
+    printf '%s' "$by_design_reply_cell" | $GREP -qF 'a third sentence follows' \
+        && bad="${bad}the by-design row's Reply cell fixes the reply at three sentences again, contradicting the one-or-two base; "
 fi
 if [ -z "$bad" ]; then
     pass "fix-mr.md's by-design row states its Thread action as resolved whatever the disposition, and its Reply cell carries the added propose sentence"
@@ -3689,15 +3728,36 @@ bad=""
 if [ -z "$step5_body" ]; then
     bad="extract-section found no '### Step 5: Fix Chain' body in fix-mr.md — extraction broken"
 else
+    # Both clauses are cut to the line that states them and counted by match, not by line. Each
+    # sits inside a long prose line, so a restatement appended to that same line held a line-count
+    # at one while the operative clause beside it was inverted.
+    refusal_line=$($GREP -m1 -F '**5a. What this half acts on.**' <<< "$step5_body")
     refusal_clause="its \`disposition\` is neither \`fix\` nor \`propose\` on a \`real\` row, neither \`propose\` nor \`null\` on a \`by-design\` row, nor \`null\` on a \`refuted\` row"
-    n_refusal=$(printf '%s\n' "$step5_body" | $GREP -cF "$refusal_clause" || true)
-    [ "$n_refusal" -eq 1 ] \
-        || bad="${bad}the fourth refusal's disposition vocabulary clause occurs $n_refusal time(s), want exactly 1 — by-design may now admit fix, or refuted may no longer require null; "
+    if [ -z "$refusal_line" ]; then
+        bad="${bad}no '5a. What this half acts on.' lead-in found in Step 5's body; "
+    else
+        printf '%s' "$refusal_line" | $GREP -qF "$refusal_clause" \
+            || bad="${bad}the fourth refusal's disposition vocabulary clause is not on 5a's lead-in line — by-design may now admit fix, or refuted may no longer require null; "
+        # Counting the clause cannot catch a restatement: an inverted operative clause plus a
+        # verbatim copy of the original elsewhere on the line still counts one. Count the opener
+        # instead — a second copy needs a second opener, and the operative one keeps its own.
+        n_openers=$(printf '%s' "$refusal_line" | $GREP -oF 'its `disposition` is neither' | wc -l)
+        [ "$n_openers" -eq 1 ] \
+            || bad="${bad}5a's lead-in line carries $n_openers disposition-vocabulary clauses, want exactly 1 — one of them restates the refusal while another states it differently; "
+    fi
 
+    partition_line=$($GREP -m1 -F 'The approved set partitions by `verdict` and `disposition`' <<< "$step5_body")
     partition_sentence="a \`real\` + \`propose\` row, and a \`by-design\` or \`refuted\` row, buy their reply alone and, where \`resolvable\`, their resolve"
-    n_partition=$(printf '%s\n' "$step5_body" | $GREP -cF "$partition_sentence" || true)
-    [ "$n_partition" -eq 1 ] \
-        || bad="${bad}5a's execution partition occurs $n_partition time(s), want exactly 1 — 'declined' may have been restored ahead of by-design or refuted, stranding a quorum by-design + propose row with no leg; "
+    if [ -z "$partition_line" ]; then
+        bad="${bad}no execution-partition line found in Step 5's body; "
+    else
+        printf '%s' "$partition_line" | $GREP -qF "$partition_sentence" \
+            || bad="${bad}5a's execution partition is not on its own line — 'declined' may have been restored ahead of by-design or refuted, stranding a quorum by-design + propose row with no leg; "
+        # Same restatement hazard as the refusal above; same opener count.
+        n_buys=$(printf '%s' "$partition_line" | $GREP -oF 'buy their reply alone' | wc -l)
+        [ "$n_buys" -eq 1 ] \
+            || bad="${bad}the execution-partition line carries $n_buys reply-alone grants, want exactly 1 — one of them restates the partition while another states it differently; "
+    fi
 fi
 if [ -z "$bad" ]; then
     pass "fix-mr.md's 5a fourth refusal admits propose on a by-design row while still refusing fix there and requiring null on a refuted row, and its execution partition reaches a by-design or refuted row with no disposition, not only a declined one"
