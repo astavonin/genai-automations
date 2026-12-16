@@ -1,6 +1,6 @@
 ---
 name: agent-memory
-description: Shared fragment — how every agent uses its persistent memory directory. Read by the reviewer, coder, devops-engineer, architecture-research-planner, debugger, and writer agents. Holds the rules common to all of them; each agent file carries only its own directory path and its own what-to-save list.
+description: Shared fragment — how every agent uses its persistent memory directory. Read by the reviewer, coder, devops-engineer, architecture-research-planner, and debugger agents, and by refresh's Action 4. Holds the rules common to all of them; each agent file carries only its own directory path and its own what-to-save list.
 allowed-tools: Glob, Grep, Read, Write, Edit
 compatibility: claude-code
 metadata:

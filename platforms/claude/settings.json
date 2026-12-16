@@ -227,7 +227,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"systemMessage\":\"Compaction just completed. Immediately invoke /refresh to reload behavioral configuration files (CLAUDE.md and all referenced skill files) before responding to the user.\"}'"
+            "command": "echo '{\"systemMessage\":\"Compaction complete. Read ~/.claude/skills/workflows/orchestration/SKILL.md before responding. Run /refresh only if drift has another cause.\"}'"
           }
         ]
       }

@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Shared fragment — the four concerns only the main session acts on: commit message format, the planning directory structure, the post-write open-file question, and CI platform management through projctl. Read by refresh and start. A subagent never needs any of it.
+description: Shared fragment — the four concerns only the main session acts on: commit message format, the planning directory structure, the post-write open-file question, and CI platform management through projctl. Read by refresh, by start, and after every compaction. A subagent never needs any of it.
 allowed-tools: Bash, Glob, Grep, Read, Write, Edit
 compatibility: claude-code
 metadata:
@@ -13,7 +13,7 @@ metadata:
 
 **These four concerns were in `~/.claude/CLAUDE.md`, which is injected into every subagent.** Measured at the split: `CLAUDE.md` was 4,734 words, of which 72% served the orchestrator alone; these four sections are 1,987 of them. No agent file referenced any of this content — commits, the planning tree, the open-file question and `projctl` are all things the main session does and a subagent never does.
 
-**Who reads this:** the main session, through `/refresh` and `/start`. **Who does not:** every subagent. A subagent that reads it wastes tokens and breaks nothing, but it has no reason to.
+**Who reads this:** the main session, through `/refresh`, through `/start`, and after every compaction. **Who does not:** every subagent. A subagent that reads it wastes tokens and breaks nothing, but it has no reason to.
 
 **What stayed in `CLAUDE.md`,** because an agent does need it: the communication style and output register, coding standards, the observed-failure rule, the workflow phase map and Critical Rules, the agent roster, and the proprietary-information policy.
 

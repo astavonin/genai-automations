@@ -121,8 +121,8 @@ Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and
 | Path | Contents |
 |------|----------|
 | `CLAUDE.md` | Workflow rules: phase gates, commit format, agent dispatch, quality standards |
-| `agents/` | 6 agent definitions (architecture-research-planner, coder, devops-engineer, reviewer, debugger, writer) |
-| `commands/` | 27 slash commands covering the full workflow and utility operations |
+| `agents/` | 5 agent definitions (architecture-research-planner, coder, devops-engineer, reviewer, debugger) |
+| `commands/` | 25 slash commands covering the full workflow and utility operations |
 | `skills/` | Modular knowledge base: languages, domains, workflows |
 | `hooks/` | Git hooks — pre-commit scans `platforms/` files for path leaks before committing |
 | `scripts/` | Helper scripts: `codex-pipe` (pipes Claude output to Codex), `projctl-post-create.sh` (post-ticket-creation hook) |
@@ -138,7 +138,6 @@ Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and
 | `devops-engineer` | Sonnet | CI/CD, Docker, infrastructure |
 | `reviewer` | Opus | Design and code reviews using 8-attribute quality checklist |
 | `debugger` | Opus | Root cause analysis, hypothesis-driven investigation, fix recommendations |
-| `writer` | Opus | Research and produce structured Markdown drafts |
 
 **Skills:**
 

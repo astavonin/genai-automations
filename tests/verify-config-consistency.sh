@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=120
+EXPECTED_TESTS=122
 
 PASS=0
 FAIL=0
@@ -5821,6 +5821,87 @@ if [ -z "$bc8_bad" ]; then
     pass "round-verdict/SKILL.md's reason table ships 3 rows, each row's own Reads cell naming executable or review-report evidence rather than the per-finding fix report as its only source"
 else
     fail "round-verdict/SKILL.md's reason table ships 3 rows, each row's own Reads cell naming executable or review-report evidence rather than the per-finding fix report as its only source" "$bc8_bad"
+fi
+
+echo "== Agent roster: four declared rosters and three counts against the files on disk =="
+
+# The `writer` agent was deleted in bff07bb; three rosters still named it, and README.md's
+# advertised it with its model and role for a further commit. Nothing read any roster, so
+# the only direction that catches a deleted agent — a roster naming a file that is gone —
+# had no check at all. Both directions are asserted here, over every roster in the repo.
+disk_agents=$(cd "$CLAUDE/agents" && ls *.md | sed 's/\.md$//' | sort)
+n_disk_agents=$(printf '%s\n' "$disk_agents" | $GREP -c .)
+n_disk_cmds=$(cd "$CLAUDE/commands" && ls *.md | wc -l | tr -d ' ')
+roster_bad=""
+
+# Site 1 — platforms/claude/CLAUDE.md `# Agents`: lines `- **<name>** (<model>): ...`
+s1=$(sed -n '/^# Agents$/,/^## Agent Output Register$/p' "$CLAUDE/CLAUDE.md" \
+     | sed -n 's/^- \*\*\([a-z-]*\)\*\* (.*/\1/p' | sort)
+# Site 2 — root CLAUDE.md: the parenthesised list on the `agents/*.md` row
+s2=$(sed -n 's/^  - `agents\/\*\.md` - Agent definitions (\(.*\))$/\1/p' "$ROOT/CLAUDE.md" \
+     | tr ',' '\n' | sed 's/^ *//;s/ *$//' | $GREP . | sort)
+# Site 3 — README.md `**Agents:**` table: rows `| `<name>` | <Model> | ... |`
+s3=$(sed -n '/^\*\*Agents:\*\*$/,/^\*\*Skills:\*\*$/p' "$ROOT/README.md" \
+     | sed -n 's/^| `\([a-z-]*\)` | [A-Z][a-z]* |.*/\1/p' | sort)
+# Site 4 — platforms/claude/README.md `## Agents`: lines `- **<name>** (<model>): ...`
+s4=$(sed -n '/^## Agents$/,/^## References$/p' "$CLAUDE/README.md" \
+     | sed -n 's/^- \*\*\([a-z-]*\)\*\* (.*/\1/p' | sort)
+
+for site in 1 2 3 4; do
+    eval "got=\$s$site"
+    if [ "$got" != "$disk_agents" ]; then
+        roster_bad="${roster_bad}roster site $site disagrees with $CLAUDE/agents (got '$(printf '%s' "$got" | tr '\n' ' ')'); "
+    fi
+done
+
+# The declared counts, each at its own site.
+$GREP -qF "Agent definitions (" "$ROOT/CLAUDE.md" \
+    || roster_bad="${roster_bad}root CLAUDE.md lost its agent roster row; "
+$GREP -qF "| \`agents/\` | $n_disk_agents agent definitions (" "$ROOT/README.md" \
+    || roster_bad="${roster_bad}README.md's agents row does not declare $n_disk_agents; "
+$GREP -qF -e "- \`commands/*.md\` - $n_disk_cmds slash command definitions" "$ROOT/CLAUDE.md" \
+    || roster_bad="${roster_bad}root CLAUDE.md does not declare $n_disk_cmds commands; "
+$GREP -qF "| \`commands/\` | $n_disk_cmds slash commands" "$ROOT/README.md" \
+    || roster_bad="${roster_bad}README.md does not declare $n_disk_cmds commands; "
+$GREP -qF "# Executable workflow commands ($n_disk_cmds files)" "$CLAUDE/README.md" \
+    || roster_bad="${roster_bad}platforms/claude/README.md's tree does not declare $n_disk_cmds command files; "
+
+if [ -z "$roster_bad" ]; then
+    pass "all four agent rosters name exactly the $n_disk_agents agent files on disk, and every declared agent and command count matches"
+else
+    fail "all four agent rosters name exactly the agent files on disk, and every declared agent and command count matches" "$roster_bad"
+fi
+
+echo "== PostCompact hook and its CLAUDE.md rule state one post-compaction instruction, not two =="
+
+# The hook's systemMessage and the Critical Rule are a declared mirror with no behavioural
+# model behind it: if one drifts, every compaction hands the session two contradictory
+# instructions and nothing reports it.
+mirror_bad=""
+hook_msg=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["PostCompact"][0]["hooks"][0]["command"])' \
+           "$CLAUDE/settings.json" 2>/dev/null)
+rule_line=$($GREP -m1 -F 'After every compaction (auto or manual)' "$CLAUDE/CLAUDE.md")
+
+[ -n "$hook_msg" ] || mirror_bad="${mirror_bad}settings.json has no PostCompact command to read; "
+[ -n "$rule_line" ] || mirror_bad="${mirror_bad}CLAUDE.md lost its post-compaction Critical Rule; "
+
+for pair in "hook:$hook_msg" "rule:$rule_line"; do
+    which=${pair%%:*}; text=${pair#*:}
+    [ -n "$text" ] || continue
+    printf '%s' "$text" | $GREP -qF 'orchestration/SKILL.md' \
+        || mirror_bad="${mirror_bad}the $which does not name orchestration/SKILL.md; "
+    # Either site telling the session to run /refresh unconditionally re-creates the cost
+    # this narrowing removed, so each must qualify every /refresh it mentions.
+    if printf '%s' "$text" | $GREP -qF '/refresh'; then
+        printf '%s' "$text" | $GREP -qiE 'only (if|when)|when drift has another cause' \
+            || mirror_bad="${mirror_bad}the $which mentions /refresh without qualifying it; "
+    fi
+done
+
+if [ -z "$mirror_bad" ]; then
+    pass "the PostCompact hook and CLAUDE.md's post-compaction rule both name orchestration/SKILL.md, and neither mandates an unconditional /refresh"
+else
+    fail "the PostCompact hook and CLAUDE.md's post-compaction rule both name orchestration/SKILL.md, and neither mandates an unconditional /refresh" "$mirror_bad"
 fi
 
 echo
