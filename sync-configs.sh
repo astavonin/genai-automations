@@ -310,9 +310,12 @@ main() {
             'scripts/**'
         )
 
-        # Exclude personal learning data (not in git)
+        # Exclude personal learning data (not in git) and the client-managed
+        # skill cache, which `skills/**` would otherwise pull into the transfer
+        # set and `--delete` would wipe on every install
         local claude_excludes=(
             'memory/*-log.md'
+            'skills/synced/'
         )
 
         if ! sync_platform "Claude" \
