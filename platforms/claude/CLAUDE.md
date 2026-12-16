@@ -211,6 +211,8 @@ Reference: `~/.claude/agents/`
 
 > **Reviewer invocation:** always pass the Code Review Checklist at `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` in the reviewer agent's prompt.
 
+> **Rule — never Read a file already in your context.** `Edit` and `Write` error when they fail, so re-reading to confirm a change you just made proves nothing. The cost is not the duplicate read: the whole context is re-read as cache on every later turn, so one redundant Read of a long file is paid again on each remaining turn of the run. Measured over the agents that Read most, 52% of `coder`'s Reads, 55% of `reviewer`'s and 54% of `devops-engineer`'s were of a path already held — and for `coder` 28% were of a file that same agent had just edited. Read a part you have not read, or grep; do not re-read the whole.
+
 ## Agent Output Register
 
 Reference: `~/.claude/skills/domains/communication/SKILL.md` — the single source for the output register. It applies to the main conversation and to every agent's conversational output. Agent files carry a one-line summary plus a pointer to it; edit the skill, not the copies.
