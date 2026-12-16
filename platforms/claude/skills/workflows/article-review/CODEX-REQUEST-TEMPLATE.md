@@ -23,7 +23,7 @@ NOT the companion code repo. This ensures `Output File` resolves under the repos
 
 **Review bundle:** `agent_flow/evidence.py` → `prepare_review_evidence` refuses any request whose
 Context carries `Article` or `Companion code repo` as a field name. Concatenate `spec.md`,
-`draft.md`, and (when one exists) the companion repo's cited source excerpts into one file —
+the resolved article, and (when one exists) the companion repo's cited source excerpts into one file —
 `<issue-folder>/article-review-bundle.md` — before writing this document, and reference that one
 file as `**Review bundle:**`. This is the only transport that reaches all three provider slots.
 

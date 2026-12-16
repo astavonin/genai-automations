@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=117
+EXPECTED_TESTS=120
 
 PASS=0
 FAIL=0
@@ -595,6 +595,146 @@ if [ -z "$verdict_bad" ]; then
 else
     fail "SCOPES.md's Scope 2 body and its Requirements bullet carry the same new-claim instruction and verdict vocabulary" "$verdict_bad"
 fi
+
+echo "== /review-article takes the article as positional 2 (default draft.md, admitted as a readable regular file, re-passed on re-run and recorded in the review header) and the companion repo as positional 3 =="
+
+# Row A. Two spans of review-article.md. The default-location row already carries a
+# `draft.md` decoy inside ### 1, so a bare presence grep on it proves nothing: the
+# canonical-article paragraph is cut on its own and pinned by a paired predicate (the
+# default-only qualifier present AND no clause targeting draft.md unconditionally). The
+# ordering is read off one ## Usage line, because swapping the two optional placeholders
+# on that line alone leaves every token in the file present. The readable-regular-file
+# admission is asserted here although no §5 site row covers it: no shipped clause carried it.
+ap_para() { printf '%s\n' "$1" | AP_PAT="$2" awk -v RS= '$0 ~ ENVIRON["AP_PAT"]' | tr '\n' ' ' | tr -s ' '; }
+usage_body=$(extract-section "$RA" '## Usage' 2>&1)
+usage_rc=$?
+loc_body=$(extract-section "$RA" '### 1. Locate required files' 2>&1)
+loc_rc=$?
+after_body=$(extract-section "$RA" '## After Resolving Findings' 2>&1)
+after_rc=$?
+out_body=$(extract-section "$RA" '## Output' 2>&1)
+out_rc=$?
+bad=""
+if [ "$usage_rc" -ne 0 ] || [ -z "$usage_body" ]; then
+    bad="${bad}could not extract review-article.md's ## Usage (rc=$usage_rc); "
+else
+    printf '%s\n' "$usage_body" | $GREP -qE '^/review-article .*<article-path>.*<companion-repo-path>' \
+        || bad="${bad}## Usage: no single invocation line names <article-path> ahead of <companion-repo-path>; "
+    # The three-argument line satisfies the ordering grep, so a two-argument line needs its own exclusion.
+    printf '%s\n' "$usage_body" | $GREP -qE '^/review-article <[^ >]*> <companion-repo-path>' \
+        && bad="${bad}## Usage: a two-argument line names <companion-repo-path> as positional 2; "
+fi
+if [ "$after_rc" -ne 0 ] || [ -z "$after_body" ]; then
+    bad="${bad}could not extract review-article.md's ## After Resolving Findings (rc=$after_rc); "
+else
+    # Scoped to the item-2 line: a span-wide grep would pass on any other line naming <article-path>.
+    printf '%s\n' "$after_body" | $GREP -qE '^2\. Re-run `/review-article`.*<article-path>' \
+        || bad="${bad}## After Resolving Findings: item 2 does not re-pass <article-path>; "
+fi
+if [ "$out_rc" -ne 0 ] || [ -z "$out_body" ]; then
+    bad="${bad}could not extract review-article.md's ## Output (rc=$out_rc); "
+else
+    # The **Article:** title line is the decoy for a bare 'Article' match; bind the distinct label.
+    printf '%s\n' "$out_body" | $GREP -qE '^\*\*Article path:\*\* <resolved article path>' \
+        || bad="${bad}## Output: the header block has no **Article path:** line; "
+fi
+if [ "$loc_rc" -ne 0 ] || [ -z "$loc_body" ]; then
+    bad="${bad}could not extract review-article.md's ### 1. Locate required files (rc=$loc_rc); "
+else
+    loc_flat=$(printf '%s\n' "$loc_body" | tr '\n' ' ' | tr -s ' ')
+    canon=$(ap_para "$loc_body" 'canonical article filename')
+    printf '%s\n' "$loc_body" | $GREP -qE '^\| Article \| `<issue-folder>/draft\.md`' \
+        || bad="${bad}### 1: the default-location Article row naming <issue-folder>/draft.md is gone; "
+    printf '%s' "$loc_flat" | $GREP -qF 'a third, if given, is the companion-repo-path override' \
+        || bad="${bad}### 1: the declaration naming the third positional as the companion repo is gone; "
+    printf '%s' "$loc_flat" | $GREP -qF 'a second positional argument, if one is given, is the companion-repo-path' \
+        && bad="${bad}### 1: the declaration naming the second positional as the companion repo is back; "
+    printf '%s' "$canon" | $GREP -qF 'An absent selected candidate is a stop' \
+        || bad="${bad}### 1: the canonical-article paragraph no longer scopes its stop to the selected candidate; "
+    # Cross-absence half of the pair above: the superseded clause can be re-added *beside* the
+    # candidate-scoped one rather than replacing it, which restores the contradiction with the
+    # admission paragraph while the presence check above stays satisfied.
+    printf '%s' "$canon" | $GREP -qF 'Only when the default candidate was selected' \
+        && bad="${bad}### 1: the superseded default-only stop clause is back beside the candidate-scoped one; "
+    printf '%s' "$canon" | $GREP -qE 'targets `draft\.md`' \
+        && bad="${bad}### 1: the canonical-article paragraph targets draft.md unconditionally; "
+    printf '%s' "$loc_flat" | $GREP -qF 'pass the path explicitly' \
+        && bad="${bad}### 1: the deleted 'pass the path explicitly' sentence is back; "
+    printf '%s' "$loc_flat" | $GREP -qF 'admitted only as a readable regular file' \
+        || bad="${bad}### 1: the readable-regular-file admission clause (FR-3) is gone; "
+    printf '%s' "$loc_flat" | $GREP -qF 'stops the command and reports the path' \
+        || bad="${bad}### 1: the admission no longer stops the command and reports the path; "
+fi
+msg="/review-article takes the article as positional 2 (default draft.md, admitted as a readable regular file, re-passed on re-run and recorded in the review header) and the companion repo as positional 3"
+if [ -z "$bad" ]; then pass "$msg"; else fail "$msg" "$bad"; fi
+
+echo "== The evidence.md slot is named in SPEC-TEMPLATE.md's ## Rules and /spec's Step 4 =="
+
+# Row B. `evidence` already occurs in ## Rules (the 'Prior research is not evidence' bullet),
+# so each conjunct binds to the backticked filename plus the clause naming what crosses,
+# never to the bare word.
+ev_rules=$(extract-section "$SPEC_TEMPLATE" '## Rules' 2>&1)
+ev_rules_rc=$?
+ev_step4=$(extract-section "$CLAUDE/commands/spec.md" '### Step 4: Post-write' 2>&1)
+ev_step4_rc=$?
+bad=""
+if [ "$ev_rules_rc" -ne 0 ] || [ -z "$ev_rules" ]; then
+    bad="${bad}could not extract SPEC-TEMPLATE.md's ## Rules (rc=$ev_rules_rc); "
+else
+    ev_line=$(printf '%s\n' "$ev_rules" | $GREP -F '`evidence.md`')
+    printf '%s' "$ev_line" | $GREP -qF 'Only §5 rows cross' \
+        || bad="${bad}## Rules: no bullet naming \`evidence.md\` with 'Only §5 rows cross'; "
+    printf '%s' "$ev_line" | $GREP -qF 'spans both files' \
+        || bad="${bad}## Rules: the \`evidence.md\` bullet lost 'spans both files'; "
+    # Parent-folder wording keeps both clauses above green, so the location needs its own pin.
+    printf '%s' "$ev_line" | $GREP -qF "The file sits in the spec's own folder, and" \
+        || bad="${bad}## Rules: the \`evidence.md\` bullet no longer places the file in the spec's own folder; "
+fi
+if [ "$ev_step4_rc" -ne 0 ] || [ -z "$ev_step4" ]; then
+    bad="${bad}could not extract spec.md's ### Step 4: Post-write (rc=$ev_step4_rc); "
+else
+    ev_flat=$(printf '%s\n' "$ev_step4" | tr '\n' ' ' | tr -s ' ')
+    printf '%s' "$ev_flat" | $GREP -qF 'stages in `<issue-folder>/evidence.md`, the spec'"'"'s sibling' \
+        || bad="${bad}Step 4: no line pointing at <issue-folder>/evidence.md as the spec's sibling; "
+    printf '%s' "$ev_flat" | $GREP -qF 'Do not re-run `/spec` for it' \
+        || bad="${bad}Step 4: the do-not-re-run-/spec clause is gone; "
+fi
+msg="The evidence.md slot is named in SPEC-TEMPLATE.md's ## Rules and /spec's Step 4"
+if [ -z "$bad" ]; then pass "$msg"; else fail "$msg" "$bad"; fi
+
+echo "== Every downstream consumer of the article names the resolved article, not a bare draft.md =="
+
+# Row C. Three clauses, one per file, each bound as presence of the resolved-article phrase
+# AND absence of draft.md inside its own paragraph: a bare exclusion greens a clause
+# repointed at another fixed article or stripped of its reference, and a bare presence
+# greens one that names both. The template is read outside its ~~~markdown fence — the
+# existing fence assertion binds the other half of the same body.
+bad=""
+dc_bundle=$(extract-section "$RA" '### 3. Build the review bundle, enumerate and pre-read files' 2>&1); dc_bundle_rc=$?
+dc_tmpl=$(extract-section "$CODEX_REQ" '# Article Review — Codex/Kimi Review-Request Template' 2>&1); dc_tmpl_rc=$?
+dc_scope1=$(extract-section "$SCOPES" '## Scope 1 — Code Accuracy' 2>&1); dc_scope1_rc=$?
+if [ "$dc_bundle_rc" -ne 0 ] || [ "$dc_tmpl_rc" -ne 0 ] || [ "$dc_scope1_rc" -ne 0 ]; then
+    bad="could not extract a span (### 3 rc=$dc_bundle_rc, template rc=$dc_tmpl_rc, Scope 1 rc=$dc_scope1_rc); "
+else
+    dc_p=$(ap_para "$dc_bundle" '^Concatenate ')
+    printf '%s' "$dc_p" | $GREP -qE 'Concatenate `spec\.md`, the resolved article, and' \
+        || bad="${bad}### 3: the concatenation clause does not name the resolved article; "
+    printf '%s' "$dc_p" | $GREP -qF 'draft.md' && bad="${bad}### 3: the concatenation clause names draft.md; "
+    dc_out=$(printf '%s\n' "$dc_tmpl" | awk '/^~~~/{f=!f;next} !f')
+    dc_p=$(ap_para "$dc_out" '^\*\*Review bundle:\*\*')
+    printf '%s' "$dc_p" | $GREP -qE 'Concatenate `spec\.md`, the resolved article, and' \
+        || bad="${bad}CODEX-REQUEST-TEMPLATE.md: the Review bundle lead-in does not name the resolved article; "
+    printf '%s' "$dc_p" | $GREP -qF 'draft.md' && bad="${bad}CODEX-REQUEST-TEMPLATE.md: the Review bundle lead-in names draft.md; "
+    dc_p=$(ap_para "$dc_scope1" '^\*\*Article-wide commit hash:\*\*')
+    printf '%s' "$dc_p" | $GREP -qF 'the resolved article MUST declare the companion-repo commit' \
+        || bad="${bad}SCOPES.md Scope 1: the article-wide commit hash rule does not name the resolved article; "
+    printf '%s' "$dc_p" | $GREP -qF 'draft.md' && bad="${bad}SCOPES.md Scope 1: the article-wide commit hash rule names draft.md; "
+    # 'the resolved article' already occurs in the declaration half, so bind the comparison half's own wording.
+    printf '%s' "$dc_p" | $GREP -qF 'every permalink hash in the resolved article is compared' \
+        || bad="${bad}SCOPES.md Scope 1: the permalink comparison does not name the resolved article; "
+fi
+msg="Every downstream consumer of the article names the resolved article, not a bare draft.md"
+if [ -z "$bad" ]; then pass "$msg"; else fail "$msg" "$bad"; fi
 
 echo "== spec-verify scans an **Article:**-headed spec instead of exiting 0 unscanned =="
 

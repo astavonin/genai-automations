@@ -16,8 +16,9 @@ Applies equally to drafts, final articles, blog posts, and any other written for
 ## Usage
 
 ```
-/review-article <issue-folder-path>                        # explicit issue folder — REQUIRED, no derivation fallback
-/review-article <issue-folder-path> <companion-repo-path>  # also override the companion repo location — position decides which argument is which: the first is always the issue folder, the second (if given) is the companion repo path
+/review-article <issue-folder-path>                                         # explicit issue folder — REQUIRED, no derivation fallback
+/review-article <issue-folder-path> <article-path>                          # also review the article at this path instead of the default <issue-folder-path>/draft.md
+/review-article <issue-folder-path> <article-path> <companion-repo-path>    # also override the companion repo location — position decides which argument is which: issue folder, then article, then companion repo
 ```
 
 ## Verification Scopes
@@ -56,19 +57,23 @@ missing. The companion repo is always optional — see the resolution rule below
 **Issue-folder path.** The first positional argument is always the issue folder — **mandatory,
 no derivation fallback.** `planning/progress.md` → `## Active` names no issue-folder path, so
 there is none to derive. Position, not shape, decides which argument is which: a second
-positional argument, if one is given, is the companion-repo-path override (see Companion repo
-resolution below).
+positional argument, if one is given, is the article path, and a third, if given, is the
+companion-repo-path override (see Companion repo resolution below).
 
 | File | Default location |
 |------|-----------------|
 | Spec | `<issue-folder>/spec.md` |
-| Article | `<issue-folder>/draft.md` |
+| Article | `<issue-folder>/draft.md` — the default when no article path is given |
 | Companion repo | See resolution rule below — always optional |
 
-`draft.md` is the canonical article filename. `/review-article` always targets `draft.md`. If
-`draft.md` is absent, error and stop — report the missing file. If the article file has a
-non-standard name for a legitimate reason, the user must pass the path explicitly; the command
-does not scan for candidate files.
+`draft.md` is the canonical article filename and the default candidate, selected when the
+second positional argument is omitted; a given `<article-path>` is the candidate otherwise. The
+candidate is called the resolved article from here on. An absent selected candidate is a stop —
+error and stop, report the missing path. The command does not scan for candidate files.
+
+**Article admission.** The resolved article is admitted only as a readable regular file;
+anything else — a directory, an unreadable path — stops the command and reports the path. This
+runs before Companion repo resolution, so an unreadable article stops before any repo lookup.
 
 **Companion repo resolution:**
 
@@ -111,11 +116,11 @@ this collection is empty — that is expected, not an omission; do not report it
 Large repo: if >20 files or >4000 lines, prioritise annotation-cited files then spec-named
 files. Record omissions as `Files omitted: <list>` in the review header.
 
-Concatenate `spec.md`, `draft.md`, and the collected companion-repo excerpts (each under a
-heading naming its path) into `<issue-folder>/article-review-bundle.md`. This is the file the
-`Review bundle` field in Step 1 names, and the same content the Claude slot and the two
-adjudicators receive inline — one bundle, read once, reused everywhere rather than re-resolved
-per slot.
+Concatenate `spec.md`, the resolved article, and the collected companion-repo excerpts
+(each under a heading naming its path) into `<issue-folder>/article-review-bundle.md`.
+This is the file the `Review bundle` field in Step 1 names, and the same content the
+Claude slot and the two adjudicators receive inline — one bundle, read once, reused
+everywhere rather than re-resolved per slot.
 
 ---
 
@@ -210,6 +215,7 @@ Write `<issue-folder>/article-review.md`:
 **Status:** APPROVED
 
 **Article:** <title>
+**Article path:** <resolved article path>
 **Spec:** <issue-folder>/spec.md
 **Companion repo:** <path used, or "none">
 **Fingerprint:** <digest recorded at bundle-build time, before any provider launched>
@@ -305,7 +311,7 @@ Read ~/.claude/skills/workflows/fix-pass/SKILL.md
 Pass both of its instructions to whoever fixes the findings, verbatim.
 
 1. Edit the article file to address the findings.
-2. Re-run `/review-article`.
+2. Re-run `/review-article` with the same arguments, naming `<article-path>` where one was given.
 
 **Unless the resolved findings were Mediums only.** A Medium costs a fix, not a round, so
 re-running would spend the round this bar exists to save. Where the review carried zero

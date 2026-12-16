@@ -170,6 +170,10 @@ Pass to the agent:
    back for re-running on the board, since a `FAIL` is discharged by re-capturing §5 and never
    by editing the `Conclusion:` until it matches. A non-zero `SKIP:` count reports and does not
    stop.
+
+   A measurement taken after this step stages in `<issue-folder>/evidence.md`, the spec's
+   sibling — `spec-verify` merges its §5 rows. Do not re-run `/spec` for it: that rewrites
+   `spec.md` at `**Status:** Draft` and clears an `Approved`.
 3. Ask the user if they want to `open <path>` the spec file.
 4. Push planning to backup:
    ```

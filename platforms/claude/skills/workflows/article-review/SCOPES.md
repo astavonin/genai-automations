@@ -16,7 +16,7 @@ Applies only where a companion repo is in scope (`spec.md`'s `**Companion repo:*
 An article with no companion repo carries no Scope 1 findings — its absence is never a finding.
 Every criterion is confirmed by direct inspection of the companion repo.
 
-**Article-wide commit hash:** `draft.md` MUST declare the companion-repo commit in its own metadata block, and every permalink hash in the article is compared against that declaration. There is no brief to mirror — the article is written outside this repository, so the check is self-consistency across the draft rather than agreement with a local artifact.
+**Article-wide commit hash:** the resolved article MUST declare the companion-repo commit in its own metadata block, and every permalink hash in the resolved article is compared against that declaration. There is no brief to mirror — the article is written outside this repository, so the check is self-consistency across the draft rather than agreement with a local artifact.
 
 1. **Annotation present** — every code snippet has an accepted annotation. Two formats accepted:
    - **(a) GitHub permalink line** immediately preceding the code block, in the form
