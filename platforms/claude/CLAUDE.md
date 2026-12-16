@@ -206,7 +206,6 @@ Reference: `~/.claude/agents/`
 - **devops-engineer** (sonnet): CI/CD, Docker, infrastructure
 - **reviewer** (opus): Quality reviews (design and code reviews)
 - **debugger** (opus): Root cause analysis, hypothesis-driven investigation, fix recommendations
-- **writer** (opus): Info collection, code snippet extraction, Markdown draft writing
 
 > **Rule:** Any task that produces architecture documentation or a service README MUST be delegated to architecture-research-planner. Never write these files inline with Write/Edit tools.
 

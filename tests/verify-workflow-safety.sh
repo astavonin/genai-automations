@@ -53,7 +53,7 @@ SELF_PROBE=0
 # Bump when adding or removing an assertion. Asserted at the end so a section that silently
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite added
 # the same counter after exactly that defect, and the abort this suite hit is that shape.
-EXPECTED_TESTS=54
+EXPECTED_TESTS=53
 
 TMPDIR_ROOT=$(mktemp -d)
 PASS=0
@@ -486,7 +486,7 @@ assert_fail "Marker on line $((MARKER_WINDOW + 1)) not found (beyond head -$MARK
 # Section 3: /implement precondition 1
 # ---------------------------------------------------------------------------
 echo ""
-echo "=== 3. /implement precondition 1 (design + review exist, mtime-ordered, APPROVED) ==="
+echo "=== 3. /implement precondition 1 (design + review exist, APPROVED) ==="
 
 T="$TMPDIR_ROOT/precond1"
 mkdir -p "$T/planning/milestone/design" "$T/planning/milestone/reviews"
@@ -502,9 +502,7 @@ check_precond1() {
     test -f "$design" || return 1
     # b) review exists
     test -f "$review" || return 1
-    # c) review mtime >= design mtime
-    test "$review" -nt "$design" || test "$review" -ef "$design" || return 1
-    # d) APPROVED marker (canonical check: line found AND state is APPROVED)
+    # c) APPROVED marker (canonical check: line found AND state is APPROVED)
     local state
     state=$(marker_state "$review" 2>/dev/null) || return 1
     [ "$state" = "APPROVED" ] || return 1
@@ -521,21 +519,17 @@ Content.
 EOF
 assert_fail "precond1: review missing → fail" check_precond1 "$DESIGN" "$REVIEW"
 
-# Sub-case: both exist, review older than design (wrong mtime order)
+# Sub-case: both exist, status=APPROVED. Design newer than review is the normal state after
+# /review-design's Action 6 header edit, so it must not fail — that inversion is why the gate
+# carried no mtime check.
 cat >"$REVIEW" <<'EOF'
 # Design Review
 
 **Status:** APPROVED
 EOF
-# Force design to be newer by touching it
 sleep 0.1
 touch "$DESIGN"
-assert_fail "precond1: design newer than review → fail" check_precond1 "$DESIGN" "$REVIEW"
-
-# Sub-case: both exist, mtime-ordered correctly, status=APPROVED
-sleep 0.1
-touch "$REVIEW"
-assert_pass "precond1: all conditions met, APPROVED → pass" check_precond1 "$DESIGN" "$REVIEW"
+assert_pass "precond1: all conditions met, APPROVED, design newer → pass" check_precond1 "$DESIGN" "$REVIEW"
 
 # Sub-case: CHANGES REQUESTED in design-review
 cat >"$REVIEW" <<'EOF'

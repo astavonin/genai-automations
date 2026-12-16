@@ -41,12 +41,15 @@ REVIEW="planning/<goal>/milestone-XX/issues/<NNN-name>/design-review.md"
 test -f "$DESIGN"
 # b) design-review file exists
 test -f "$REVIEW"
-# c) review mtime >= design mtime (review was written after design)
-test "$REVIEW" -nt "$DESIGN" || test "$REVIEW" -ef "$DESIGN"
-# d) status marker is exactly APPROVED
+# No mtime ordering check: /review-design's own Action 6 edits design.md's header after
+# writing design-review.md, so an approved design is always newer than its review and the
+# check could never pass. It logged precondition-1-failed:mtime-order on 14 of 40 gate
+# evaluations — the most common outcome — while (c) below already establishes that a review
+# was written and approved. Do not reinstate it.
+# c) status marker is exactly APPROVED
 DESIGN_STATE=$(head -20 "$REVIEW" | grep -m 1 '^\*\*Status:\*\*' | sed 's/^\*\*Status:\*\* //')
 [ "$DESIGN_STATE" = "APPROVED" ]
-# e) no unresolved on-device open questions in design doc Open Questions section
+# d) no unresolved on-device open questions in design doc Open Questions section
 # If analysis.md '## On-Device Scope' is YES or YES-UNKNOWN, verify that the Open
 # Questions section of design.md contains no open (unchecked) items mentioning on-device scope:
 ANALYSIS="planning/<goal>/milestone-XX/issues/<NNN-name>/analysis.md"
@@ -62,7 +65,7 @@ if grep -q '## On-Device Scope' "$ANALYSIS" 2>/dev/null \
 fi
 ```
 
-All five sub-conditions must pass. If any fail, precondition 1 fails. For sub-condition (e), a matching unchecked item causes the gate to log `precondition-1-failed:unresolved-ondevice-open-question` and surface a warning directing the user to resolve the on-device scope open question before implementing.
+All four sub-conditions must pass. If any fail, precondition 1 fails. For sub-condition (d), a matching unchecked item causes the gate to log `precondition-1-failed:unresolved-ondevice-open-question` and surface a warning directing the user to resolve the on-device scope open question before implementing.
 
 **Precondition 2 — no open code-review cycle:**
 
@@ -103,7 +106,7 @@ fi
   ```
   <ISO-8601 timestamp> /implement implement-begin SKIPPED <failing-precondition>
   ```
-  Where `<failing-precondition>` is one of: `precondition-1-failed:design-missing`, `precondition-1-failed:review-missing`, `precondition-1-failed:mtime-order`, `precondition-1-failed:status-not-APPROVED`, `precondition-1-failed:unresolved-ondevice-open-question`, `precondition-2-failed:CHANGES_REQUESTED`, `precondition-2-failed:REJECTED`.
+  Where `<failing-precondition>` is one of: `precondition-1-failed:design-missing`, `precondition-1-failed:review-missing`, `precondition-1-failed:status-not-APPROVED`, `precondition-1-failed:unresolved-ondevice-open-question`, `precondition-2-failed:CHANGES_REQUESTED`, `precondition-2-failed:REJECTED`.
 - Surface warning:
   ```
   ⚠️  workflow-safety: compaction skipped at /implement
