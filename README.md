@@ -108,7 +108,7 @@ The layout is designed to function as a knowledge base, not just a task tracker.
 
 This repo is public. Behavioral rules, workflow definitions, and skill files belong here; company names, internal project identifiers, and client-specific details do not — those go into local project memory at `~/.claude/projects/.../memory/`, which is gitignored and never committed.
 
-The pre-commit hook blocks `/home/*/work/` paths in all staged `platforms/` files. Replacing proprietary nouns with generic equivalents is a manual responsibility the hook does not cover.
+[`projctl guard`](https://github.com/astavonin/projctl) is installed as this repo's `pre-commit`, `commit-msg` and `pre-push` hooks. It blocks `/home/*/work/` paths, terms listed in a local denylist, and secrets. Replacing proprietary nouns that are not on the denylist with generic equivalents is a manual responsibility the guard does not cover; `projctl guard scan` sweeps the whole work tree, not just what is staged.
 
 ---
 
@@ -124,7 +124,6 @@ Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and
 | `agents/` | 5 agent definitions (architecture-research-planner, coder, devops-engineer, reviewer, debugger) |
 | `commands/` | 25 slash commands covering the full workflow and utility operations |
 | `skills/` | Modular knowledge base: languages, domains, workflows |
-| `hooks/` | Git hooks — pre-commit scans `platforms/` files for path leaks before committing |
 | `scripts/` | Helper scripts: `codex-pipe` (pipes Claude output to Codex), `projctl-post-create.sh` (post-ticket-creation hook) |
 | `memory/` | Persistent memory files (user feedback, project context) synced across sessions |
 | `settings.json` | Claude Code settings: permissions, hooks, and environment variables |

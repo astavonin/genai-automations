@@ -227,17 +227,17 @@ This file may be synced to GitHub or other public locations. Memory files (`~/.c
 
 **Rule:** When in doubt whether something is proprietary, put it in memory.
 
-## `platforms/` files — mandatory pre-commit scan
+## Public repositories — mandatory leak scan
 
-Any file under `platforms/` is committed to a public GitHub repository. Before proposing or applying any commit that touches `platforms/`, run:
+`projctl guard` is the leak guard. Its `pre-commit`, `commit-msg` and `pre-push` hooks run automatically in any repository where `projctl guard install` has been run; every repository is guarded unless its `projctl.yaml` sets `is_public: false`. Before proposing or applying any commit in a guarded repository, sweep the whole work tree — a hook sees only what is staged:
 
 ```bash
-bash .git/hooks/pre-commit
+projctl guard scan
 ```
 
-The hook scans for `/home/<user>/work/` path leaks only. Removing project names, internal identifiers, and other proprietary nouns is a manual responsibility — see the Path exposure rules below. Fix every hit before committing. This rule applies to me (Claude) on every edit to `platforms/` — not only when the user asks for a scan.
+The guard catches three things: a `/home/<user>/work/` path, a term listed in `~/.config/projctl/denylist`, and a secret. Replacing project names, component names, internal labels and colleague names that are *not* on the denylist is a manual responsibility — see the Path exposure rules below. Fix every hit before committing. Exit 1 is a finding and exit 2 means it could not scan; both block. This rule applies to me (Claude) on every edit, not only when the user asks for a scan.
 
-**Path exposure rules for `platforms/` files:**
+**Path exposure rules for files in a public repository:**
 - `/home/*/projects/*` paths are acceptable (personal open project repos).
 - `/home/*/work/*` paths are **strictly prohibited** — these are work-context repos that contain proprietary project names.
 - All other identifiers (project names, component names, internal labels, colleague names) must be replaced with generic fictional equivalents: `src/pipeline/pipeline.cc`, `component::api`, `ProjectX`.
