@@ -31,6 +31,14 @@ def _never_touch_the_real_kimi_home(
     monkeypatch.setenv("AGENT_FLOW_KIMI_BIN", str(home / "blocked-by-conftest"))
 
 
+@pytest.fixture(autouse=True)
+def _inotify_headroom_is_not_the_suite_subject(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The check reads the host's live limit; a saturated desktop must not fail unrelated tests."""
+    from agent_flow.backends.kimi import environment
+
+    monkeypatch.setattr(environment, "require_inotify_headroom", lambda *a, **k: None)
+
+
 @pytest.fixture
 def real_kimi_home_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opt out of the guard to assert the production default itself."""

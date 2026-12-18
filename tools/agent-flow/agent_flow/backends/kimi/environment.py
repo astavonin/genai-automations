@@ -22,10 +22,12 @@ isolation; it is an override now rather than the default.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +37,10 @@ from ...exceptions import WorkflowViolationError
 from ...progress import resolve_state_home
 
 _MAX_PREFLIGHT_RECORDS = 50
+# Kimi opens one inotify instance per watched tree at startup (repository, skills
+# directory, home). Four covers them with margin; fewer free and it crashes.
+_INOTIFY_INSTANCES_NEEDED = 4
+_INOTIFY_LIMIT_FILE = Path("/proc/sys/fs/inotify/max_user_instances")
 
 
 def resolve_kimi_home() -> Path:
@@ -66,7 +72,52 @@ def resolve_kimi_binary() -> str:
     )
 
 
+def _inotify_init() -> int:
+    """Return a new inotify descriptor, or -1 with errno set."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    return libc.inotify_init1(os.O_CLOEXEC)
+
+
+def require_inotify_headroom(needed: int = _INOTIFY_INSTANCES_NEEDED) -> None:
+    """Fail fast when the per-user inotify instance limit is exhausted.
+
+    Kimi's file watchers hit ``EMFILE`` on an exhausted limit, which it logs to
+    ``kimi-code.log`` and then exits 0 with no JSON on stdout, so the only
+    symptom ``kimi-flow`` can see is "completed without producing a final
+    response". Probing by allocating is exact where counting ``/proc/*/fd``
+    is not: the kernel counts per user, including processes this one cannot read.
+    """
+    if not sys.platform.startswith("linux"):
+        return
+    held: list[int] = []
+    failure: int | None = None
+    try:
+        for _ in range(needed):
+            descriptor = _inotify_init()
+            if descriptor < 0:
+                failure = ctypes.get_errno()
+                break
+            held.append(descriptor)
+    finally:
+        for descriptor in held:
+            os.close(descriptor)
+    if failure is None:
+        return
+    try:
+        limit = _INOTIFY_LIMIT_FILE.read_text().strip()
+    except OSError:
+        limit = "unknown"
+    raise WorkflowViolationError(
+        f"kimi cannot start: only {len(held)} of {needed} inotify instances are free "
+        f"({os.strerror(failure)}; fs.inotify.max_user_instances={limit}). Other "
+        "desktop apps hold the rest; kimi would exit 0 with no output. Raise the "
+        "limit: `sudo sysctl -w fs.inotify.max_user_instances=1024` (persist it in "
+        "/etc/sysctl.d/), or close apps holding instances."
+    )
+
+
 def validate_kimi_setup(home: Path, model: str | None = None) -> None:
+    require_inotify_headroom()
     config_path = home / "config.toml"
     if not config_path.is_file():
         raise WorkflowViolationError(

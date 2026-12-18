@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import errno
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -10,7 +12,11 @@ import subprocess
 import pytest
 
 from agent_flow.backends.kimi import environment as kimi_environment
-from agent_flow.backends.kimi.environment import prepare_environment, resolve_kimi_home
+from agent_flow.backends.kimi.environment import (
+    prepare_environment,
+    require_inotify_headroom,  # bound at import, before conftest stubs the module attribute
+    resolve_kimi_home,
+)
 from agent_flow.exceptions import WorkflowViolationError
 
 
@@ -200,3 +206,53 @@ def test_non_oauth_provider_does_not_require_managed_credentials(
     _stub_doctor(monkeypatch)
 
     kimi_environment.validate_kimi_setup(home)
+
+
+def test_exhausted_inotify_limit_fails_before_kimi_launches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: kimi exited 0 with no output when the per-user inotify limit was full.
+
+    Two spec-review launches reported only "completed without producing a final
+    response"; the cause, EMFILE on a watcher, was visible only in kimi-code.log.
+    """
+    closed: list[int] = []
+    grants = iter([10, 11])
+
+    def init() -> int:
+        descriptor = next(grants, -1)
+        if descriptor < 0:
+            ctypes.set_errno(errno.EMFILE)
+        return descriptor
+
+    monkeypatch.setattr(kimi_environment, "_inotify_init", init)
+    monkeypatch.setattr(kimi_environment.os, "close", closed.append)
+
+    with pytest.raises(WorkflowViolationError, match=r"only 2 of 4 inotify instances.*sysctl"):
+        require_inotify_headroom()
+    assert closed == [10, 11]
+
+
+def test_inotify_headroom_passes_and_releases_what_it_probed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed: list[int] = []
+    counter = iter(range(20, 30))
+    monkeypatch.setattr(kimi_environment, "_inotify_init", lambda: next(counter))
+    monkeypatch.setattr(kimi_environment.os, "close", closed.append)
+
+    require_inotify_headroom()
+
+    assert closed == [20, 21, 22, 23]
+
+
+def test_setup_checks_inotify_headroom_before_anything_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def exhausted() -> None:
+        raise WorkflowViolationError("inotify exhausted")
+
+    monkeypatch.setattr(kimi_environment, "require_inotify_headroom", exhausted)
+
+    with pytest.raises(WorkflowViolationError, match="inotify exhausted"):
+        kimi_environment.validate_kimi_setup(tmp_path / "missing-home")
