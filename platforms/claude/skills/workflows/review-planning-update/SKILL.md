@@ -42,13 +42,23 @@ Note: `milestone-XX` is a pattern — substitute the actual folder name, includi
 
 **Skipped together with Step 1** when `caller` is `/review-article` — see the skip condition there.
 
-Otherwise, in the **Active** section, find the entry for the reviewed issue(s). Replace or append:
+Otherwise, in the **Active** section, find the entry for the reviewed issue(s) — the line `` - `planning/<path>` — <state> `` — and replace or append **one indented line beneath it**, two spaces in:
 
-- `APPROVED` → `- <review_label> ✅ APPROVED — <approved_next>`
-- `CHANGES REQUESTED` → `- <review_label> ⚠️ CHANGES REQUESTED — <N> findings to fix`
-- `REJECTED` → `- <review_label> ❌ REJECTED — redesign required`
+- `APPROVED` → `  - <review_label> ✅ APPROVED — <approved_next>`
+- `CHANGES REQUESTED` → `  - <review_label> ⚠️ CHANGES REQUESTED — <N> findings to fix`
+- `REJECTED` → `  - <review_label> ❌ REJECTED — redesign required`
+
+The indentation is load-bearing: an unindented `- ` line inside `## Active` is read as a new entry, and one that is not a backticked `planning/` path is a malformed record that costs `projctl planning status` its whole report.
 
 Update `**Last Updated:**` to today's date.
+
+### 2b. Verify the record
+
+```bash
+projctl planning verify
+```
+
+Exit 0, or fix each finding printed and re-run before step 3. A malformed tree is not pushed to backup.
 
 ### 3. Push to backup immediately (before blocking)
 

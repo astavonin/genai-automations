@@ -25,7 +25,13 @@ This spelling is authoritative. Older files use `planning/<goal>/milestone-XX/is
 
 1. **Extract the issue number.** Parse `Ref #<N>` from the current branch's last commit message, or from the branch name (`feature/<N>-*`, `fix/<N>-*`). If neither yields a number, ask the user. If the user says "none", "unlinked", or the work is a hotfix or sandbox experiment, go to Orphan Fallback.
 2. **Confirm it exists:** `projctl load issue <N>`.
-3. **Match on disk:** find `planning/*/milestone-*/issues/<N>-*/`. Use the match as `<issue-folder>`.
+3. **Match on disk:** enumerate every issue folder and pick the one whose name carries `<N>`:
+
+   ```bash
+   projctl planning status --all --json | python3 -c 'import json,sys; [print(i["folder"]) for i in json.load(sys.stdin)["items"]]'
+   ```
+
+   Use the match as `<issue-folder>`. A `planning/*/milestone-*/issues/<N>-*/` glob finds only the 3-layer shape and silently misses the two 2-layer ones; this lists all three. On exit 1 the tree holds a malformed record — fix it first, since an unresolvable folder is exactly the failure this fragment exists to prevent.
 4. **If no folder matches,** resolve the epic (from `## Epic &<M>` in the issue output) and milestone locally. Commands that own the issue lifecycle (`/research`, `/start`) may create it; every other command bails with an actionable error rather than inventing a folder.
 5. **Corroborate against any ledger already on disk.** Not every repo uses the milestone/issues shape — some keep flat `planning/<epic-slug>/<work-slug>/` folders — so a writer may have used a path this procedure would not re-derive.
 

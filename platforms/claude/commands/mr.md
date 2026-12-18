@@ -95,10 +95,10 @@ Two sources, in order. Stop at the first that answers:
 2. **What those commands already wrote.** Both update planning state, so their own output is the artifact:
 
 ```bash
-# The Active section alone, then find this work's entry inside it. Never grep the whole
-# file: progress.md also holds closed-out entries and a Discovered-work list, and a
-# verification line belonging to a neighbouring entry answers nothing about this branch.
-awk '/^## Active/{f=1;next} /^## /{f=0} f' planning/progress.md
+# One item per Active entry, each with its folder, note, phase and review markers.
+# Read this work's own entry: a verification line belonging to a neighbouring entry
+# answers nothing about this branch.
+projctl planning status
 ```
 
 - `/verify` Step 7 writes an `on-device:` line into the Active entry on **every** run, so that line is the specific proof it executed — a bare `verified ✅` is weaker evidence. It has **three** values, and all three mean `/verify` ran: `on-device: run`, `on-device: declined by user`, and `on-device: not asked (no interactive user)`. Treat the third as *ran, outcome incomplete* — `/verify` Step 7e leaves the on-device requirement unmet, so say that rather than proposing a run that already happened.
@@ -274,9 +274,10 @@ Return the MR URL to the user and ask if they want to `open <url>` in the browse
 Extract the MR number from the URL (e.g. `!188` from `.../merge_requests/188`).
 
 **Update `planning/progress.md`:**
-- In the **Active** section, find the entry for the linked issue(s).
-- Add or replace the MR reference line: `- MR !<N> open — pipeline pending, <N> reviewers assigned, awaiting review`
+- In the **Active** section, find the entry for the linked issue(s) — the line `` - `planning/<path>` — <state> ``.
+- Add or replace the MR reference line **indented two spaces beneath it**: `  - MR !<N> open — pipeline pending, <N> reviewers assigned, awaiting review`
 - Update `**Last Updated:**` to today's date.
+- Run `projctl planning verify`; exit 0, or fix each finding and re-run before the push.
 
 **Update `planning/<goal>/milestone-XX/status.md`:**
 - In the issue table, set the MR column to `!<N>` for each linked issue row.

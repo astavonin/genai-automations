@@ -145,15 +145,11 @@ planning/
 
 **Always begin by checking:**
 ```bash
-# Read current progress
-cat planning/progress.md
-
-# Check active milestone status
-cat planning/<epic-slug>/milestone-XX-<name>/status.md
-
-# Check issue folders if they exist
-ls planning/<epic-slug>/milestone-XX-<name>/issues/
+projctl planning status          # Active entries: phase, review markers, open failures
+projctl planning status --all    # every issue folder, not only the Active ones
 ```
+
+One offline call replaces reading `progress.md`, the milestone `status.md` and listing `issues/` — it walks all three planning shapes and resolves which is on disk. Open an individual file only for what the report does not answer.
 
 ### 2. Research & Design Phase
 
@@ -182,6 +178,7 @@ mkdir -p planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/
 - Note blockers
 - Update next steps
 - Timestamp changes
+- Run `projctl planning verify` — exit 0 or the file has stopped being readable by `projctl planning status`
 
 ### 4. Milestone Progress
 
@@ -237,31 +234,30 @@ mkdir -p planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/
 
 ### Good `progress.md`
 
+`projctl planning verify` is the checker for this file — see `planning/SKILL.md` → "The Active section is machine-read". One `**Last Updated:**` line, one line reading `## Active`, and inside that section nothing but entries and their indented lines.
+
 ```markdown
 # Current Progress
 
 **Last Updated:** 2026-01-14
 
-## Active Work
+## Active
 
-**Milestone 5:** Initial Video Streaming (70% complete)
-**Focus:** Epic [&26](URL) - encoderd streaming start/stop
+- `planning/video-streaming/milestone-05-streaming/issues/140-visionipc-client/` — design review ⚠️ CHANGES REQUESTED, 3 findings
+  - on-device: declined by user
+- `planning/video-streaming/milestone-05-streaming/issues/141-graceful-shutdown/` — implementing 🔨
 
-### In Progress
+## Blockers
 
-- [#140](URL): VisionIpcClient for streaming-only scenarios
-- [#141](URL): Graceful shutdown for streaming encoders
+- Epic [&32](URL) blocked: profiling tools not available in CI
 
-### Blockers
+## Next
 
-None
-
-### Next Steps (This Week)
-
-- [ ] Complete [#140](URL), [#141](URL) (Jan 14-15)
 - [ ] Start [#142](URL): Multi-process support (Jan 16)
 - [ ] Start [#121](URL): Config parsing (Jan 16)
 ```
+
+The milestone/epic headline and the per-issue `#N` links live in that milestone's `status.md`, which carries the phase table. `progress.md` names the folder; `status.md` names the ticket.
 
 ### Good Milestone List (`overview.md`)
 

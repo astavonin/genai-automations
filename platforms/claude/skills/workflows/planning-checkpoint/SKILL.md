@@ -16,7 +16,7 @@ Single-outcome planning state update followed by a push to backup. Called by any
 ## Caller Must Specify (immediately before or after the Read call)
 
 - **`new_phase`** — canonical phase label to set in the Phase column of `status.md` (from `planning/SKILL.md` vocabulary)
-- **`progress_line`** — line to append or replace in the Active entry of `progress.md`
+- **`progress_line`** — line to append or replace *beneath* the Active entry of `progress.md`, indented two spaces under it
 - **`escalation`** — `standard` (default) or `elevated` (`elevated` adds the "check before /complete" recovery line; use only for `/review-code`)
 
 ## Steps
@@ -27,7 +27,15 @@ Set the Phase column for the active issue(s) to `new_phase`.
 
 ### 2. Update `planning/progress.md`
 
-In the **Active** section, find the entry for the active issue(s). Replace or append `progress_line`. Update `**Last Updated:**` to today's date.
+In the **Active** section, find the entry for the active issue(s) — the line `` - `planning/<path>` — <state> ``. Replace or append `progress_line` **as an indented line beneath that entry**, two spaces in. An unindented `- ` line is a new entry, and one that is not a backticked `planning/` path is a malformed record. Update `**Last Updated:**` to today's date.
+
+### 2b. Verify the record
+
+```bash
+projctl planning verify
+```
+
+Exit 0 or the file has stopped being readable by `projctl planning status`, which `/active` and `/start` both depend on. On exit 1, fix each finding printed — they name the line and the fix — and re-run before step 3. Do not push a malformed tree to backup.
 
 ### 3. Push to backup immediately
 

@@ -17,15 +17,17 @@ This is a read. It spawns no agents, re-runs no gates, writes nothing, and makes
 - `git status --porcelain` and the delta against the last commit: uncommitted work is active work.
 - Gate results observed **in this session** (build, test, lint exit codes), with their provenance — see Provenance below.
 
-**2. `planning/progress.md`, the Active section only.** Never grep the whole file: it also carries closed-out entries and a Discovered-work list, and a line belonging to a neighbouring entry answers nothing about the current branch.
+**2. `projctl planning status` — one call for the whole local picture.** It reads the Active entries of `planning/progress.md`, and for each names the folder, its note, the phase from the nearest `status.md`, the `**Status:**` of `design.md` / `design-review.md` / `code-review.md`, and the count of still-`open` `observed-failures.md` entries. Offline, read-only, no tracker call, and it resolves whichever of the three planning shapes is on disk.
 
 ```bash
-awk '/^## Active/{f=1;next} /^## /{f=0} f' planning/progress.md
+projctl planning status --json
 ```
 
-**3. The milestone `status.md`** for the phase column and the issue set. Resolve the planning shape from disk rather than assuming three layers — see `~/.claude/skills/workflows/orchestration/SKILL.md` → Planning Structure.
+Prefer `--json` here: the fields are exactly the status table's columns, so no parsing of prose is involved. `--all` widens it from the Active entries to every issue folder — use it only when the user asks about work that is not in flight.
 
-**4. The issue folders of anything active** — a review file's `**Status:**` marker, an `observed-failures.md` entry still unresolved, a `design.md` still `Draft`. These decide what a task is blocked on, which is the column that matters most.
+**3. Exit 1 means the report did not run.** `status` validates the tree first and prints findings instead of a table. Report the findings as the blocker they are — nothing downstream can read planning state until they are fixed — and name `projctl planning verify` as the re-check. Do not fall back to hand-reading `progress.md`: a malformed Active section is why the entries cannot be trusted. Exit 2 means it could not read at all (no `planning/`, not a git work tree); say so and fall through to live session state alone.
+
+**4. The issue folders of anything the report leaves open** — the finding text of a review that returned CHANGES REQUESTED, a `design.md` still `Draft`, which failure an `open_failures` count refers to. The report gives the markers; the folder gives what they are about, and that is the column that matters most.
 
 **No tracker call.** `projctl load` and `projctl search issues` hit the network and answer about live remote state — merged, pipeline, comments, assignee. A status request is about our own work in progress, which the local tree already records. If a row genuinely needs a live field, mark it and offer the call in one line (`Local only — <what is missing>. Query the tracker?`); do not make it silently and do not silently omit it.
 
@@ -51,6 +53,7 @@ After the table, add findings **only** when they change what to do next: a disco
 ## What not to do
 
 - Do not re-run `./dev.sh build`, `test`, `itest` or `lint` to freshen a number. Report the last observed result with its provenance, and say it is the last observed result.
-- Do not open a review, a design doc or an analysis in full to summarise it. Read its status marker and its blocking fields.
+- Do not open a review, a design doc or an analysis in full to summarise it. `projctl planning status` already carries every status marker; open the file only for the blocking fields behind one.
+- Do not re-walk `planning/` by hand — no `awk` over `progress.md`, no `find` for `observed-failures.md`, no `cat` of a milestone `status.md`. One `projctl planning status` call is all three, and a hand-read disagreeing with it is a bug in the hand-read.
 - Do not update `progress.md` or `status.md`. Those need explicit user confirmation and this command does not ask for it.
 - Do not propose the next phase. Naming which command a row awaits is reporting; suggesting the user run it is advancing, and the two-part authorization test in `~/.claude/CLAUDE.md` → Critical Rules applies.

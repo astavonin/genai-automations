@@ -185,7 +185,7 @@ Read ~/.claude/skills/domains/testing/SKILL.md
 
    This is a question, not a proposal — the user's answer decides, and neither answer needs justifying. It is a workflow-mandated prompt, not a phase transition, so the assent test in `~/.claude/CLAUDE.md` → Critical Rules does not govern it: that rule bars treating assent as authorization to *advance a phase*, and this question advances none.
 
-   **Record the answer where a later reader can find it**, the way Step 6b records its negative result: one line in the `/verify` output **and** appended to the `progress.md` Active entry — `on-device: run` or `on-device: declined by user`. Write that line even when the run does not fully pass; `## Planning State Update` below is gated on a full pass, so this step cannot delegate the record to it. An answer that lives only in conversation is unauditable one turn later, which makes skipping the question free — the same silent-skip this step was rewritten to remove.
+   **Record the answer where a later reader can find it**, the way Step 6b records its negative result: one line in the `/verify` output **and** appended two spaces beneath the `progress.md` Active entry — `  - on-device: run` or `  - on-device: declined by user`. Write that line even when the run does not fully pass; `## Planning State Update` below is gated on a full pass, so this step cannot delegate the record to it. An answer that lives only in conversation is unauditable one turn later, which makes skipping the question free — the same silent-skip this step was rewritten to remove.
 
    **If no answer can be obtained in this run** — no interactive user, a scheduled or non-interactive invocation, or a reply that is neither yes nor no — do not assume either branch. Record `on-device: not asked (no interactive user)` and treat the on-device requirement alone as incomplete, exactly as Step 7e does. Assuming `no` restores the silent skip; assuming `yes` walks into 7c's second question with nobody to answer it.
 
@@ -293,10 +293,11 @@ Do NOT run tests before linters and clangd pass. This ensures clean code before 
 When **all checks pass**, update planning state:
 
 - In `planning/<goal>/milestone-XX/status.md`, append `| verified ✅` to the Notes column for the active issue.
-- In `planning/progress.md` Active entry, append or replace: `- verification ✅ (linters + tests + itest)`.
+- In `planning/progress.md`, append or replace `  - verification ✅ (linters + tests + itest)` **indented two spaces beneath** the Active entry for this issue — the line `` - `planning/<path>` — <state> ``. Unindented it reads as a new entry and breaks the record.
 - Update `**Last Updated:**` to today's date.
+- Run `projctl planning verify`; exit 0, or fix each finding and re-run before the push.
 
-The `on-device:` line is **not** part of this update — Step 7a writes it on every run, pass or fail, because `/complete` reads it as a precondition and a line that only appears on a full pass cannot distinguish "declined" from "never asked".
+The `on-device:` line is **not** part of this update — Step 7a writes it on every run, pass or fail, indented under the same entry, because `/complete` reads it as a precondition and a line that only appears on a full pass cannot distinguish "declined" from "never asked".
 
 Then push planning to backup:
 ```

@@ -52,6 +52,36 @@ planning/
 
 **Style:** Brief bullet points
 
+#### The Active section is machine-read — `projctl planning status` parses it
+
+`projctl planning status` reports one item per Active entry and `projctl planning verify` lists every malformed record with the fix to make. Both are offline and read-only. **A progress.md that does not validate has no status report at all** — `status` prints findings and no table on exit 1, so a free-prose Active section silently costs every reader the report.
+
+The form, which the whole file must hold:
+
+```markdown
+# Current Work Progress
+
+**Last Updated:** <YYYY-MM-DD>
+
+## Active
+
+- `planning/<goal>/milestone-XX/issues/<NNN-name>/` — <state, one line>
+  - on-device: run
+  - design review ✅ APPROVED — ready for implementation
+
+## Recently merged
+
+...
+```
+
+- **Exactly one `**Last Updated:**` line**, with a date.
+- **Exactly one line reading `## Active`** — the heading takes no suffix. `## Active Work` and `## Active Goal: <x>` are not it.
+- **Every entry is `` - `planning/<path>` `` followed by text**, and the path resolves to a folder inside `planning/`. One entry per folder.
+- **Every other line in the section is indented under an entry**, or blank. A phase line, an `on-device:` line and a review verdict are indented continuation lines of their entry — never new top-level bullets.
+- **Nothing else lives between `## Active` and the next heading** — no `---` rule, no prose note, no table. An empty Active section is valid and is how "nothing in flight" is written; the note about why goes under another heading.
+
+Run `projctl planning verify` after any edit to `progress.md` or a `status.md`. It also checks that `design.md`, `design-review.md`, `code-review.md` and each `status.md` up the tree carry a `**Status:**` value in their first 20 lines (`**State:**` is not read), and that each `observed-failures.md` entry carries exactly one `**Status:**` of `open`, `covered`, `waived` or `out-of-scope`. Full rule list: `projctl/CLAUDE.md` → Planning Status.
+
 ### overview.md
 **Purpose:** High-level roadmap for the epic
 **Updated:** When milestones added/completed
@@ -131,10 +161,9 @@ Do not invent new phase labels. If a transition is not listed here, leave the Ph
 ## Workflow Integration
 
 ### Starting Work
-1. Read `planning/progress.md`
-2. Read `planning/<epic-slug>/milestone-XX/status.md`
-3. Check `planning/<epic-slug>/milestone-XX/issues/`
-4. Load live state for every active issue and open MR: `projctl load issue N` / `projctl load mr N`
+1. `projctl planning status` — the Active entries with each one's phase, review markers and open-failure count, read from the tree in one call. Add `--all` for every issue folder, `--json` to parse it.
+2. Open an issue folder only for what the report leaves unanswered — the design, the analysis, a review's findings.
+3. Load live state for every active issue and open MR: `projctl load issue N` / `projctl load mr N`
 
 ### Research & Design
 1. Create `issues/<NNN-name>/` directory
@@ -144,6 +173,7 @@ Do not invent new phase labels. If a transition is not listed here, leave the Ph
 ### Progress Updates
 - Active issue changes: Update `progress.md`
 - Issue phase changes: Update phase column in `status.md`
+- Then `projctl planning verify` — an edit that breaks the form costs every later reader the status report
 
 ## File Location Rules
 

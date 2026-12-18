@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=122
+EXPECTED_TESTS=123
 
 PASS=0
 FAIL=0
@@ -4932,10 +4932,11 @@ else
         # one on calls that must not be offered back to the user who just asked for them.
         dc_clauses=(
             '`planning/` is the first stop and `projctl` is the fallback'
-            '`projctl search docs` is local; `projctl load` and `projctl search issues` are not'
+            '`projctl search docs`, `planning status` and `planning verify` are local; `projctl load` and `projctl search issues` are not'
             'Offer the tracker call; do not make it silently, and do not silently skip it'
             '**Go to the tracker without checking the cache when the question is about live state**'
             '**Two calls are outside this rule entirely — make them, do not offer them.**'
+            '**`projctl planning status` is the read path for workflow state'
         )
         for lit in "${dc_clauses[@]}"; do
             printf '%s\n' "$dc_span" | $GREP -qF "$lit" \
@@ -5109,11 +5110,12 @@ else
         || dg_bad="${dg_bad}the step no longer distinguishes a review that returned CHANGES REQUESTED or REJECTED from one that never ran; "
 
     # Active-section scoping — the recorded observed failure: progress.md holds other entries,
-    # so a whole-file grep reports another issue's verification as this branch's. Pin the
+    # so a whole-file grep reports another issue's verification as this branch's. `projctl
+    # planning status` reports Active entries only, which is that scoping in the tool. Pin the
     # COMMAND, not the comment: an earlier version greped the rationale prose, so reverting the
     # command while keeping the comment passed every check.
-    printf '%s' "$dg_span" | $GREP -qF '/^## Active/{f=1;next}' \
-        || dg_bad="${dg_bad}the step no longer scopes its progress.md read to the Active section — a whole-file grep answers with another issue's verification; "
+    printf '%s' "$dg_span" | $GREP -qF 'projctl planning status' \
+        || dg_bad="${dg_bad}the step no longer reads planning state through projctl planning status — a whole-file grep answers with another issue's verification; "
 
     # Marker set derived from verify.md, not hardcoded: all three on-device: values mean the
     # run happened, including 'not asked', so naming only some reads a real run as absent. A
@@ -5137,9 +5139,9 @@ else
 fi
 
 if [ -z "$dg_bad" ]; then
-    pass "/mr Step 1a sits between Steps 1 and 2, names both /review-code and /verify, separates a non-approving review from an absent one, scopes its progress.md read to the Active section, names every on-device marker /verify writes, and still offers the propose-and-wait choice"
+    pass "/mr Step 1a sits between Steps 1 and 2, names both /review-code and /verify, separates a non-approving review from an absent one, reads planning state through projctl planning status, names every on-device marker /verify writes, and still offers the propose-and-wait choice"
 else
-    fail "/mr Step 1a sits between Steps 1 and 2, names both /review-code and /verify, separates a non-approving review from an absent one, scopes its progress.md read to the Active section, names every on-device marker /verify writes, and still offers the propose-and-wait choice" "$dg_bad"
+    fail "/mr Step 1a sits between Steps 1 and 2, names both /review-code and /verify, separates a non-approving review from an absent one, reads planning state through projctl planning status, names every on-device marker /verify writes, and still offers the propose-and-wait choice" "$dg_bad"
 fi
 
 echo "== Premise-gap fix 1: the scheduled-deletion manifest =="
@@ -5902,6 +5904,56 @@ if [ -z "$mirror_bad" ]; then
     pass "the PostCompact hook and CLAUDE.md's post-compaction rule both name orchestration/SKILL.md, and neither mandates an unconditional /refresh"
 else
     fail "the PostCompact hook and CLAUDE.md's post-compaction rule both name orchestration/SKILL.md, and neither mandates an unconditional /refresh" "$mirror_bad"
+fi
+
+echo "== Planning records: the Active-entry form and the projctl checker that reads it =="
+
+# `projctl planning status` parses progress.md's Active section, and prints findings instead
+# of a report when a record is malformed — so a config that writes an unindented bullet into
+# that section costs every later reader the whole status table, silently. One migration pass
+# already cleared 30 such records across 15 repositories; all of them came from this config's
+# own write sites appending `- <text>` at column 0. Pin the form and each write site's
+# indentation, because reverting either is a one-word edit that nothing else reddens.
+pr_bad=""
+PR_SKILL="$CLAUDE/skills/workflows/planning/SKILL.md"
+
+if [ ! -f "$PR_SKILL" ]; then
+    pr_bad="planning/SKILL.md does not resolve under platforms/claude/; "
+else
+    # The form itself, stated where every phase command already reads it.
+    for lit in \
+        'The Active section is machine-read' \
+        'projctl planning verify' \
+        'Every entry is `` - `planning/<path>` `` followed by text' \
+        'never new top-level bullets'
+    do
+        $GREP -qF "$lit" "$PR_SKILL" \
+            || pr_bad="${pr_bad}planning/SKILL.md no longer states '${lit:0:40}…'; "
+    done
+fi
+
+# Every site that appends a line into the Active section. A write that lands at column 0 is
+# read as a new entry, and one that is not a backticked planning/ path is a malformed record.
+for pr_pair in \
+    "skills/workflows/planning-checkpoint/SKILL.md:indented line beneath that entry" \
+    "skills/workflows/review-planning-update/SKILL.md:one indented line beneath it" \
+    "commands/verify.md:indented two spaces beneath" \
+    "commands/mr.md:indented two spaces beneath it"
+do
+    pr_file="$CLAUDE/${pr_pair%%:*}"
+    pr_lit="${pr_pair#*:}"
+    if [ ! -f "$pr_file" ]; then
+        pr_bad="${pr_bad}${pr_pair%%:*} does not resolve; "
+    else
+        $GREP -qF "$pr_lit" "$pr_file" \
+            || pr_bad="${pr_bad}${pr_pair%%:*} no longer states that its progress.md append is indented under the entry; "
+    fi
+done
+
+if [ -z "$pr_bad" ]; then
+    pass "planning/SKILL.md states the Active-entry form and names projctl planning verify, and all four progress.md write sites state that their append is indented under the entry"
+else
+    fail "planning/SKILL.md states the Active-entry form and names projctl planning verify, and all four progress.md write sites state that their append is indented under the entry" "$pr_bad"
 fi
 
 echo

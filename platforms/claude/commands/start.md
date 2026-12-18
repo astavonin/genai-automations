@@ -169,14 +169,21 @@ rmdir planning/<epic-slug>/milestone-XX/design/   # only after all files moved
 
 Present the complete proposed move list and wait for explicit user confirmation before running any `mv` commands. After migration, continue to step 1.
 
-### 1. Read current progress:
-   ```bash
-   cat planning/progress.md
-   ```
+### 1. Read the planning tree in one call
+
+```bash
+projctl planning status --all
+```
+
+Offline and read-only. It validates the tree, then reports every issue folder with its note, its phase from the nearest `status.md`, the `**Status:**` of its `design.md` / `design-review.md` / `code-review.md`, and its count of still-`open` `observed-failures.md` entries — which is steps 1, 3, 4 and 4b of the old sequence in one read. Drop `--all` for the Active entries alone.
+
+**On exit 1 the report did not run** — a record is malformed and every finding is printed with the fix to make. Fix each (they are form errors in `progress.md` or a missing `**Status:**` line, not work), re-run `projctl planning verify` to confirm exit 0, then continue. Do not hand-read `progress.md` past a finding: the findings are the reason its entries cannot be resolved.
+
+**On exit 2** it could not read — no `planning/` directory, or not a git work tree. Say which, and continue without planning state rather than inventing it.
 
 ### 2. Verify active issue states
 
-Extract every `#N` reference from the **Active** section of `progress.md` and fetch current state for each:
+Take the issue number from each Active entry's folder name (`issues/<NNN-name>/` or `<N>-<slug>/`, as step 1 reported it) and fetch current state for each. Where a 2-layer shape carries no number in the folder name, read it from that goal's `status.md`:
 
 ```bash
 projctl load issue N
@@ -203,21 +210,15 @@ For each MR:
 
 If any stale MR entries are found, propose the exact edits and wait for explicit user confirmation before writing.
 
-### 3. Check active milestone status:
-   ```bash
-   cat planning/<epic-slug>/milestone-XX-<name>/status.md
-   ```
+### 3-4. Milestone phase and issue set
 
-### 4. List active issues if they exist:
-   ```bash
-   ls planning/<epic-slug>/milestone-XX-<name>/issues/
-   ```
+Already in step 1's report — the `phase` field per folder, and one item per issue folder under `--all`. Open a `status.md` only for its dependency diagram, which the report does not carry.
 
-### 4b. Surface unresolved observed failures:
-   ```bash
-   find "$(git rev-parse --show-toplevel)/planning" -name observed-failures.md
-   ```
-   For each ledger found, set `ISSUE_FOLDER` to its **parent directory** and run the gate snippet from `~/.claude/skills/workflows/regression-test/SKILL.md` → Hard Gate. The snippet appends `/observed-failures.md` itself, so passing the ledger path directly yields a false `N/A`. Any entry reported as still `open` is a failure that was diagnosed but never covered by a test. List these under Blockers in the summary — between `/diagnose` writing an entry and `/verify` reading it, nothing else surfaces them, and work can otherwise reach `/mr` with the gate never having run.
+### 4b. Surface unresolved observed failures
+
+Step 1's report carries `open_failures` per folder. **Any folder with a non-zero count is a failure that was diagnosed and never covered by a test** — list each under Blockers in the summary. Between `/diagnose` writing an entry and `/verify` reading it, nothing else surfaces them, and work can otherwise reach `/mr` with the gate never having run.
+
+The count is not the gate. It says an entry reads `open`; it does not check that a `covered` entry has a `**Test:**` field or a `waived` one its four. Run the full gate snippet from `~/.claude/skills/workflows/regression-test/SKILL.md` → Hard Gate against a folder whose entries you are about to accept as resolved — `/verify` Steps 6a–6d do exactly that. Here the count is the sweep: cheap, tree-wide, and enough to name the blocker.
 
 ### 5. Display summary:
    - Current active milestone/epic

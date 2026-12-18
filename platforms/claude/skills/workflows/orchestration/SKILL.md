@@ -69,8 +69,8 @@ The `<epic-slug>/` folder is instantiated automatically by `/review-mr` on first
 Commands that print the 3-layer placeholder resolve against whichever shape is on disk (`issue-folder-resolve/SKILL.md` corroborates flat shapes explicitly); do not "correct" a 2-layer tree to 3 layers.
 
 **Key principles:**
-- `progress.md` = what's active right now (≤ 30 lines; no backlog lists)
-- `status.md` = full milestone picture: all issues, phases, dependency order
+- `progress.md` = what's active right now (≤ 30 lines; no backlog lists). Its `## Active` section is machine-read by `projctl planning status`: one `**Last Updated:**` line, one line reading `## Active`, and inside it nothing but `` - `planning/<path>` — text `` entries and their indented lines. Form and checker: `~/.claude/skills/workflows/planning/SKILL.md` → "The Active section is machine-read"
+- `status.md` = full milestone picture: all issues, phases, dependency order. Its `**Status:**` line is what `planning status` reports as `phase` — `**State:**` is not read
 - `issues/<NNN-name>/` = everything for one issue in one place, including all our own reviews (design/code/codex); filenames inside are generic (`design.md`, not `verifier-design.md`)
 - `<epic-slug>/reviews/` = external MR reviews (MRs we're reviewing but don't own the underlying issue for); one epic subfolder per set of MRs. Never a top-level `planning/reviews/` (exception: `planning/reviews-orphan/` is permitted — see below).
 - `reviews-orphan/` = fix reviews for work with no linked issue (hotfixes, sandbox experiments); hand-managed, not tracked in `progress.md`. No migration needed; `/start` leaves it in place.
@@ -116,14 +116,17 @@ What the local tree already holds, and what each answers:
 
 | Question | Read this |
 |---|---|
-| What am I working on, what merged recently | `planning/progress.md` |
-| What phase is issue N in, what is the issue set and its order | `planning/<epic-slug>/milestone-XX-<name>/status.md` |
+| What am I working on, what phase is each thing in, what is it blocked on | `projctl planning status` — offline, resolves the shape on disk, and carries every `**Status:**` marker and open-failure count the files hold |
+| Same for work that is not in flight | `projctl planning status --all` |
+| Is the tree well-formed | `projctl planning verify` — run it after any write to `progress.md` or a `status.md` |
 | What is epic &N about, who owns it, what is in scope | `planning/<epic-slug>/overview.md` — stated there as "doubles as a local epic cache" |
 | What was decided for issue N and why | that issue's folder: `analysis.md`, `design.md`, the review reports, the ledgers |
 | What a ticket was created from | `planning/<epic-slug>/milestone-XX-<name>/tickets/` |
 | Anything matching a phrase, across all of it | `projctl search docs "<query>"` — a local index, no network |
 
-`projctl search docs` is local; `projctl load` and `projctl search issues` are not. Prefer the first. Paths above are written in 3-layer form and resolve against whichever shape is on disk, per `# Planning Structure` — read the shape rather than the placeholder.
+**`projctl planning status` is the read path for workflow state — not `cat progress.md`, not an `awk` over the Active section, not a `find` for `observed-failures.md`.** It already walks all three planning shapes and validates before reporting, so a hand-read is both more work and less trustworthy. Its exit 1 is information, not an obstacle: the tree holds a malformed record and every finding prints with the fix to make. Open an individual planning file for content the report does not carry — a design, an analysis, a review's findings, a dependency diagram.
+
+`projctl search docs`, `planning status` and `planning verify` are local; `projctl load` and `projctl search issues` are not. Prefer the local ones. Paths above are written in 3-layer form and resolve against whichever shape is on disk, per `# Planning Structure` — read the shape rather than the placeholder.
 
 **Go to the tracker without checking the cache when the question is about live state** — is the MR merged, did CI pass, has anyone commented, what changed since I last looked, what is the current assignee or label set. The cache answers what we decided and recorded; it cannot answer what someone else did.
 

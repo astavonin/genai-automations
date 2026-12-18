@@ -31,7 +31,7 @@ write or edit spec files inline with Write/Edit tools.
 ```
 Read ~/.claude/skills/workflows/planning/SPEC-TEMPLATE.md
 Read CLAUDE.local.md                         # companion repos table + technical familiarity
-cat planning/progress.md                     # context only — the issue folder is the mandatory argument, not derived from here
+projctl planning status                     # context only — the issue folder is the mandatory argument, not derived from here
 ```
 
 Also read `<issue-folder>/analysis.md` if it exists. It is pre-existing research, **not**
