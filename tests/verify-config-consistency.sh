@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=123
+EXPECTED_TESTS=124
 
 PASS=0
 FAIL=0
@@ -2457,6 +2457,19 @@ elif [ "$research_rows" = "$step3b_rows" ]; then
 else
     fail "research.md and review-mr.md declare the same PRIOR_CONTEXT_ROWS value" \
          "research.md=$research_rows review-mr.md=$step3b_rows"
+fi
+
+# Row 8: a consumer that omits --limit reads the whole unbounded run while still declaring a
+# 40-row bound, so the declared bound and the rows pasted diverge silently. Both commands
+# must pass --limit with PRIOR_CONTEXT_ROWS as its value.
+limit_missing=""
+$GREP -qF -- 'search docs "<query>" --limit <PRIOR_CONTEXT_ROWS>' "$RESEARCH_MD" || limit_missing="$limit_missing research.md"
+$GREP -qF -- 'search docs "<query>" --limit <PRIOR_CONTEXT_ROWS>' "$REVIEW_MR_MD" || limit_missing="$limit_missing review-mr.md"
+if [ -z "$limit_missing" ]; then
+    pass "research.md and review-mr.md pass --limit <PRIOR_CONTEXT_ROWS> to search docs"
+else
+    fail "research.md and review-mr.md pass --limit <PRIOR_CONTEXT_ROWS> to search docs" \
+         "missing in:$limit_missing"
 fi
 
 # Every agent that takes outside content points at the one place the rule lives. The

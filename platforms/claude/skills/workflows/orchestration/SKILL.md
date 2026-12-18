@@ -122,7 +122,7 @@ What the local tree already holds, and what each answers:
 | What is epic &N about, who owns it, what is in scope | `planning/<epic-slug>/overview.md` — stated there as "doubles as a local epic cache" |
 | What was decided for issue N and why | that issue's folder: `analysis.md`, `design.md`, the review reports, the ledgers |
 | What a ticket was created from | `planning/<epic-slug>/milestone-XX-<name>/tickets/` |
-| Anything matching a phrase, across all of it | `projctl search docs "<query>"` — a local index, no network |
+| Anything matching a phrase, across all of it | `projctl search docs "<query>" [--limit N]` — a local index, no network |
 
 **`projctl planning status` is the read path for workflow state — not `cat progress.md`, not an `awk` over the Active section, not a `find` for `observed-failures.md`.** It already walks all three planning shapes and validates before reporting, so a hand-read is both more work and less trustworthy. Its exit 1 is information, not an obstacle: the tree holds a malformed record and every finding prints with the fix to make. Open an individual planning file for content the report does not carry — a design, an analysis, a review's findings, a dependency diagram.
 

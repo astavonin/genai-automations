@@ -26,7 +26,7 @@ Investigate existing codebase patterns and architecture using the architecture-r
 
 1. Run one `search docs` query before writing `analysis.md`, built from the issue title and the distinctive nouns of the request — never the raw ticket text pasted verbatim:
    ```bash
-   projctl search docs "<query>" [--related]
+   projctl search docs "<query>" --limit <PRIOR_CONTEXT_ROWS> [--related]
    ```
    Record the query string as run, the `--related` flag state, and the outcome — these three lines open the `## Prior Context` section described under Output below.
 
@@ -53,7 +53,7 @@ Investigate existing codebase patterns and architecture using the architecture-r
 - A `## Project Fit` section — always, per `## Acceptance Criteria Assessment` → `### Project fit` below
 - An `## Acceptance Criteria Assessment` section **when the ticket text states acceptance criteria**; absent otherwise, with the reason on the `progress_line` rather than an empty section
 
-**`## Prior Context`:** three lines, then a locator table's rows, nothing else. **First line:** the query string verbatim. **Second line:** the `--related` flag state. **Third line:** `N of M shown` — `M` is the run's own reported matched-unit total, never a count of the rows this section actually pastes, since a silently truncated read must not read as full coverage. `PRIOR_CONTEXT_ROWS` is **40** — `research.md` owns this value, and `review-mr.md` is its one other consuming site. Paste no more than that many rows.
+**`## Prior Context`:** three lines, then a locator table's rows, nothing else. **First line:** the query string verbatim. **Second line:** the `--related` flag state. **Third line:** copy the run's own `N of M shown` line — `M` is its reported matched-unit total, never a count of the rows this section actually pastes, since a silently truncated read must not read as full coverage. `PRIOR_CONTEXT_ROWS` is **40** — `research.md` owns this value, and `review-mr.md` is its one other consuming site. Paste no more than that many rows.
 
 What gets pasted is the locator table's rows alone: its header row, its alignment row, and its data rows. `search docs` also emits a `## Roadmap` block and a `## Prior decisions` heading ahead of the table, plus a footer. **Dropped:** `## Roadmap`, `## Prior decisions`, and the footer are dropped, because pasting either heading closes this section early and everything after it escapes `doc-metrics`'s skip.
 
