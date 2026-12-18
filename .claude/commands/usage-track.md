@@ -5,9 +5,9 @@ description: Collect a usage snapshot via ccusage and append a dated entry to th
 
 # Usage Track Command
 
-Append one dated entry to `## Usage tracking log` in `planning/genai-automations/usage-accounting/analysis.md`, so the token-consumption trend after the `/clear` change is recorded rather than re-derived each time.
+Append one dated entry to `## Usage tracking log` in `resources/usage-accounting/analysis.md`, so the token-consumption trend after the `/clear` change is recorded rather than re-derived each time.
 
-This is a project-local, temporary command. It exists only while that section is live; when tracking stops, delete this file and `planning/genai-automations/usage-accounting/collect.py` with it.
+This is a project-local, temporary command. It exists only while that section is live; when tracking stops, delete this file and `resources/usage-accounting/collect.py` with it.
 
 ## Arguments
 
@@ -18,7 +18,7 @@ This is a project-local, temporary command. It exists only while that section is
 **1. Find the window.** Read the last `### Entry <date>` heading in the tracking log:
 
 ```bash
-grep -o '^### Entry [0-9-]*' planning/genai-automations/usage-accounting/analysis.md | tail -1
+grep -o '^### Entry [0-9-]*' resources/usage-accounting/analysis.md | tail -1
 ```
 
 The window starts the day after that date. With no prior entry, default to seven days back.
@@ -26,7 +26,7 @@ The window starts the day after that date. With no prior entry, default to seven
 **2. Collect.** Run the script. It does every calculation, including pricing Kimi, which `ccusage` reports as $0:
 
 ```bash
-python3 planning/genai-automations/usage-accounting/collect.py \
+python3 resources/usage-accounting/collect.py \
   --since <YYYYMMDD> --cache "${CLAUDE_JOB_DIR:-/tmp}/tmp"
 ```
 

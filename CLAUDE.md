@@ -67,6 +67,13 @@ Two-way sync utility for platform configurations between this repo and `~/.claud
 ### `planning/`
 Project planning documents for ongoing and completed work.
 
+**Ignored and never committed.** The global `~/.gitignore` excludes `planning/*` in every repo, and this repo does not re-include it. The tree is working material — roughly 7,000 files, some carrying work-context paths and denylist terms that must not reach a public repo. Nothing in it is published, and `git add planning/` is never correct. Anything from it that has to be kept moves into `resources/` and is committed from there, file by file.
+
+### `resources/`
+Durable records that outlive the planning document they came from, tracked because they are meant to be kept and read later.
+
+- **`usage-accounting/`** — the token and usage measurement, its `## Usage tracking log`, and `collect.py`, which prints a tracking entry from `ccusage` and prices Kimi (which `ccusage` reports as $0). Written by the project-local `/usage-track` command; temporary, and deleted with that command when tracking stops.
+
 ---
 
 ## Extracted Tools (now in separate repos)

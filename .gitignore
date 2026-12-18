@@ -78,3 +78,12 @@ Thumbs.db
 
 # Build artifacts fetched during local installs
 *.whl
+
+# Re-include .claude/commands/ for this repo: the global ~/.gitignore excludes .claude/
+# in every repo, and this one tracks its project-local commands. Everything else under
+# .claude/ stays machine-local. planning/ stays ignored — it is working material, and
+# anything from it that has to be kept moves into resources/ instead.
+!.claude/
+!.claude/commands/
+!.claude/commands/**
+.claude/worktrees/
