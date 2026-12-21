@@ -26,7 +26,7 @@ This spelling is authoritative. Older files use `planning/<goal>/milestone-XX/is
 1. **Extract the issue number.** Parse `Ref #<N>` from the current branch's last commit message, or from the branch name (`feature/<N>-*`, `fix/<N>-*`). If neither yields a number, ask the user. If the user says "none", "unlinked", or the work is a hotfix or sandbox experiment, go to Orphan Fallback.
 2. **Confirm it exists:** `projctl load issue <N>`.
 3. **Match on disk:** find `planning/*/milestone-*/issues/<N>-*/`. Use the match as `<issue-folder>`.
-4. **If no folder matches,** resolve the epic (from `## Epic &<M>` in the issue output) and milestone locally. Commands that own the issue lifecycle (`/research`, `/start`) may create it; every other command bails with an actionable error rather than inventing a folder.
+4. **If no folder matches,** resolve the epic (from `## Epic &<M>` in the issue output) and milestone locally. Commands that own the issue lifecycle (`/research`) may create it; every other command bails with an actionable error rather than inventing a folder.
 5. **Corroborate against any ledger already on disk.** Not every repo uses the milestone/issues shape — some keep flat `planning/<epic-slug>/<work-slug>/` folders — so a writer may have used a path this procedure would not re-derive.
 
    ```bash
@@ -100,4 +100,3 @@ Issue folder (orphan): planning/reviews-orphan/<slug>
 
 - Resolve **once** per command invocation, before the first read or write inside the folder — not per artifact.
 - When a command hands off to another (`/diagnose` → `/implement`, `/ci-debug` → `/review-fix`), pass the resolved path explicitly. Re-deriving it in the receiving command is what produces mismatches.
-- `planning/reviews-orphan/` is hand-managed and not tracked in `progress.md`. It is exempt from the old-format migration `/start` performs.

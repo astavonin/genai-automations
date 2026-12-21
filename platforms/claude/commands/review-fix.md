@@ -33,7 +33,7 @@ Every fix review lives inside the issue folder it belongs to. Resolve the issue 
 
    Use that fragment's slug rule exactly. A description-derived slug is not acceptable: `/ci-debug` writes the observed-failure ledger under the branch-derived orphan path, and a differently-derived slug here lands on a different folder and reports the ledger missing — which reads as "no gate applies" rather than as an error.
 
-2. **This command does not create issue folders.** If the issue resolves but no folder exists on disk, bail with an actionable error — that is `/start`/`/research`'s job.
+2. **This command does not create issue folders.** If the issue resolves but no folder exists on disk, bail with an actionable error — that is `/research`'s job.
 
 3. **For the orphan path,** surface a warning: "Orphan fix review — no linked issue. This file is hand-managed and not tracked in progress.md." This path is uncommon for full-scope work; `/review-code` is the better choice for unlinked work with a full issue scope.
 

@@ -7,8 +7,6 @@ description: Reload behavioral configuration files and restore expected behavior
 
 Re-read all behavioral configuration files to restore expected behavior after session drift.
 
-This is distinct from `/start` (which loads *project context*). `/refresh` reloads *behavioral settings*.
-
 ## Actions
 
 1. Read core behavioral configuration:

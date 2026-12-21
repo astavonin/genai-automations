@@ -9,8 +9,7 @@ platforms/claude/
 ├── CLAUDE.md                    # Simplified reference guide
 ├── README.md                    # This file
 │
-├── commands/                    # Executable workflow commands (25 files)
-│   ├── start.md                # Load work context
+├── commands/                    # Executable workflow commands (24 files)
 │   ├── research.md             # Run research phase
 │   ├── design.md               # Create design proposal
 │   ├── review-design.md        # Design review checkpoint
@@ -49,7 +48,7 @@ platforms/claude/
 
 The Claude setup was restructured from a monolithic `CLAUDE.md` into a modular, command-based architecture:
 
-- **Commands:** Workflow phases are now executable via `/start`, `/research`, `/design`, etc.
+- **Commands:** Workflow phases are now executable via `/research`, `/design`, etc.
 - **Skills:** Knowledge extracted into reusable modules organized by language, domain, and workflow
 - **CLAUDE.md:** Simplified to a quick reference guide
 
@@ -96,7 +95,6 @@ cp -r ~/.claude/agents platforms/claude/
 
 When synced to `~/.claude/`, these workflow commands become available:
 
-- `/start` - Load current work context
 - `/research` - Run research phase (architecture-research-planner agent)
 - `/design` - Create design proposal
 - `/review-design` - Review design before implementation (MANDATORY)

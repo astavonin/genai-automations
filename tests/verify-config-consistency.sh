@@ -90,7 +90,7 @@ pass() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "  FAIL: $1"; echo "        $2"; FAIL=$((FAIL + 1)); }
 
 # Paths that legitimately do not resolve inside the repo mirror.
-#   plans/            — created by the harness at runtime; start.md probes it with 2>/dev/null
+#   plans/            — created by the harness at runtime
 #   agent-memory/     — live per-agent memory content, never backed up (may hold proprietary notes)
 #   projects/.../     — a literal ellipsis in prose, not a path
 #   memory/           — .gitignore'd: "Auto-memory (may contain proprietary information)"
@@ -292,23 +292,23 @@ fi
 
 echo "== Command roster =="
 
-# CLAUDE.md classifies commands rather than listing them, but it names the eight phase
+# CLAUDE.md classifies commands rather than listing them, but it names the seven phase
 # commands inline. Each must exist, or a phase has no entry point.
-phase_cmds="start research design review-design implement review-code verify complete"
+phase_cmds="research design review-design implement review-code verify complete"
 absent=""
 for c in $phase_cmds; do
     [ -f "$CLAUDE/commands/$c.md" ] || absent="$absent /$c"
 done
 if [ -z "$absent" ]; then
-    pass "all 8 phase commands named in CLAUDE.md exist under commands/"
+    pass "all 7 phase commands named in CLAUDE.md exist under commands/"
 else
-    fail "all 8 phase commands named in CLAUDE.md exist under commands/" "missing:$absent"
+    fail "all 7 phase commands named in CLAUDE.md exist under commands/" "missing:$absent"
 fi
 
 # The no-phase-slot bullet is the classification's other inline enumeration. /review-spec is
 # the newest member and the one with two ways to go wrong: named there with no command file
 # behind it (a classification pointing at nothing), or promoted into the phase-command bullet,
-# which asserts "these eight advance the workflow" and would then be counting nine.
+# which asserts "these seven advance the workflow" and would then be counting eight.
 CLAUDE_MD_ROSTER="$CLAUDE/CLAUDE.md"
 noslot_line=$($GREP -m1 -F '**Workflow commands with no phase slot**' "$CLAUDE_MD_ROSTER")
 phase_line=$($GREP -m1 -F '**Phase commands**' "$CLAUDE_MD_ROSTER")
@@ -319,7 +319,7 @@ else
     printf '%s' "$noslot_line" | $GREP -qF '`/review-spec`' \
         || bad="the no-phase-slot bullet does not name /review-spec; "
     printf '%s' "$phase_line" | $GREP -qF '`/review-spec`' \
-        && bad="${bad}/review-spec appears in the eight-phase-command bullet; "
+        && bad="${bad}/review-spec appears in the seven-phase-command bullet; "
     [ -f "$CLAUDE/commands/review-spec.md" ] \
         || bad="${bad}commands/review-spec.md is absent; "
 fi
@@ -1728,11 +1728,9 @@ DH_SECTIONS
 
 # Reachability. Ownership without a reader is a file nobody loads: before the split these rules
 # arrived by injection and could not be lost without deleting text, and now they arrive through one
-# Read line per command. Deleting either left the first form of this check at 124/0.
-for dh_reader in refresh start; do
-    $GREP -qF "Read ~/.claude/$DH_POINTER" "$CLAUDE/commands/$dh_reader.md" \
-        || dh_bad="${dh_bad}commands/$dh_reader.md no longer reads orchestration/SKILL.md, so the moved rules never load; "
-done
+# Read line.
+$GREP -qF "Read ~/.claude/$DH_POINTER" "$CLAUDE/commands/refresh.md" \
+    || dh_bad="${dh_bad}commands/refresh.md no longer reads orchestration/SKILL.md, so the moved rules never load; "
 # The pointer in CLAUDE.md is what tells the main session the file exists at all.
 $GREP -qF "$DH_POINTER" "$CLAUDE_MD" \
     || dh_bad="${dh_bad}CLAUDE.md no longer points at orchestration/SKILL.md; "
@@ -1751,9 +1749,9 @@ $GREP -qF 'see Commit Message Format above' "$CLAUDE_MD" \
     && dh_bad="${dh_bad}CLAUDE.md still says a moved section is 'above'; "
 
 if [ -z "$dh_bad" ]; then
-    pass "all four moved sections are owned by orchestration/SKILL.md by heading and body token, absent from CLAUDE.md, and reachable through both declared readers"
+    pass "all four moved sections are owned by orchestration/SKILL.md by heading and body token, absent from CLAUDE.md, and reachable through /refresh"
 else
-    fail "all four moved sections are owned by orchestration/SKILL.md by heading and body token, absent from CLAUDE.md, and reachable through both declared readers" "$dh_bad"
+    fail "all four moved sections are owned by orchestration/SKILL.md by heading and body token, absent from CLAUDE.md, and reachable through /refresh" "$dh_bad"
 fi
 
 echo "== D-i: the fix pass mandates a measured net size, and its frontmatter agrees =="

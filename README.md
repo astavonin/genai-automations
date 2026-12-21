@@ -12,7 +12,6 @@ All implementation tasks follow a structured 8-phase cycle. Each phase is entere
 
 ```mermaid
 flowchart LR
-    A["/start<br/>Sync · load context · reverify"]
     B["/research<br/>→ analysis.md"]
     C["/design<br/>→ design.md"]
     D{"/review-design<br/>CHECKPOINT 1"}
@@ -21,7 +20,7 @@ flowchart LR
     G["/verify<br/>linters · tests · static analysis"]
     H["/complete<br/>Update progress · sync backup"]
 
-    A --> B --> C --> D
+    B --> C --> D
     D -->|approved| E
     D -->|rejected| C
     E --> F
@@ -96,7 +95,7 @@ The layout is designed to function as a knowledge base, not just a task tracker.
 
 **1. Per-issue audit trail** — every issue folder accumulates all artifacts from all phases in one place: codebase research, the design decision with its rationale and trade-offs, the reviewer verdict, and the code review findings. Together they form an architectural decision record that explains not just what was built but why.
 
-**2. Context that survives sessions** — LLMs have no persistent memory across conversations. The planning folder is the fix: `/start` reads `progress.md` and the active issue folder to reconstruct full context before any work begins. The model never has to guess what was decided or why.
+**2. Context that survives sessions** — LLMs have no persistent memory across conversations. The planning folder is the fix: after a break, `/active` runs `projctl planning status`, which reads the Active entries in `progress.md` and reports each issue folder's phase, design and review status, and open failures. The model never has to guess what was decided or why.
 
 **3. Institutional memory across machines** — the entire `planning/` tree is synced to a Google Drive backup via [`projctl sync`](https://github.com/astavonin/projctl). Starting work on a different machine is a pull away from the same state; no artifacts exist only in a local session.
 
@@ -122,7 +121,7 @@ Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and
 |------|----------|
 | `CLAUDE.md` | Workflow rules: phase gates, commit format, agent dispatch, quality standards |
 | `agents/` | 5 agent definitions (architecture-research-planner, coder, devops-engineer, reviewer, debugger) |
-| `commands/` | 25 slash commands covering the full workflow and utility operations |
+| `commands/` | 24 slash commands covering the full workflow and utility operations |
 | `skills/` | Modular knowledge base: languages, domains, workflows |
 | `scripts/` | Helper scripts: `codex-pipe` (pipes Claude output to Codex), `projctl-post-create.sh` (post-ticket-creation hook) |
 | `memory/` | Persistent memory files (user feedback, project context) synced across sessions |

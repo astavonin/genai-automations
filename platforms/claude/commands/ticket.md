@@ -338,7 +338,7 @@ Show the created issue/epic/milestone URLs. Ask if the user wants to `open <url>
 
 ## Critical Rules
 
-1. **Always use /ticket for issue creation** — never write tickets.yaml or run `projctl create` or `projctl update` (for weight) outside this command's workflow; applies to natural-language requests ("create an issue for X"), side effects during /design or /start, and weight corrections on existing issues
+1. **Always use /ticket for issue creation** — never write tickets.yaml or run `projctl create` or `projctl update` (for weight) outside this command's workflow; applies to natural-language requests ("create an issue for X"), side effects during /design, and weight corrections on existing issues
 2. **Ask before generating** — clarify scope if the user's intent is ambiguous
 3. **Load existing tickets first** — always verify referenced epics/milestones exist
 4. **Estimate before generating** — state ALL issue estimates as a batch in the conversation before writing any YAML or running `projctl create`/`projctl update issue N --weight`; applies to: new YAML, existing YAML amendments, user-supplied YAML (estimate before saving to disk), follow-up issues, and weight corrections

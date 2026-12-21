@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Shared fragment — the four concerns only the main session acts on: commit message format, the planning directory structure, the post-write open-file question, and CI platform management through projctl. Read by refresh, by start, and after every compaction. A subagent never needs any of it.
+description: Shared fragment — the four concerns only the main session acts on: commit message format, the planning directory structure, the post-write open-file question, and CI platform management through projctl. Read by refresh and after every compaction. A subagent never needs any of it.
 allowed-tools: Bash, Glob, Grep, Read, Write, Edit
 compatibility: claude-code
 metadata:
@@ -13,7 +13,7 @@ metadata:
 
 **These four concerns were in `~/.claude/CLAUDE.md`, which is injected into every subagent.** Measured at the split: `CLAUDE.md` was 4,734 words, of which 72% served the orchestrator alone; these four sections are 1,987 of them. No agent file referenced any of this content — commits, the planning tree, the open-file question and `projctl` are all things the main session does and a subagent never does.
 
-**Who reads this:** the main session, through `/refresh`, through `/start`, and after every compaction. **Who does not:** every subagent. A subagent that reads it wastes tokens and breaks nothing, but it has no reason to.
+**Who reads this:** the main session, through `/refresh` and after every compaction. **Who does not:** every subagent. A subagent that reads it wastes tokens and breaks nothing, but it has no reason to.
 
 **What stayed in `CLAUDE.md`,** because an agent does need it: the communication style and output register, coding standards, the observed-failure rule, the workflow phase map and Critical Rules, the agent roster, and the proprietary-information policy.
 
@@ -73,11 +73,11 @@ Commands that print the 3-layer placeholder resolve against whichever shape is o
 - `status.md` = full milestone picture: all issues, phases, dependency order. Its `**Status:**` line is what `planning status` reports as `phase` — `**State:**` is not read
 - `issues/<NNN-name>/` = everything for one issue in one place, including all our own reviews (design/code/codex); filenames inside are generic (`design.md`, not `verifier-design.md`)
 - `<epic-slug>/reviews/` = external MR reviews (MRs we're reviewing but don't own the underlying issue for); one epic subfolder per set of MRs. Never a top-level `planning/reviews/` (exception: `planning/reviews-orphan/` is permitted — see below).
-- `reviews-orphan/` = fix reviews for work with no linked issue (hotfixes, sandbox experiments); hand-managed, not tracked in `progress.md`. No migration needed; `/start` leaves it in place.
+- `reviews-orphan/` = fix reviews for work with no linked issue (hotfixes, sandbox experiments); hand-managed, not tracked in `progress.md`.
 - **One final published output per review.** No `-r<N>`, `-final`, or `-v2` filename suffixes anywhere in the tree. Every review-writing command overwrites its canonical file in place. Intermediate working files (review-requests, Codex raw output) are deleted immediately after the final artifact is published. **Exception:** when `/codex-review` is invoked standalone by the user (not from a higher-level command), the codex-review output is the terminal artifact — no intermediate to delete. The review-request is left in place for re-invocation.
 - **`overview.md` doubles as a local epic cache.** For epics we don't actively work on but touch via external MR review, `overview.md` carries an "About" summary, "Scope" bullets, and "Owner" line sourced from `projctl load epic &N` so future readers have context without re-hitting GitLab. See `~/.claude/skills/workflows/planning/OVERVIEW-TEMPLATE.md` for the structure.
 
-**Old format migration:** If a milestone folder contains a flat `design/` or `reviews/` subdirectory, or if a top-level `planning/reviews/` exists, it uses the pre-migration layout. `/start` detects this automatically and proposes a migration to `issues/<NNN-name>/` (for issue-scoped reviews) or `<epic-slug>/reviews/` (for external MR reviews) before loading context. Never read from old paths — migrate first. `planning/reviews-orphan/` is exempt from migration — preserve it as-is. **The 2-layer shapes above are not old format** — a `design/` subdirectory inside a 2-layer issue folder is legacy content to leave in place, not a migration trigger; the migration rule fires on the milestone form only.
+**Old format migration:** If a milestone folder contains a flat `design/` or `reviews/` subdirectory, or if a top-level `planning/reviews/` exists, it uses the pre-migration layout. Never read from old paths — migrate first. `planning/reviews-orphan/` is exempt from migration — preserve it as-is. **The 2-layer shapes above are not old format** — a `design/` subdirectory inside a 2-layer issue folder is legacy content to leave in place, not a migration trigger; the migration rule fires on the milestone form only.
 
 
 ## Post-Write Actions

@@ -35,7 +35,7 @@ In the **Active** section, find the entry for the active issue(s) — the line `
 projctl planning verify
 ```
 
-Exit 0 or the file has stopped being readable by `projctl planning status`, which `/active` and `/start` both depend on. On exit 1, fix each finding printed — they name the line and the fix — and re-run before step 3. Do not push a malformed tree to backup.
+Exit 0 or the file has stopped being readable by `projctl planning status`, which `/active` depends on. On exit 1, fix each finding printed — they name the line and the fix — and re-run before step 3. Do not push a malformed tree to backup.
 
 ### 3. Push to backup immediately
 

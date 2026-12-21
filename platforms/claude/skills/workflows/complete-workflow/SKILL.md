@@ -17,7 +17,6 @@ Phase map for the 8-phase workflow. **Each command file is the authoritative pro
 
 | # | Phase | Command | Agent | Output |
 |---|---|---|---|---|
-| 0 | Start Work | `/start` | — | context loaded, drift checked, stale tickets flagged |
 | 1 | Research | `/research` | architecture-research-planner | `issues/<NNN-name>/analysis.md` |
 | 2 | Design | `/design` | Q&A in main conversation, then architecture-research-planner | `issues/<NNN-name>/design.md` |
 | 3 | Design Review | `/review-design` | Claude + Codex + Kimi, then 2 adjudicators | `issues/<NNN-name>/design-review.md` |
@@ -35,7 +34,7 @@ Three gates block the workflow. Each is defined in full elsewhere; none is summa
 
 | Gate | Fires at | Source |
 |---|---|---|
-| Phase gate — the AI never auto-advances between phases | every transition 0→1 … 7→8, and inter-issue after 8 | `~/.claude/CLAUDE.md` → Critical Rules |
+| Phase gate — the AI never auto-advances between phases | every transition 1→2 … 7→8, and inter-issue after 8 | `~/.claude/CLAUDE.md` → Critical Rules |
 | Review checkpoints — design review before code, code review after | Phases 3 and 5 | `~/.claude/CLAUDE.md` → Critical Rules |
 | Observed-failure regression — every failure that happened gets a test | Phases 4, 5, 6 | `~/.claude/skills/workflows/regression-test/SKILL.md` |
 

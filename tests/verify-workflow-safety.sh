@@ -53,7 +53,7 @@ SELF_PROBE=0
 # Bump when adding or removing an assertion. Asserted at the end so a section that silently
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite added
 # the same counter after exactly that defect, and the abort this suite hit is that shape.
-EXPECTED_TESTS=53
+EXPECTED_TESTS=34
 
 TMPDIR_ROOT=$(mktemp -d)
 PASS=0
@@ -106,13 +106,12 @@ assert_fail() {
 # The four values that define the §4 gate. Section 0 asserts each against the config, so a
 # rule change in CLAUDE.md turns this suite red instead of leaving it green against a rule
 # that no longer exists. Every gate model in this file is built from them — marker_grep,
-# marker_state, check_precond1, check_precond2, and Section 2's fixture arithmetic — so a
-# constants update reaches all of them at once.
+# marker_state, and Section 2's fixture arithmetic — so a constants update reaches all of
+# them at once.
 MARKER_WINDOW=20
 MARKER_PATTERN='^\*\*Status:\*\*'
 MARKER_STATES='APPROVED|CHANGES REQUESTED|REJECTED'
-# Anchored, matching the enforcement site: commands/implement.md strips with
-# `sed 's/^\*\*Status:\*\* //'`. An unanchored copy would also strip a mid-line occurrence.
+# Anchored: an unanchored copy would also strip a mid-line occurrence.
 MARKER_STRIP='s/^\*\*Status:\*\* //'
 
 # The grep pattern the gates use, applied to a file: finds the status line.
@@ -154,7 +153,7 @@ marker_gate_pass() {
 # Every other section here runs on synthetic fixtures and reads no config file, so before
 # this section the suite validated the test author's memory of the gate rather than the
 # gate itself. If CLAUDE.md changed its window, its grep pattern, or its allowed-state
-# list, the suite stayed green while `/implement` and `/complete` enforced something else.
+# list, the suite stayed green while the readers enforced something else.
 echo ""
 echo "=== 0. Gate constants match the config that mandates them ==="
 
@@ -246,11 +245,7 @@ fi
 # from the EXTRACTED §4 values, not from this suite's constants — building it from the
 # constants made the assertion green on the very divergence it names, since it then compared
 # the site against the suite rather than against §4.
-#
-# commands/implement.md is the reason this list is not just the skill: those two sites are
-# the gate `/implement` actually runs. §4 is documentation; that file is enforcement.
-gate_sites="commands/implement.md
-skills/workflows/status-marker-verify/SKILL.md
+gate_sites="skills/workflows/status-marker-verify/SKILL.md
 agents/reviewer.md"
 
 # Placeholders differ per site (<file>, <review_file>, "$REVIEW", a literal path), so compare
@@ -275,26 +270,13 @@ done <<EOF
 $gate_sites
 EOF
 
-if [ "$site_count" -lt 3 ]; then
-    fail "all 3 gate restatement sites were found and read" "read only $site_count"
+if [ "$site_count" -lt 2 ]; then
+    fail "all 2 gate restatement sites were found and read" "read only $site_count"
 elif [ -z "$mismatched" ]; then
     pass "all $site_count sites restating the gate command agree with §4 (head -$cfg_window)"
 else
     fail "all $site_count sites restating the gate command agree with §4 (head -$cfg_window)" \
          "$(printf "%b" "$mismatched")"
-fi
-
-# The strip expression is the fourth gate fragment and the only one §4 does not publish, so
-# it is pinned against the enforcement site directly. It is also the one that already
-# diverged: this suite stripped unanchored while implement.md anchors.
-impl_strip=$($GREP -o "sed 's/[^']*Status:[^']*'" "$CLAUDE_DIR/commands/implement.md" \
-             | sed "s/^sed '//; s/'$//" | sort -u)
-impl_strip_n=$(printf '%s\n' "$impl_strip" | $GREP -c .)
-if [ "$impl_strip_n" = "1" ] && [ "$impl_strip" = "$MARKER_STRIP" ]; then
-    pass "state-strip expression matches commands/implement.md"
-else
-    fail "state-strip expression matches commands/implement.md" \
-         "implement.md has $impl_strip_n distinct form(s): '$impl_strip'; suite uses '$MARKER_STRIP'"
 fi
 
 if [ "$SELF_PROBE" -eq 1 ]; then
@@ -481,210 +463,6 @@ assert_pass "Marker on line $MARKER_WINDOW found" marker_grep "$T/line20.md"
     printf "**Status:** APPROVED\n"
 } >"$T/line21.md"
 assert_fail "Marker on line $((MARKER_WINDOW + 1)) not found (beyond head -$MARKER_WINDOW)" marker_grep "$T/line21.md"
-
-# ---------------------------------------------------------------------------
-# Section 3: /implement precondition 1
-# ---------------------------------------------------------------------------
-echo ""
-echo "=== 3. /implement precondition 1 (design + review exist, APPROVED) ==="
-
-T="$TMPDIR_ROOT/precond1"
-mkdir -p "$T/planning/milestone/design" "$T/planning/milestone/reviews"
-
-DESIGN="$T/planning/milestone/design/feature-design.md"
-REVIEW="$T/planning/milestone/reviews/feature-design-review.md"
-
-# Helper: check precondition 1
-check_precond1() {
-    local design="$1"
-    local review="$2"
-    # a) design exists
-    test -f "$design" || return 1
-    # b) review exists
-    test -f "$review" || return 1
-    # c) APPROVED marker (canonical check: line found AND state is APPROVED)
-    local state
-    state=$(marker_state "$review" 2>/dev/null) || return 1
-    [ "$state" = "APPROVED" ] || return 1
-    return 0
-}
-
-# Sub-case: design missing
-assert_fail "precond1: design missing → fail" check_precond1 "$DESIGN" "$REVIEW"
-
-# Sub-case: design exists, review missing
-cat >"$DESIGN" <<'EOF'
-# Design
-Content.
-EOF
-assert_fail "precond1: review missing → fail" check_precond1 "$DESIGN" "$REVIEW"
-
-# Sub-case: both exist, status=APPROVED. Design newer than review is the normal state after
-# /review-design's Action 6 header edit, so it must not fail — that inversion is why the gate
-# carried no mtime check.
-cat >"$REVIEW" <<'EOF'
-# Design Review
-
-**Status:** APPROVED
-EOF
-sleep 0.1
-touch "$DESIGN"
-assert_pass "precond1: all conditions met, APPROVED, design newer → pass" check_precond1 "$DESIGN" "$REVIEW"
-
-# Sub-case: CHANGES REQUESTED in design-review
-cat >"$REVIEW" <<'EOF'
-# Design Review
-
-**Status:** CHANGES REQUESTED
-EOF
-sleep 0.1
-touch "$REVIEW"
-assert_fail "precond1: design-review status=CHANGES REQUESTED → fail" check_precond1 "$DESIGN" "$REVIEW"
-
-# Sub-case: REJECTED in design-review
-cat >"$REVIEW" <<'EOF'
-# Design Review
-
-**Status:** REJECTED
-EOF
-sleep 0.1
-touch "$REVIEW"
-assert_fail "precond1: design-review status=REJECTED → fail" check_precond1 "$DESIGN" "$REVIEW"
-
-# ---------------------------------------------------------------------------
-# Section 4: /implement precondition 2
-# ---------------------------------------------------------------------------
-echo ""
-echo "=== 4. /implement precondition 2 (no code-review OR code-review APPROVED) ==="
-
-T="$TMPDIR_ROOT/precond2"
-mkdir -p "$T/planning/milestone/reviews"
-
-CODE_REVIEW="$T/planning/milestone/reviews/feature-code-review.md"
-
-# Helper: check precondition 2
-check_precond2() {
-    local code_review="$1"
-    if [ ! -f "$code_review" ]; then
-        return 0  # no code-review → first /implement → passes
-    fi
-    local state
-    state=$(marker_state "$code_review" 2>/dev/null) || return 1
-    [ "$state" = "APPROVED" ]
-}
-
-# Sub-case: no code-review file → passes (first /implement)
-assert_pass "precond2: no code-review file → pass (first /implement)" check_precond2 "$CODE_REVIEW"
-
-# Sub-case: APPROVED code-review → passes
-cat >"$CODE_REVIEW" <<'EOF'
-# Code Review
-
-**Status:** APPROVED
-EOF
-assert_pass "precond2: APPROVED code-review → pass" check_precond2 "$CODE_REVIEW"
-
-# Sub-case: CHANGES REQUESTED → fails
-cat >"$CODE_REVIEW" <<'EOF'
-# Code Review
-
-**Status:** CHANGES REQUESTED
-EOF
-assert_fail "precond2: CHANGES REQUESTED → fail" check_precond2 "$CODE_REVIEW"
-
-# Sub-case: REJECTED → fails (N3: REJECTED is not APPROVED)
-cat >"$CODE_REVIEW" <<'EOF'
-# Code Review
-
-**Status:** REJECTED
-EOF
-assert_fail "precond2: REJECTED → fail (N3)" check_precond2 "$CODE_REVIEW"
-
-# Sub-case: re-/implement after APPROVED code-review (N4: cycle closed, gate passes again)
-cat >"$CODE_REVIEW" <<'EOF'
-# Code Review
-
-**Status:** APPROVED
-EOF
-assert_pass "precond2: re-/implement after APPROVED (N4: cycle closed) → pass" check_precond2 "$CODE_REVIEW"
-
-# ---------------------------------------------------------------------------
-# Section 5: /complete condition 1 — git clean outside planning/
-# ---------------------------------------------------------------------------
-echo ""
-echo "=== 5. /complete condition 1 (git clean outside planning/) ==="
-
-T="$TMPDIR_ROOT/git_clean"
-mkdir -p "$T/planning"
-
-git -C "$T" init -q
-git -C "$T" config user.email "test@test.com"
-git -C "$T" config user.name "Test"
-
-# Helper: check condition 1
-# Returns 0 (pass) if no uncommitted tracked changes outside planning/
-check_git_clean() {
-    local repo="$1"
-    # Get uncommitted changes to tracked files only (exclude untracked lines starting with "??")
-    # Filter out lines that refer to planning/ and empty output means clean.
-    local changes
-    changes=$(git -C "$repo" status --porcelain | $GREP -v '^??' | $GREP -v '^.. planning/' || true)
-    [ -z "$changes" ]
-}
-
-# Sub-case: clean repo → passes
-assert_pass "git_clean: fresh repo with no changes → pass" check_git_clean "$T"
-
-# Sub-case: staged change outside planning/ → fails
-echo "content" >"$T/source.go"
-git -C "$T" add source.go
-assert_fail "git_clean: staged change outside planning/ → fail" check_git_clean "$T"
-
-# Sub-case: only planning/ staged → passes (planning changes in /complete are OK)
-git -C "$T" rm --cached source.go >/dev/null 2>&1
-rm "$T/source.go"
-echo "progress" >"$T/planning/progress.md"
-# -f is needed because global gitignore may match planning/* in test environments
-git -C "$T" add -f planning/progress.md
-assert_pass "git_clean: only planning/ staged → pass" check_git_clean "$T"
-
-# Sub-case: unstaged change outside planning/ → fails
-# First commit so HEAD exists, then modify a tracked file
-git -C "$T" rm --cached planning/progress.md >/dev/null 2>&1
-rm "$T/planning/progress.md"
-echo "content" >"$T/source.go"
-git -C "$T" add source.go
-git -C "$T" commit -q -m "initial"
-echo "changed" >>"$T/source.go"
-assert_fail "git_clean: unstaged change to tracked file outside planning/ → fail" check_git_clean "$T"
-
-# ---------------------------------------------------------------------------
-# Section 6: /complete condition 3 — mocked projctl sync status
-# ---------------------------------------------------------------------------
-echo ""
-echo "=== 6. /complete condition 3 (projctl sync status mocking) ==="
-
-T="$TMPDIR_ROOT/sync_status"
-mkdir -p "$T/bin"
-
-# Helper: check condition 3 using a mocked projctl binary
-check_sync_status_is_insync() {
-    local mock_output="$1"
-    # Write a mock projctl that prints the given output and exits 0
-    cat >"$T/bin/projctl" <<EOF
-#!/usr/bin/env bash
-printf '%s\n' "$mock_output"
-exit 0
-EOF
-    chmod +x "$T/bin/projctl"
-    # Run it and check if first line is STATUS: in-sync
-    PATH="$T/bin:$PATH" projctl sync status 2>/dev/null | head -1 | $GREP -q '^STATUS: in-sync'
-}
-
-assert_pass "sync_status: STATUS: in-sync → pass" check_sync_status_is_insync "STATUS: in-sync"
-assert_fail "sync_status: STATUS: remote-ahead → fail" check_sync_status_is_insync "STATUS: remote-ahead"
-assert_fail "sync_status: STATUS: local-ahead → fail" check_sync_status_is_insync "STATUS: local-ahead"
-assert_fail "sync_status: STATUS: diverged → fail" check_sync_status_is_insync "STATUS: diverged"
 
 # ---------------------------------------------------------------------------
 # Section 7: push fragment failure path

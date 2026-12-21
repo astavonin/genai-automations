@@ -486,7 +486,7 @@ If no row is approvable — every adjudicated row resolved to `no claim` or `und
 
 **4c.** See Conventions → Quoting — it applies here too: the drafted reply, each lens's reason, each precondition, `fix_adds`, and `scope_decision` carry reviewer-authored fragment. Step 3e's transform reaches the drafted reply alone among the fields just named, and even there does not fully neutralize it (it strips backticks and line breaks but not colons); the other four rely on quoting alone. `branch_movement` carries no reviewer text at all — `git log --format='%ct %cI %h %s'` output naming our own committers' subjects — but quoting still applies, since a subject can carry a colon and an apostrophe.
 
-**4d. Present the approvable rows, then read one free-form message directing the approach** — not a list of identifiers. `CLAUDE.md` → Definitions scopes conversational acknowledgements to a phase transition and a regression-test waiver, and `/fix-mr` sits outside the 0–8 phase map, so no existing rule supplies this default; it is stated here in full: approving a row buys exactly what the table below names for that row's verdict and disposition, and nothing else.
+**4d. Present the approvable rows, then read one free-form message directing the approach** — not a list of identifiers. `CLAUDE.md` → Definitions scopes conversational acknowledgements to a phase transition and a regression-test waiver, and `/fix-mr` sits outside the 1–8 phase map, so no existing rule supplies this default; it is stated here in full: approving a row buys exactly what the table below names for that row's verdict and disposition, and nothing else.
 
 | Row | Approval buys |
 |---|---|

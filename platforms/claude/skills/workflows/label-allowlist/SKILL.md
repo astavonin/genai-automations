@@ -34,7 +34,7 @@ echo "exit=$?"
 Stderr MUST be redirected to `planning/.label-allowlist.err` — the pre-feature-projctl detection in Step 2 keys on it and cannot succeed from stdout alone. Persisting the snapshot to `planning/.label-allowlist.txt` is mandatory. This gives:
 
 - an observable check surface — a maintainer or test can verify the pre-flight fired by checking for the file
-- a compaction-safe source of truth — the LLM's in-context memory can be lost across `/start` / `/implement` / `/complete` auto-compact boundaries; the file cannot
+- a compaction-safe source of truth — the LLM's in-context memory can be lost across compactions; the file cannot
 - a single artifact the caller shows to the user at the confirmation step
 
 ### 2. Branch on the exit code, then the file contents

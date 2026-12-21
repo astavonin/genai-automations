@@ -32,7 +32,7 @@ This spelling is authoritative. Older files use `planning/<goal>/milestone-XX/is
    ```
 
    Use the match as `<issue-folder>`. A `planning/*/milestone-*/issues/<N>-*/` glob finds only the 3-layer shape and silently misses the two 2-layer ones; this lists all three. On exit 1 the tree holds a malformed record — fix it first, since an unresolvable folder is exactly the failure this fragment exists to prevent.
-4. **If no folder matches,** resolve the epic (from `## Epic &<M>` in the issue output) and milestone locally. Commands that own the issue lifecycle (`/research`, `/start`) may create it; every other command bails with an actionable error rather than inventing a folder.
+4. **If no folder matches,** resolve the epic (from `## Epic &<M>` in the issue output) and milestone locally. Commands that own the issue lifecycle (`/research`) may create it; every other command bails with an actionable error rather than inventing a folder.
 5. **Corroborate against any ledger already on disk.** Not every repo uses the milestone/issues shape — some keep flat `planning/<epic-slug>/<work-slug>/` folders — so a writer may have used a path this procedure would not re-derive.
 
    ```bash
@@ -106,4 +106,3 @@ Issue folder (orphan): planning/reviews-orphan/<slug>
 
 - Resolve **once** per command invocation, before the first read or write inside the folder — not per artifact.
 - When a command hands off to another (`/diagnose` → `/implement`, `/ci-debug` → `/review-fix`), pass the resolved path explicitly. Re-deriving it in the receiving command is what produces mismatches.
-- `planning/reviews-orphan/` is hand-managed and not tracked in `progress.md`. It is exempt from the old-format migration `/start` performs.

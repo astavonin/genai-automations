@@ -118,24 +118,23 @@ Every command's name and description is already injected into context as the ava
 
 Classify anything in the listing by this rule rather than by a stored list:
 
-- **Phase commands** — `/start`, `/research`, `/design`, `/review-design`, `/implement`, `/review-code`, `/verify`, `/complete`. These eight advance the workflow; see Workflow Execution below.
+- **Phase commands** — `/research`, `/design`, `/review-design`, `/implement`, `/review-code`, `/verify`, `/complete`. These seven advance the workflow; see Workflow Execution below.
 - **Workflow commands with no phase slot** — `/refresh` (reload this config after drift), `/review-article`, `/review-spec`.
 - **Utilities** — everything else defined in `~/.claude/commands/`.
 
 
 ## Critical Rules
 
-- **The AI never auto-advances between phases — each phase requires the user to explicitly invoke its entry command.** Reviewer agent `APPROVED` is a precondition for asking the user, NOT a substitute for the user's answer. This rule applies to every phase transition — 0→1, 1→2, 2→3, 3→4, 4→5, 5→6, 6→7, 7→8, and inter-issue after Phase 8 (completing one issue's Phase 8 does not license starting Phase 0 for the next issue in `progress.md`; wait for the user to explicitly invoke `/start`) — not only the Phase 3 and Phase 5 checkpoints. Do not advance at any transition until the user explicitly invokes the next command. An "equivalent explicit directive" must (a) name a specific next action (e.g. "start implementation", "run verify") and (b) be user-initiated, not user assent to an AI proposal. Textual test for (b): if the immediately preceding assistant turn proposed, asked about, or suggested that phase transition, the user's reply is assent — not initiation — and does NOT authorize advancement; stop and require the user to give an unprompted directive. Example: if the assistant says "Ready to run `/review-design`?" and the user replies "yes, run design review", that is assent — NOT authorization. Conversational acknowledgements (see Definitions below) never count as authorization regardless of phase. **Exception:** `/fix-mr` is the only command whose invocation authorizes an internal review↔fix iteration cycle. The phase gate rule applies to outer workflow phases (0–8), not to the internal reviewer↔coder iterations within these commands. The converse also holds: a step inside a command's own numbered procedure — including a background launch like the §5 adjudicator pair — is not a phase boundary and carries no *phase* gate. Unless the step's own text requires the user to approve, confirm, choose, decide, or supply something — e.g. a commit message, a `progress.md` edit, a waiver category, a migration `mv` list, a `projctl` write — it must execute in the turn that reaches it, rather than being announced in prose and left for a later turn. (`tests/verify-config-consistency.sh` reads this bullet.)
-- **Always use `/ticket` for any issue creation or weight mutation** — never run `projctl create`, `projctl update issue N --weight <value>` (or any weight-field mutation), or write a `tickets.yaml` outside the `/ticket` command workflow. This applies regardless of context: during `/design`, `/start`, `/research`, or any other command. If a user affirms a deferred creation with "ok" or "go ahead" without typing `/ticket`, do not create — respond: "Please invoke `/ticket` to create this issue — estimation and dry-run gates only apply within that command."
-- **After every compaction (auto or manual), read `~/.claude/skills/workflows/orchestration/SKILL.md` as the first action before responding to the user.** `CLAUDE.md` itself and the body of every previously-invoked command are re-injected by the harness; that fragment is not, and `/start` step 0c is the only command that reads it — so outside a `/start` boundary nothing restores it. It holds the commit format, the planning tree, the open-file question and the `projctl` read order, which are the rules that break silently. Run `/refresh` when drift has another cause, not as a compaction reflex.
+- **The AI never auto-advances between phases — each phase requires the user to explicitly invoke its entry command.** Reviewer agent `APPROVED` is a precondition for asking the user, NOT a substitute for the user's answer. This rule applies to every phase transition — 1→2, 2→3, 3→4, 4→5, 5→6, 6→7, 7→8, and inter-issue after Phase 8 (completing one issue's Phase 8 does not license starting Phase 1 for the next issue in `progress.md`; wait for the user to explicitly invoke `/research`) — not only the Phase 3 and Phase 5 checkpoints. Do not advance at any transition until the user explicitly invokes the next command. An "equivalent explicit directive" must (a) name a specific next action (e.g. "start implementation", "run verify") and (b) be user-initiated, not user assent to an AI proposal. Textual test for (b): if the immediately preceding assistant turn proposed, asked about, or suggested that phase transition, the user's reply is assent — not initiation — and does NOT authorize advancement; stop and require the user to give an unprompted directive. Example: if the assistant says "Ready to run `/review-design`?" and the user replies "yes, run design review", that is assent — NOT authorization. Conversational acknowledgements (see Definitions below) never count as authorization regardless of phase. **Exception:** `/fix-mr` is the only command whose invocation authorizes an internal review↔fix iteration cycle. The phase gate rule applies to outer workflow phases (1–8), not to the internal reviewer↔coder iterations within these commands. The converse also holds: a step inside a command's own numbered procedure — including a background launch like the §5 adjudicator pair — is not a phase boundary and carries no *phase* gate. Unless the step's own text requires the user to approve, confirm, choose, decide, or supply something — e.g. a commit message, a `progress.md` edit, a waiver category, a `projctl` write — it must execute in the turn that reaches it, rather than being announced in prose and left for a later turn. (`tests/verify-config-consistency.sh` reads this bullet.)
+- **Always use `/ticket` for any issue creation or weight mutation** — never run `projctl create`, `projctl update issue N --weight <value>` (or any weight-field mutation), or write a `tickets.yaml` outside the `/ticket` command workflow. This applies regardless of context: during `/design`, `/research`, or any other command. If a user affirms a deferred creation with "ok" or "go ahead" without typing `/ticket`, do not create — respond: "Please invoke `/ticket` to create this issue — estimation and dry-run gates only apply within that command."
+- **After every compaction (auto or manual), read `~/.claude/skills/workflows/orchestration/SKILL.md` as the first action before responding to the user.** `CLAUDE.md` itself and the body of every previously-invoked command are re-injected by the harness; that fragment is not. It holds the commit format, the planning tree, the open-file question and the `projctl` read order, which are the rules that break silently. Run `/refresh` when drift has another cause, not as a compaction reflex.
 - **Always propose commit message and wait for explicit approval before committing**
 - **NEVER automatically update progress.md** - always propose explicitly and wait for user confirmation
 - **ALL implementations require design review BEFORE code** (Phase 3)
 - **ALL code requires code review AFTER implementation** (Phase 5)
 - **ALL fixes for observed failures require a regression test in the same change** — see "Observed Failures Always Get a Test" above. `/verify` Steps 6a–6d are a hard gate; the fix and the test are one deliverable, never a fix now and a test later.
 - **NEVER use `isolation: "worktree"` when invoking coder, devops-engineer or architecture-research-planner agents** — this strands all changes in a throw-away branch. Omit the `isolation` parameter for all implementation agents so changes land directly in the user's working branch.
-- **Review files MUST contain `**Status:** APPROVED|CHANGES REQUESTED|REJECTED` as first non-empty line after H1, within first 20 lines** — machine-readable, no emoji. Pre-existing reviews without this marker cause gates to skip (fail-safe). See §4 below.
-- **Auto-compaction fires at three phase boundaries** without a prompt: `/start` (unconditional), `/implement` (gated), `/complete` (gated). Always followed by a `✓ Compacted at <phase>` confirmation line.
+- **Review files MUST contain `**Status:** APPROVED|CHANGES REQUESTED|REJECTED` as first non-empty line after H1, within first 20 lines** — machine-readable, no emoji. See §4 below.
 
 ## Definitions
 
@@ -151,18 +150,9 @@ Every review file written by `/review-design` or `/review-code` carries, as the 
 **Status:** APPROVED
 ```
 
-Allowed states: `APPROVED` | `CHANGES REQUESTED` | `REJECTED`. No emoji. Machine-readable via `head -20 <file> | grep -m 1 '^\*\*Status:\*\*'`, which is how the compaction gates read it.
+Allowed states: `APPROVED` | `CHANGES REQUESTED` | `REJECTED`. No emoji. Machine-readable via `head -20 <file> | grep -m 1 '^\*\*Status:\*\*'`.
 
-**YAML exemption.** MR review YAML (`planning/<epic-slug>/reviews/MR<N>-review.yaml`) uses its `approval:` field instead — `approved` → APPROVED, `changes_requested` → CHANGES REQUESTED, `none` → no gate check. It does not participate in the compaction gate.
-
-**Gate-decision log.** Every gate evaluation at a compaction point appends one line to `planning/.workflow-safety.log`:
-
-```
-<ISO-8601 timestamp> <skill> <boundary> <decision> [reason]
-2026-04-22T15:02:44Z /implement implement-begin SKIPPED precondition-2-failed:CHANGES_REQUESTED
-```
-
-Boundaries: `start`, `implement-begin`, `complete-end`. Decisions: `FIRED`, `SKIPPED`.
+**YAML exemption.** MR review YAML (`planning/<epic-slug>/reviews/MR<N>-review.yaml`) uses its `approval:` field instead — `approved` → APPROVED, `changes_requested` → CHANGES REQUESTED, `none` → no gate check.
 
 **Warning surface.** Gate-skip and push-failure warnings use three lines, so they stay scannable in any skill's output:
 
@@ -184,7 +174,6 @@ What each phase blocks on:
 
 | # | Phase | Blocks on |
 |---|---|---|
-| 0 | Start Work | drift check: `local-ahead` or `diverged` HALTs |
 | 1 | Research | — |
 | 2 | Design | open questions unresolved in `design.md` §8 |
 | 3 | Design Review | CHECKPOINT — no code before APPROVED |
@@ -255,4 +244,4 @@ Read ~/.claude/skills/workflows/orchestration/SKILL.md
 - **Post-Write Actions** — the `open <path>` question and when to ask it
 - **CI Platform Management** — `projctl`, and the rule that `planning/` is read before the tracker is called
 
-**Read it in the main session, at `/refresh`, at `/start`, and after every compaction. Do not read it as a subagent** — nothing in it applies to agent work, and the point of the split is that it costs a subagent nothing.
+**Read it in the main session, at `/refresh` and after every compaction. Do not read it as a subagent** — nothing in it applies to agent work, and the point of the split is that it costs a subagent nothing.
