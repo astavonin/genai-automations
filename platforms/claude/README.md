@@ -125,8 +125,8 @@ When synced to `~/.claude/`, these workflow commands become available:
 
 Five specialized agents:
 - **architecture-research-planner** (opus): Research, architecture, documentation
-- **coder** (sonnet): Implementation (C++, Go, Rust, Python)
-- **devops-engineer** (sonnet): CI/CD, Docker, infrastructure
+- **coder** (opus): Implementation (C++, Go, Rust, Python)
+- **devops-engineer** (opus): CI/CD, Docker, infrastructure
 - **reviewer** (opus): Quality reviews (design and code)
 - **debugger** (opus): Root cause analysis, hypothesis-driven investigation
 

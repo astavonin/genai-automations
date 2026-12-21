@@ -1,11 +1,11 @@
 ---
 name: fix-pass
-description: Shared fragment — the subtraction mandate and deletion report imposed on whoever fixes review findings. Read in the fix-route section of review-code, review-design, review-article. Caller supplies the findings list and the agent; the net-size target is the caller's, the measurement is mandated here.
+description: Shared fragment — the subtraction mandate and deletion report imposed on whoever fixes review findings. Read in the fix-route section of review-code, review-design, review-article. Caller supplies the findings list, and `CLAUDE.md` → `# Agents` names the fixing agent; the net-size target is the caller's, the measurement is mandated here.
 ---
 
 # Fix Pass — Subtraction Mandate
 
-Pass both instructions below to the fixing agent verbatim. They govern *how* a finding may be resolved; the caller's own Step 2 governs which findings and which agent.
+Pass both instructions below to the fixing agent verbatim. They govern *how* a finding may be resolved; the caller's own Step 2 governs which findings, and `CLAUDE.md` → `# Agents` governs which agent and the dispatch.
 
 ## Instruction — resolve by subtraction where subtraction is the honest fix
 

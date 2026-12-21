@@ -133,8 +133,8 @@ Backup of AI platform configurations that live in `~/.claude/`, `~/.codex/`, and
 | Agent | Model | Role |
 |-------|-------|------|
 | `architecture-research-planner` | Opus | Investigate codebase, produce analysis docs, write architecture documentation |
-| `coder` | Sonnet | Write code (C++, Go, Rust, Python, Zig) |
-| `devops-engineer` | Sonnet | CI/CD, Docker, infrastructure |
+| `coder` | Opus | Write code (C++, Go, Rust, Python, Zig) |
+| `devops-engineer` | Opus | CI/CD, Docker, infrastructure |
 | `reviewer` | Opus | Design and code reviews using 8-attribute quality checklist |
 | `debugger` | Opus | Root cause analysis, hypothesis-driven investigation, fix recommendations |
 

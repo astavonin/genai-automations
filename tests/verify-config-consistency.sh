@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=124
+EXPECTED_TESTS=125
 
 PASS=0
 FAIL=0
@@ -5885,6 +5885,91 @@ if [ -z "$roster_bad" ]; then
     pass "all four agent rosters name exactly the $n_disk_agents agent files on disk, and every declared agent and command count matches"
 else
     fail "all four agent rosters name exactly the agent files on disk, and every declared agent and command count matches" "$roster_bad"
+fi
+
+echo "== Every fix routes to a Claude agent by file type, on Opus by frontmatter =="
+
+# 2026-12-18: a Sonnet main session applied three fixes itself via Bash-run scripts, past the Write/Edit-only rule.
+# Compensating control for the category-5 waiver, in Waiver category 6's form: each conjunct proved red by mutation.
+fx_bad=""
+fx_rule=$(sed -n '/^# Agents$/,/^## Agent Output Register$/p' "$CLAUDE/CLAUDE.md" | $GREP -m1 -F '> **Rule:**')
+if [ -z "$fx_rule" ]; then
+    fx_bad="platforms/claude/CLAUDE.md's # Agents section holds no '> **Rule:**' line; "
+else
+    while IFS='|' read -r fx_what fx_lit; do
+        $GREP -qF -- "$fx_lit" <<< "$fx_rule" || fx_bad="${fx_bad}the # Agents rule lost $fx_what ('$fx_lit'); "
+    done <<'FX_CONJUNCTS'
+the actor|main session applies no fix
+the review clause|a review
+the check clause|a check
+the outside-any-command clause|outside any command
+the command-step clause|a command step
+the Bash-run script tool|Bash-run script
+coder's file types|`coder` for code
+devops-engineer's file types|`devops-engineer` for CI
+architecture-research-planner's file types|`architecture-research-planner` for documents
+the catch-all|any other file
+the precedence clause|first agent listed
+the records clause|writes the records
+the subject input|subject, every path
+the findings input|findings, verbatim
+the decisions input|decisions, the user's
+the constraints input|constraints, the records
+the gate input|gate, the check
+the applied state|`applied`
+the declined state|`declined`
+the unfixable state|`unfixable`
+the unfixable relay|relays every `unfixable` finding
+FX_CONJUNCTS
+    $GREP -qF 'Write/Edit tools' <<< "$fx_rule" \
+        && fx_bad="${fx_bad}the # Agents rule still limits its prohibition to the Write/Edit tools; "
+fi
+
+for fx_agent in coder devops-engineer architecture-research-planner; do
+    fx_front=$(awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {exit} f' "$CLAUDE/agents/$fx_agent.md")
+    $GREP -qx 'model: opus' <<< "$fx_front" \
+        || fx_bad="${fx_bad}agents/$fx_agent.md's frontmatter does not set model: opus; "
+done
+
+fx_census=$($GREP -rniE '(coder|devops-engineer)[^a-z].*sonnet' "$CLAUDE" "$ROOT/README.md" "$ROOT/CLAUDE.md" \
+    --include='*.md' --exclude-dir=memory)
+[ -z "$fx_census" ] || fx_bad="${fx_bad}a roster still pairs coder or devops-engineer with Sonnet: $fx_census; "
+
+FX_FIXPASS="$CLAUDE/skills/workflows/fix-pass/SKILL.md"
+fx_fp_desc=$($GREP -m1 '^description:' "$FX_FIXPASS")
+fx_fp_body=$(awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {f=0; b=1; next} b' "$FX_FIXPASS")
+for fx_part in description body; do
+    if [ "$fx_part" = description ]; then fx_text=$fx_fp_desc; else fx_text=$fx_fp_body; fi
+    # shellcheck disable=SC2016 # the backticks are the literal Markdown code span, not a substitution
+    $GREP -qF '`# Agents`' <<< "$fx_text" \
+        || fx_bad="${fx_bad}fix-pass/SKILL.md's $fx_part does not take the fixing agent from # Agents; "
+    $GREP -qiE 'supplies the findings list and the agent|which findings and which agent' <<< "$fx_text" \
+        && fx_bad="${fx_bad}fix-pass/SKILL.md's $fx_part still gives the caller the agent; "
+done
+
+for fx_heading in '## Agents' '### Step 5: Fix Chain'; do
+    fx_section=$(extract-section "$CLAUDE/commands/fix-mr.md" "$fx_heading" 2>&1)
+    fx_rc=$?
+    if [ "$fx_rc" -ne 0 ] || [ -z "$fx_section" ]; then
+        fx_bad="${fx_bad}extract-section on fix-mr.md '$fx_heading' failed or was empty (rc=$fx_rc); "
+        continue
+    fi
+    $GREP -qE '[Dd]ispatch(es)? one agent per file type' <<< "$fx_section" \
+        || fx_bad="${fx_bad}fix-mr.md '$fx_heading' does not declare a dispatch of one agent per file type; "
+    $GREP -qiF 'no agent is dispatched' <<< "$fx_section" \
+        && fx_bad="${fx_bad}fix-mr.md '$fx_heading' still says no agent is dispatched; "
+    if [ "$fx_heading" = '### Step 5: Fix Chain' ]; then
+        $GREP -qF "replace the rule's report states and follow-ups" <<< "$fx_section" \
+            || fx_bad="${fx_bad}fix-mr.md '$fx_heading' does not say its report and stops replace the rule's report states and follow-ups; "
+        $GREP -qF 'unfixable' <<< "$fx_section" \
+            && fx_bad="${fx_bad}fix-mr.md '$fx_heading' still names a bare unfixable arm; "
+    fi
+done
+
+if [ -z "$fx_bad" ]; then
+    pass "the # Agents rule routes every fix to a file-type agent with its dispatch contract, the three agents run Opus by frontmatter, no roster says Sonnet, and fix-pass and fix-mr take their fixer from the rule"
+else
+    fail "the # Agents rule routes every fix to a file-type agent with its dispatch contract, the three agents run Opus by frontmatter, no roster says Sonnet, and fix-pass and fix-mr take their fixer from the rule" "$fx_bad"
 fi
 
 echo "== PostCompact hook and its CLAUDE.md rule state one post-compaction instruction, not two =="

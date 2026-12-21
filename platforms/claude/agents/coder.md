@@ -1,7 +1,7 @@
 ---
 name: coder
 description: Use this agent for writing, reviewing, or optimizing code in C++, Go, and Python. Specializes in algorithmic efficiency, correctness, and architectural quality. Use for implementing algorithms, designing class hierarchies, optimizing performance-critical code, or code review. Do NOT use for infrastructure or deployment.
-model: sonnet
+model: opus
 memory: user
 ---
 

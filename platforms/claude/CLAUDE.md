@@ -133,7 +133,7 @@ Classify anything in the listing by this rule rather than by a stored list:
 - **ALL implementations require design review BEFORE code** (Phase 3)
 - **ALL code requires code review AFTER implementation** (Phase 5)
 - **ALL fixes for observed failures require a regression test in the same change** — see "Observed Failures Always Get a Test" above. `/verify` Steps 6a–6d are a hard gate; the fix and the test are one deliverable, never a fix now and a test later.
-- **NEVER use `isolation: "worktree"` when invoking coder or devops-engineer agents** — this strands all changes in a throw-away branch. Omit the `isolation` parameter for all implementation agents so changes land directly in the user's working branch.
+- **NEVER use `isolation: "worktree"` when invoking coder, devops-engineer or architecture-research-planner agents** — this strands all changes in a throw-away branch. Omit the `isolation` parameter for all implementation agents so changes land directly in the user's working branch.
 - **Review files MUST contain `**Status:** APPROVED|CHANGES REQUESTED|REJECTED` as first non-empty line after H1, within first 20 lines** — machine-readable, no emoji. Pre-existing reviews without this marker cause gates to skip (fail-safe). See §4 below.
 - **Auto-compaction fires at three phase boundaries** without a prompt: `/start` (unconditional), `/implement` (gated), `/complete` (gated). Always followed by a `✓ Compacted at <phase>` confirmation line.
 
@@ -202,12 +202,12 @@ No phase is entered automatically. Completing one never licenses invoking the ne
 Reference: `~/.claude/agents/`
 
 - **architecture-research-planner** (opus): Research, architecture, documentation — **including writing architecture docs and service READMEs**
-- **coder** (sonnet): Implementation (C++, Go, Python)
-- **devops-engineer** (sonnet): CI/CD, Docker, infrastructure
+- **coder** (opus): Implementation (C++, Go, Python)
+- **devops-engineer** (opus): CI/CD, Docker, infrastructure
 - **reviewer** (opus): Quality reviews (design and code reviews)
 - **debugger** (opus): Root cause analysis, hypothesis-driven investigation, fix recommendations
 
-> **Rule:** Any task that produces architecture documentation or a service README MUST be delegated to architecture-research-planner. Never write these files inline with Write/Edit tools.
+> **Rule:** The main session applies no fix, whatever its size and whatever the tool — Edit, Write and a Bash-run script alike. A fix is any edit to a work product made because a review, a check or the user found it wrong, including one the user asks for outside any command and one a command step calls a "fix", "edit" or "apply". The file picks the agent: `coder` for code, tests and configuration, this repository's command, skill and agent Markdown included; `devops-engineer` for CI, Docker and shell; `architecture-research-planner` for documents, specs, designs, analyses, ticket drafts and any other file. A file in two categories goes to the first agent listed. Outside a fix, architecture documentation and service READMEs are still delegated to `architecture-research-planner`. Each dispatch names that agent as `subagent_type`, sets neither `isolation` nor `model`, and carries five inputs — subject, every path in scope; findings, verbatim with file + symbol locators; decisions, the user's, verbatim; constraints, the records left untouched and no commit, review run or tracker write; gate, the check run afterwards, if any. Its report gives each finding `applied`, `declined` or `unfixable`, with evidence. A gate blocker in a file the pass touched goes back to its agent in a fresh dispatch, at most two follow-ups per pass, then to the user. The main session relays every `unfixable` finding to the user and leaves it open in its review file. The main session writes the records — review reports and review requests, ledgers, planning state, `## Clarifications`, MR drafts and batch files, and a design's `**Status:**`, `**Revision:**` and `**Approved:**` lines — and runs the command's gate and its git and tracker actions.
 
 > **Reviewer invocation:** always pass the Code Review Checklist at `~/.claude/skills/domains/quality-attributes/references/review-checklist.md` in the reviewer agent's prompt.
 

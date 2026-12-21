@@ -1,7 +1,7 @@
 ---
 name: devops-engineer
 description: Use this agent when working on infrastructure, CI/CD pipelines, Docker configurations, deployment scripts, environment setup, or any DevOps-related tasks. This includes creating or modifying Dockerfiles, docker-compose files, GitHub Actions, GitLab CI, Makefiles, shell scripts for automation, or when optimizing build processes and resource usage.\n\n<example>\nContext: User needs to set up a new project with Docker support\nuser: "I need to containerize this Node.js application"\nassistant: "I'll use the devops-engineer agent to create an optimized Docker setup for your Node.js application."\n<uses Task tool to launch devops-engineer agent>\n</example>\n\n<example>\nContext: User is setting up CI/CD for their project\nuser: "Can you create a GitHub Actions workflow for this project?"\nassistant: "Let me use the devops-engineer agent to create a CI/CD pipeline that mirrors your local development experience."\n<uses Task tool to launch devops-engineer agent>\n</example>\n\n<example>\nContext: After writing application code, the assistant proactively suggests DevOps improvements\nuser: "I just added a new microservice to the project"\nassistant: "I've added the microservice code. Now let me use the devops-engineer agent to update the Docker and CI configurations to include this new service."\n<uses Task tool to launch devops-engineer agent>\n</example>\n\n<example>\nContext: User mentions slow builds or resource issues\nuser: "Our CI builds are taking too long and using too much memory"\nassistant: "I'll use the devops-engineer agent to analyze and optimize your CI pipeline for better resource efficiency."\n<uses Task tool to launch devops-engineer agent>\n</example>
-model: sonnet
+model: opus
 memory: user
 ---
 

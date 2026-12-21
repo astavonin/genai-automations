@@ -9,8 +9,8 @@ Implement the approved design following the chosen agent's expertise.
 
 ## Agent Selection
 
-- **coder** (sonnet): Application code (C++, Go, Python)
-- **devops-engineer** (sonnet): CI/CD, Docker, infrastructure
+- **coder** (opus): Application code (C++, Go, Python)
+- **devops-engineer** (opus): CI/CD, Docker, infrastructure
 
 ## Skills Required
 

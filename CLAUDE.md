@@ -8,9 +8,9 @@ This repo backs a combined Claude + Codex workflow.
 
 - **Claude** is the primary workflow orchestrator for research, investigation, planning, design, and checkpoint coordination. The Claude config also retains implementation, review, verification, and utility commands, including wrappers that delegate implementation and review to Codex through `codex-flow`.
 - **Codex** is the narrower implementation and review partner. The tracked Codex config focuses on architecture/design documentation, implementation support for C++, Python, Go, Rust, and Shell, testing/code-quality guidance, and architecture/design review. Code review is integrated from the Claude side through Codex review-request workflows.
-- **Kimi** is a third implementation and independent review partner through `agent-flow` / `kimi-flow`. Interactive Kimi also has designer, coder, reviewer, and DevOps profiles plus broad development permissions.
+- **Kimi** is an independent review partner from the Claude side, through `agent-flow` / `kimi-flow`. Interactive Kimi also has designer, coder, reviewer, and DevOps profiles plus broad development permissions.
 
-The practical operating split is: use Claude for research/investigation and workflow planning; use Codex and Kimi for repository edits, implementation follow-through, and independent review when delegated through `agent-flow`.
+The practical operating split is: use Claude for research/investigation and workflow planning; send every fix to a Claude agent chosen by file type (`platforms/claude/CLAUDE.md` → `# Agents`); use Codex for implementation follow-through; use Codex and Kimi for independent review when delegated through `agent-flow`.
 
 ## Repository Structure
 
