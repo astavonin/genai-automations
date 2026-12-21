@@ -12,29 +12,33 @@ Automatically detect failed CI/CD pipeline jobs in the current branch, fetch log
 This command:
 1. Detects current branch
 2. Finds associated merge request or pipeline
-3. Identifies failed jobs
-4. Fetches job logs
+3. Identifies failed jobs and prints their logs in the same call
+4. Optionally fetches one specific job
 5. Launches investigation agent to analyze failures and suggest fixes
 
 ## Workflow
 
 ### Phase 1: Detection
 ```bash
-# Get current branch
-git branch --show-current
-
-# Find associated MR or pipeline (via projctl)
-projctl load-pipeline --branch <branch-name>
+# Latest pipeline of the current branch's MR (or of the ref itself when no MR); logs of every failed job
+projctl pipeline-debug
+projctl pipeline-debug --branch <branch-name>
 ```
 
 ### Phase 2: Log Collection
-```bash
-# Get failed jobs
-projctl pipeline-jobs --failed
 
-# Fetch logs for each failed job
-projctl job-logs <job-id>
+Optional — Phase 1 already printed every failed job's log; use this only to reach one specific job or a passed `allow_failure` job.
+
+```bash
+# One job by ID
+projctl pipeline-debug --job-id <job-id>
+
+# Every job with this exact name in the latest pipeline of the current branch (or of --branch, combinable), whatever its status — the only route to a job that passed (e.g. allow_failure)
+# No match prints "no job named X" and exits 0 — that is not a clean run
+projctl pipeline-debug --job-name <job-name>
 ```
+
+`--job-id` and `--job-name` are mutually exclusive.
 
 ### Phase 3: Analysis
 
@@ -162,59 +166,6 @@ Please provide a structured analysis with clear next steps.
 ```bash
 # In a branch with failed CI
 /ci-debug
-
-# Optionally specify MR or pipeline
-/ci-debug !123
-/ci-debug pipeline-456789
-```
-
-## Implementation Steps
-
-> **Historical.** The pseudo-code and API notes below are the original projctl design sketch for this command. They predate Phases 5 and 6 (ledger write and handoff) and are not a current description of the flow. Follow the Workflow section above.
-
-### 1. Extend projctl
-
-Add new command: `pipeline-debug`
-
-**Required API calls (GitLab):**
-- `GET /projects/:id/merge_requests?source_branch=<branch>`
-- `GET /projects/:id/pipelines/:pipeline_id/jobs`
-- `GET /projects/:id/jobs/:job_id/trace`
-
-**New handler:** `projctl/handlers/pipeline_handler.py`
-
-### 2. Command Execution
-
-```python
-# Pseudo-code
-def cmd_ci_debug(args):
-    # 1. Get current branch
-    branch = get_current_branch()
-
-    # 2. Find MR or pipeline
-    mr = load_mr_by_branch(branch)
-    pipeline = get_latest_pipeline(mr)
-
-    # 3. Get failed jobs
-    failed_jobs = get_failed_jobs(pipeline)
-
-    if not failed_jobs:
-        print("✓ No failed jobs found")
-        return
-
-    # 4. Fetch logs for each failed job
-    logs = {}
-    for job in failed_jobs:
-        logs[job.name] = fetch_job_logs(job.id)
-
-    # 5. Prepare context for agent
-    context = format_failure_context(failed_jobs, logs)
-
-    # 6. Launch debugger agent
-    launch_agent(
-        type="debugger",
-        task=f"Analyze CI failures and suggest fixes\n\n{context}"
-    )
 ```
 
 ## Output Format
@@ -277,7 +228,7 @@ Suggestions:
 ## Dependencies
 
 - `projctl` with pipeline support
-- GitLab or GitHub API access
+- GitLab API access (via `glab`)
 - `git` command available
 - Agent framework (Task tool)
 
