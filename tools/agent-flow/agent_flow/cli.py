@@ -11,12 +11,13 @@ def main(argv: list[str] | None = None) -> int:
         prog="agent-flow",
         description="Run a neutral three-provider review or one external-agent backend.",
         epilog=(
-            "Neutral: agent-flow review <request> | agent-flow status <issue-folder>. "
+            "Neutral: agent-flow review <request> | agent-flow status <issue-folder> | "
+            "agent-flow check <request>. "
             "Backend: agent-flow codex|claude|kimi <command>."
         ),
     )
     parser.add_argument(
-        "backend", choices=("codex", "kimi", "claude"), metavar="backend|review|status"
+        "backend", choices=("codex", "kimi", "claude"), metavar="backend|review|status|check"
     )
     arguments = list(sys.argv[1:] if argv is None else argv)
     if not arguments:
@@ -33,6 +34,10 @@ def main(argv: list[str] | None = None) -> int:
         from .status import status_main
 
         return status_main(arguments[1:])
+    if arguments[0] == "check":
+        from .check import check_main
+
+        return check_main(arguments[1:])
     backend = arguments.pop(0)
     parser.parse_args([backend])
     if backend == "codex":

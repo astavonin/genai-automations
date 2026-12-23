@@ -1,8 +1,8 @@
 """Codex's launch and cleanup contract — the two guarantees Kimi and Claude already hold.
 
-`tests/test_process_cleanup.py` parametrizes real descendant-survival cases over
-`["kimi", "claude"]` and never over Codex, and the asymmetry it hides is in the launch itself:
-`backends/codex/runner.py` omits `start_new_session=True`, so its child is not a process-group
+`tests/test_process_cleanup.py` drives this file's fake `codex` through every response outcome;
+this file holds the launch and deadline guarantees. The launch defect was that
+`backends/codex/runner.py` omitted `start_new_session=True`, so its child is not a process-group
 leader, and its failure path calls `process.kill()`, which reaps that child alone. A Codex run
 spawns tool subprocesses; those sit in codex-flow's own process group and outlive the cleanup.
 
@@ -88,6 +88,14 @@ if "codex-escaped-pipe-test" in prompt:
     )
     sys.exit(0)
 
+if "descendant-nonzero" in prompt:
+    sys.exit(2)
+
+if "descendant-malformed" in prompt:
+    out = sys.argv[sys.argv.index("--output-last-message") + 1]
+    Path(out).write_text("not json", encoding="utf-8")
+    sys.exit(0)
+
 out = sys.argv[sys.argv.index("--output-last-message") + 1]
 Path(out).write_text(
     json.dumps(
@@ -102,7 +110,8 @@ Path(out).write_text(
     ),
     encoding="utf-8",
 )
-time.sleep(4)
+if "descendant-success" not in prompt:
+    time.sleep(4)
 """
 
 

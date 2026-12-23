@@ -94,8 +94,10 @@ This settles the pass for *this review*, not for the spec's subject matter. A fa
 `Repository:` stays the planning repo the template pins it to, so the paths the criteria are graded against travel in `## Context` as a `Review bundle` locator. `agent_flow/evidence.py` → `prepare_review_evidence()` refuses a `## Context` naming `Article` or `Companion code repo` as a field, whatever the value — the same refusal `article-review/CODEX-REQUEST-TEMPLATE.md` works around. Concatenate `spec.md` and, when one is in scope, the companion repo's cited source excerpts into `<issue-folder>/spec-review-bundle.md`, and reference that one file:
 
 ```
-**Review bundle:** <issue-folder>/spec-review-bundle.md
+**Review bundle:** `<issue-folder>/spec-review-bundle.md` · **lines: `<N>`**
 ```
+
+`<N>` is the bundle's line count; the path stays backtick-quoted, the shape `REVIEW-REQUEST-TEMPLATE.md` → `## Context` prescribes.
 
 Codex is the only one of the three provider slots whose instructions are a document rather than a prompt, so the path the other two receive at launch reaches it only through this bundle.
 

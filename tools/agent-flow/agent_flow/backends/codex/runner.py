@@ -303,13 +303,12 @@ def _invoke_codex(
                     f"before re-running, which starts from the current tree"
                 ) from error
             writer.join(timeout=1)
-        except BaseException:
-            raise
+            # Evaluated inside the guard so a failed run reaches `finally` with its own error
+            # live, and a reap failure is then reported beside that error rather than in its place.
+            return _read_codex_response(return_code, diagnostics, output_path)
         finally:
-            # Every outcome, not only the failures: a zero exit followed by a valid response
-            # used to return with no cleanup at all, so a Codex tool subprocess outlived a run
-            # codex-flow had already reported as successful. Kimi and Claude both reap in
-            # `finally` for this reason.
+            # Every outcome, not only the failures: Codex exiting on its own says nothing about
+            # the tool subprocesses it left in its group. Kimi and Claude reap here too.
             record = _terminate(
                 process,
                 shutdown_grace,
@@ -317,20 +316,25 @@ def _invoke_codex(
             )
             if record:
                 reporter.emit("codex_activity", "running", record, activity="cleanup")
-        if return_code != 0:
-            details = diagnostics.details()
-            suffix = f": {details}" if details else ""
-            raise WorkflowViolationError(f"codex exec failed with exit code {return_code}{suffix}")
 
-        if not output_path.exists():
-            raise WorkflowViolationError("codex exec completed without producing a final response.")
-        try:
-            parsed = json.loads(output_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as err:
-            raise WorkflowViolationError("codex exec returned invalid JSON output.") from err
-        if not isinstance(parsed, dict):
-            raise WorkflowViolationError("codex exec returned a non-object JSON response.")
-        return cast(dict[Any, Any], parsed)
+
+def _read_codex_response(
+    return_code: int, diagnostics: "CodexDiagnostics", output_path: Path
+) -> dict[Any, Any]:
+    """Turn a finished `codex exec` into its parsed final response, or the error naming why not."""
+    if return_code != 0:
+        details = diagnostics.details()
+        suffix = f": {details}" if details else ""
+        raise WorkflowViolationError(f"codex exec failed with exit code {return_code}{suffix}")
+    if not output_path.exists():
+        raise WorkflowViolationError("codex exec completed without producing a final response.")
+    try:
+        parsed = json.loads(output_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as err:
+        raise WorkflowViolationError("codex exec returned invalid JSON output.") from err
+    if not isinstance(parsed, dict):
+        raise WorkflowViolationError("codex exec returned a non-object JSON response.")
+    return cast(dict[Any, Any], parsed)
 
 
 def _write_codex_stdin(stdin: Any, prompt: str) -> None:
@@ -444,13 +448,12 @@ def _deadline_bounded_lines(stdout: Any, deadline: float | None, idle_timeout: f
 
 
 def _terminate(process: subprocess.Popen, grace: float, primary_failed: bool = False) -> str:
-    """Reap the group once and return cleanup's own record of what it did.
+    """Reap the group on every outcome and return cleanup's own record of what it did.
 
-    Idempotent by `process.poll()`: `finally` runs after the timeout path has already
-    terminated, and signalling a reaped group twice would race the first call's wait.
+    Runs even when the leader has already exited: its tool subprocesses can outlive it. A reap
+    that raises fails a run that otherwise succeeded, and is only reported beside the error of
+    a run that had already failed (`primary_failed`).
     """
-    if process.poll() is not None and not primary_failed:
-        return ""
     try:
         return terminate_process_group(process, grace)
     except Exception as cleanup_error:

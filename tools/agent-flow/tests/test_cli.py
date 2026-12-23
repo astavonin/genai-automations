@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from agent_flow import check
+from agent_flow import cli as generic_cli
 from codex_flow import cli, runner
 from codex_flow.progress import ProgressConfig
 
@@ -108,3 +110,36 @@ pytest
     assert not output.exists(), "no output file may be written for a rejected request"
     assert "Observed-Failure Ledger" in captured.err, "stderr must say why it was rejected"
     assert captured.out == "", "stdout carries the output path on success only"
+
+
+def test_agent_flow_routes_check_to_the_check_subcommand(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[str]] = []
+
+    def fake_check_main(argv: list[str]) -> int:
+        seen.append(argv)
+        return 0
+
+    monkeypatch.setattr(check, "check_main", fake_check_main)
+
+    assert generic_cli.main(["check", "/abs/review-request.md"]) == 0
+    assert seen == [["/abs/review-request.md"]]
+
+
+def test_agent_flow_help_names_the_check_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
+    assert generic_cli.main(["--help"]) == 0
+
+    help_text = capsys.readouterr().out
+    assert "agent-flow check <request>" in help_text
+    assert "backend|review|status|check" in help_text
+
+
+def test_agent_flow_check_without_a_request_is_an_argument_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        generic_cli.main(["check"])
+
+    captured = capsys.readouterr()
+    assert exc.value.code == 2
+    assert captured.out == ""
+    assert "usage: agent-flow check" in captured.err

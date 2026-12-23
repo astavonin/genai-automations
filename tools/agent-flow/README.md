@@ -3,7 +3,7 @@
 `agent-flow` runs external-agent implementation and review workflows from shared Markdown requests.
 It publishes three commands:
 
-- `agent-flow review ...` and `agent-flow status ...` (neutral three-provider runs)
+- `agent-flow review ...`, `agent-flow status ...` and `agent-flow check ...` (neutral three-provider runs and their preflight)
 - `agent-flow codex|claude implement|review ...` or `agent-flow kimi review ...`
 - `codex-flow implement|review ...` (the unchanged compatibility interface)
 - `kimi-flow review|login ...`
@@ -24,6 +24,16 @@ The command creates one fresh UUID run under `<issue-folder>/round-reviews/`, st
 Each run retains its request, prompt, frozen inventory, raw slot JSON, progress and `run.json`; Kimi's `authoritative-prompt.md`, `agent.md` and copied `skills/` are retained provider scaffolding. Raw slots stay outside the provider-visible run until all providers stop, then move into `slots/` for diagnosis. Providers are instructed not to read other provider outputs or other runs. A complete run publishes `review.md` beside those records.
 
 `agent-flow status <issue-folder>` imports no provider backend. Valid runs are ordered by `created_at`; an unreadable candidate produces a blocked projection rather than exposing an older complete run. Status validates the run schema and verifies freeze, per-slot and artifact digests before reporting phase, provider slots, execution verdict, blockers, next action and artifact path.
+
+`agent-flow check <request>` imports no provider backend either. It runs a review request through the checks the Kimi and Claude slots run on a request at launch — `parse_review_request()`, `ensure_repository()`, then `prepare_review_evidence()` against a temporary directory removed on every outcome — so a request any provider would reject fails before any slot starts. It takes no lease, derives no output path, emits no progress and writes nothing under the repository; it does not run Kimi's environment check. The Claude review hard gate runs it before the launch message and chained with `&&` before each provider invocation.
+
+| Outcome | stdout | stderr | Exit |
+|---|---|---|---|
+| every check passes | `PASS requirements=<n> constraints=<n> focus=<n> evidence=<semantics>` | empty | 0 |
+| a check raises | empty | `agent-flow: <message>`, the message the backends raise at launch | 1 |
+| argument error | empty | argparse usage | 2 |
+
+`<semantics>` is the `semantics` value of the staged evidence manifest, such as `design-only` or `review bundle plus optional design`; it ends the line because it contains spaces. The first defect ends the run.
 
 The execution verdict is `REJECTED`, `CHANGES REQUESTED` or `COMPLETE`; any non-`APPROVE` provider status prevents `COMPLETE`, and the verdict is evidence for Kimi's findings quorum, never approval. Missing evidence, provider failure, evidence mutation or any live-tree change outside the active run blocks publication. The neutral inventory hashes regular files and classifies directories, symlinks and special files, excluding only `.git` and the active run. Working-tree Git evidence excludes `round-reviews` so current and historical runs cannot be re-staged. This initial slice has no resume, stop, automatic retry or reclamation: correct the recorded cause and create a fresh run. Complete and blocked run evidence is retained, and `round-reviews/` is Git-ignored so bulk operations cannot commit retained repository snapshots.
 

@@ -1,4 +1,4 @@
-"""Real process-group descendant cleanup for Kimi and Claude."""
+"""Real process-group descendant cleanup across the provider backends."""
 
 from __future__ import annotations
 
@@ -8,11 +8,13 @@ import os
 import subprocess
 import signal
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 from agent_flow.backends.claude.runner import ClaudeBackend, run_review as run_claude_review
+from agent_flow.backends.codex.runner import CodexBackend, run_review as run_codex_review
 from agent_flow.backends.kimi.runner import KimiBackend, run_review as run_kimi_review
 from agent_flow.exceptions import WorkflowViolationError
 from agent_flow.invocation import PreparedInvocation
@@ -20,6 +22,7 @@ from agent_flow.markdown_parser import parse_review_request
 from agent_flow.processes import group_exists
 from agent_flow.progress import ProgressConfig, ProgressReporter
 from test_claude_flow import _install_fake_claude, _review_request as claude_request
+from test_codex_process_cleanup import _install_fake_codex, _write_request as codex_request
 from test_kimi_flow import _install_fake_kimi, _review_request as kimi_request
 
 pytestmark = pytest.mark.integration
@@ -30,6 +33,20 @@ def _assert_group_ends(process_group: int) -> None:
     while group_exists(process_group) and time.monotonic() < deadline:
         time.sleep(0.02)
     assert not group_exists(process_group)
+
+
+@pytest.fixture
+def stubbed_reap_groups() -> Iterator[Callable[[Path], None]]:
+    """SIGKILL the fake Codex group a stubbed reap left behind, so it does not outlive the test."""
+    records: list[Path] = []
+    yield records.append
+    for record in records:
+        pgid = json.loads(record.read_text(encoding="utf-8"))["pgid"]
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        _assert_group_ends(pgid)
 
 
 def _kimi_case(
@@ -45,7 +62,7 @@ def _kimi_case(
     reporter = ProgressReporter(
         "review", prepared.repository, ProgressConfig(namespace="kimi-flow")
     )
-    return backend, prepared, reporter, home
+    return backend, prepared, reporter, home / "descendant.json"
 
 
 def _claude_case(
@@ -61,7 +78,20 @@ def _claude_case(
     reporter = ProgressReporter(
         "review", prepared.repository, ProgressConfig(namespace="claude-flow")
     )
-    return backend, prepared, reporter, home
+    return backend, prepared, reporter, home / "descendant.json"
+
+
+def _codex_case(
+    tmp_path: Path, outcome: str, monkeypatch: pytest.MonkeyPatch
+) -> tuple[CodexBackend, PreparedInvocation, ProgressReporter, Path]:
+    record = _install_fake_codex(tmp_path, monkeypatch)
+    request = codex_request(tmp_path, f"descendant-{outcome}")
+    backend = CodexBackend(shutdown_grace=0.05)
+    prepared = backend.prepare_review(parse_review_request(request))
+    reporter = ProgressReporter(
+        "review", prepared.repository, ProgressConfig(namespace="codex-flow")
+    )
+    return backend, prepared, reporter, record
 
 
 @pytest.mark.parametrize("backend_name", ["kimi", "claude"])
@@ -89,22 +119,24 @@ def test_timeout_kills_sigterm_resistant_descendant(
     _assert_group_ends(record["pgid"])
 
 
-@pytest.mark.parametrize("backend_name", ["kimi", "claude"])
+_RESPONSE_OUTCOME_CASES = {"kimi": _kimi_case, "claude": _claude_case, "codex": _codex_case}
+
+
+@pytest.mark.parametrize("backend_name", ["kimi", "claude", "codex"])
 @pytest.mark.parametrize("outcome", ["success", "nonzero", "malformed"])
 def test_group_cleanup_covers_every_response_outcome(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: str, outcome: str
 ) -> None:
-    if backend_name == "kimi":
-        backend, prepared, reporter, home = _kimi_case(tmp_path, outcome, monkeypatch)
-    else:
-        backend, prepared, reporter, home = _claude_case(tmp_path, outcome, monkeypatch)
+    """The provider exits on its own and leaves a SIGTERM-ignoring child in its group."""
+    case = _RESPONSE_OUTCOME_CASES[backend_name]
+    backend, prepared, reporter, descendant = case(tmp_path, outcome, monkeypatch)
     with prepared:
         if outcome == "success":
             assert backend.invoke(prepared, reporter)["final_status"] == "APPROVE"
         else:
             with pytest.raises(WorkflowViolationError):
                 backend.invoke(prepared, reporter)
-    record = json.loads((home / "descendant.json").read_text(encoding="utf-8"))
+    record = json.loads(descendant.read_text(encoding="utf-8"))
     _assert_group_ends(record["pgid"])
 
 
@@ -113,6 +145,7 @@ def _review_case(
     monkeypatch: pytest.MonkeyPatch,
     backend_name: str,
     failure: bool,
+    track_codex_group: Callable[[Path], None],
 ):
     stream = io.StringIO()
     config = ProgressConfig(mode="json", stream=stream, namespace=f"{backend_name}-flow")
@@ -127,6 +160,14 @@ def _review_case(
             lambda *_args: (_ for _ in ()).throw(OSError("reap failed")),
         )
         return request, config, stream, run_kimi_review
+    if backend_name == "codex":
+        track_codex_group(_install_fake_codex(tmp_path, monkeypatch))
+        request = codex_request(tmp_path, "descendant-nonzero" if failure else "descendant-success")
+        monkeypatch.setattr(
+            "agent_flow.backends.codex.runner.terminate_process_group",
+            lambda *_args: (_ for _ in ()).throw(OSError("reap failed")),
+        )
+        return request, config, stream, run_codex_review
     _install_fake_claude(tmp_path, monkeypatch)
     request = claude_request(tmp_path)
     if failure:
@@ -141,11 +182,16 @@ def _review_case(
     return request, config, stream, run_claude_review
 
 
-@pytest.mark.parametrize("backend_name", ["kimi", "claude"])
+@pytest.mark.parametrize("backend_name", ["kimi", "claude", "codex"])
 def test_cleanup_failure_fails_otherwise_successful_workflow(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stubbed_reap_groups: Callable[[Path], None],
+    backend_name: str,
 ) -> None:
-    request, config, stream, run = _review_case(tmp_path, monkeypatch, backend_name, False)
+    request, config, stream, run = _review_case(
+        tmp_path, monkeypatch, backend_name, False, stubbed_reap_groups
+    )
 
     with pytest.raises(WorkflowViolationError, match="process cleanup failed: reap failed"):
         run(request, config)
@@ -156,14 +202,17 @@ def test_cleanup_failure_fails_otherwise_successful_workflow(
     assert all(event["phase"] != "workflow_complete" for event in events)
 
 
-@pytest.mark.parametrize("backend_name", ["kimi", "claude"])
+@pytest.mark.parametrize("backend_name", ["kimi", "claude", "codex"])
 def test_cleanup_failure_does_not_mask_primary_workflow_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    stubbed_reap_groups: Callable[[Path], None],
     backend_name: str,
 ) -> None:
-    request, config, stream, run = _review_case(tmp_path, monkeypatch, backend_name, True)
+    request, config, stream, run = _review_case(
+        tmp_path, monkeypatch, backend_name, True, stubbed_reap_groups
+    )
     primary = "invalid JSON output" if backend_name == "kimi" else "exit code 2"
 
     with pytest.raises(WorkflowViolationError, match=primary):
@@ -173,6 +222,32 @@ def test_cleanup_failure_does_not_mask_primary_workflow_failure(
     events = [json.loads(line) for line in stream.getvalue().splitlines()]
     assert events[-1]["phase"] == "workflow_failed"
     assert all(event["phase"] != "workflow_complete" for event in events)
+
+
+def test_codex_group_still_present_record_publishes_review_and_reports_cleanup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stubbed_reap_groups: Callable[[Path], None]
+) -> None:
+    """An incomplete reap is reported, not fatal: the review the run produced still stands."""
+    stubbed_reap_groups(_install_fake_codex(tmp_path, monkeypatch))
+    request = codex_request(tmp_path, "descendant-success")
+    still_present = "cleanup sent SIGTERM+SIGKILL to group 4242; group still present"
+    monkeypatch.setattr(
+        "agent_flow.backends.codex.runner.terminate_process_group",
+        lambda *_args: still_present,
+    )
+    stream = io.StringIO()
+
+    output = run_codex_review(
+        request, ProgressConfig(mode="json", stream=stream, namespace="codex-flow")
+    )
+
+    assert output.exists()
+    events = [json.loads(line) for line in stream.getvalue().splitlines()]
+    cleanup = [event for event in events if event.get("activity") == "cleanup"]
+    assert [(event["phase"], event["message"]) for event in cleanup] == [
+        ("codex_activity", still_present)
+    ]
+    assert events[-1]["phase"] == "workflow_complete"
 
 
 def test_final_process_reap_wait_has_a_deadline(monkeypatch: pytest.MonkeyPatch) -> None:

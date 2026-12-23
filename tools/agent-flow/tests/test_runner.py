@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import io
+import signal
 import subprocess
 from pathlib import Path
 from typing import Callable
@@ -65,20 +66,35 @@ class _FakeProcess(_ReapableProcess):
         self._return_code = return_code
 
 
-@pytest.fixture
-def reaped_groups(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
-    """Record every signal the real cleanup sends, instead of a fake's own kill flag."""
-    sent: list[tuple[int, int]] = []
+class _GroupSignalRecorder:
+    """Stands in for `os.killpg`, so a fake's fixed pid never reaches a real process group."""
 
-    def record(group: int, signal_number: int) -> None:
-        sent.append((group, signal_number))
+    def __init__(self) -> None:
+        self.sent: list[tuple[int, int]] = []
 
-    monkeypatch.setattr("agent_flow.processes.os.killpg", record)
+    def __call__(self, group: int, signal_number: int) -> None:
+        self.sent.append((group, signal_number))
+
+
+def _route_group_signals(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    """Install the group-signal recorder once per test and return what it has recorded."""
+    import agent_flow.processes as processes
+
+    if isinstance(processes.os.killpg, _GroupSignalRecorder):
+        return processes.os.killpg.sent
+    recorder = _GroupSignalRecorder()
+    monkeypatch.setattr("agent_flow.processes.os.killpg", recorder)
     monkeypatch.setattr("agent_flow.processes.group_exists", lambda _group: False)
     # The fake's pid is its own group id, which is what start_new_session=True makes true of a
     # real child; without this the precondition check short-circuits before any signal.
     monkeypatch.setattr("agent_flow.processes.os.getpgid", lambda pid: pid)
-    return sent
+    return recorder.sent
+
+
+@pytest.fixture
+def reaped_groups(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    """Record every signal the real cleanup sends, instead of a fake's own kill flag."""
+    return _route_group_signals(monkeypatch)
 
 
 def _install_fake_popen(
@@ -87,7 +103,12 @@ def _install_fake_popen(
     stdout_text: str = "",
     return_code: int = 0,
 ) -> list[_FakeProcess]:
-    """Replace `codex exec` with a scripted process; returns the list of spawned fakes."""
+    """Replace `codex exec` with a scripted process; returns the list of spawned fakes.
+
+    Every outcome reaps the fake's group, and every fake shares one pid, so group signals are
+    always routed to the recorder rather than to whatever real group holds that pid.
+    """
+    _route_group_signals(monkeypatch)
     spawned: list[_FakeProcess] = []
 
     def fake_popen(
@@ -217,6 +238,23 @@ def _write_implementation_response(command: list[str]) -> None:
     )
 
 
+def _write_review_response(command: list[str]) -> None:
+    output_index = command.index("--output-last-message") + 1
+    Path(command[output_index]).write_text(
+        json.dumps(
+            {
+                "final_status": "APPROVE",
+                "summary": "No correctness issues found.",
+                "findings": [],
+                "requirement_coverage": [],
+                "verification_gaps": [],
+                "recommendation": "Approve.",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
 def _make_implementation_repo(tmp_path: Path) -> Path:
     """Create the implementation fixture repo; returns the request path."""
     repository = tmp_path / "repo"
@@ -295,6 +333,29 @@ def test_run_implementation_reports_codex_error_message_when_codex_fails(
 
     assert capacity_error in str(excinfo.value)
     assert "codex-flow: Implementation workflow failed" in stream.getvalue()
+
+
+def test_cleanup_failure_fails_otherwise_successful_implementation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reap that raises after a valid response fails the run and publishes nothing."""
+    from agent_flow.markdown_parser import parse_implementation_request
+
+    request = _make_implementation_repo(tmp_path)
+    _install_fake_popen(monkeypatch, _write_implementation_response)
+    monkeypatch.setattr(
+        "agent_flow.backends.codex.runner.terminate_process_group",
+        lambda *_args: (_ for _ in ()).throw(OSError("reap failed")),
+    )
+    stream = io.StringIO()
+
+    with pytest.raises(WorkflowViolationError, match="codex process cleanup failed: reap failed"):
+        run_implementation(request, ProgressConfig(mode="json", log_enabled=False, stream=stream))
+
+    assert not parse_implementation_request(request).output_path.exists()
+    events = [json.loads(line) for line in stream.getvalue().splitlines()]
+    assert events[-1]["phase"] == "workflow_failed"
+    assert all(event["phase"] != "workflow_complete" for event in events)
 
 
 def test_run_review_uses_read_only_and_only_writes_output(
@@ -1190,6 +1251,47 @@ def test_run_review_reaps_codex_when_it_exposes_no_streams(
         reaped_groups and reaped_groups[0][0] == spawned[0].pid
     ), "cleanup signalled no process group — a Codex tool subprocess would outlive the run"
     assert not stale.exists()
+
+
+def test_run_review_reaps_codex_group_after_a_successful_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reaped_groups: list[tuple[int, int]]
+) -> None:
+    """A Codex that exits 0 on its own can still leave tool subprocesses in its group."""
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    request = tmp_path / "review.md"
+    _write_review_request(request, repository)
+    processes = _install_fake_popen(monkeypatch, _write_review_response)
+
+    output = run_review(request)
+
+    assert output.exists()
+    assert reaped_groups == [(processes[0].pid, signal.SIGTERM)], (
+        "a successful Codex run sent no SIGTERM to its process group — a Codex tool "
+        "subprocess outlives the review"
+    )
+
+
+def test_fake_codex_launch_routes_group_signals_to_the_recorder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every fake shares one pid, so an unrouted reap would signal whatever real group holds it."""
+    import os
+
+    import agent_flow.processes as processes
+
+    real_killpg = os.killpg
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    request = tmp_path / "review.md"
+    _write_review_request(request, repository)
+
+    spawned = _install_fake_popen(monkeypatch, _write_review_response)
+    run_review(request)
+
+    assert processes.os.killpg is not real_killpg
+    assert processes.group_exists(spawned[0].pid) is False
+    assert _route_group_signals(monkeypatch) == [(spawned[0].pid, signal.SIGTERM)]
 
 
 def test_run_review_counts_an_embedded_line_break_against_the_line_budget(

@@ -24,17 +24,23 @@ codex-flow review --help 2>&1 | grep -qE '^\s+--output\b' && echo "UNEXPECTED: c
 command -v kimi-flow >/dev/null || echo "BLOCKER: kimi-flow not on PATH"
 ```
 
-**Parse the request before either path-resolving slot sees it, and chain the check to the launch with `&&` rather than running it as a separate step.** The parser surfaces one violation per run, so an unchained check costs a round-trip per rule; chained, a malformed request cannot reach a provider at all and the habit needs no discipline to hold. The Codex and Kimi slots read one request document, so one parse covers both:
+**Run `agent-flow check` twice: once on its own before the launch message, and again chained with `&&` to each provider invocation.** It runs the request through the parser, the repository check and the evidence resolver `kimi-flow` and `claude-flow` run at launch, and exits 1 with one `agent-flow:` message naming the defect.
+
+First, as its own call before composing the launch message — the executable form of the protocol's §2 "Preflight the request's evidence before launching anything":
 
 ```bash
-python3 -c "
-import sys; sys.path.insert(0,'$HOME/projects/genai-automations/tools/agent-flow')
-from pathlib import Path
-from agent_flow.markdown_parser import parse_review_request
-r = parse_review_request(Path('<abs-path-to-request>'))
-print(f'PASS requirements={len(r.requirements)} constraints={len(r.constraints)} focus={len(r.review_focus)}')
-" && <the provider invocation>
+agent-flow check '<abs-path-to-request>'
 ```
+
+No launch message goes out until this run exits 0, and an edit to the request after a passing run needs a fresh one. This run is what holds back the Claude slot: its Agent call goes out in the same message as the two Bash calls, so a check chained only to them would leave Claude running alone.
+
+Then the `codex-flow` and `kimi-flow` Bash calls each take this form, so each provider reads only a request that has just passed:
+
+```bash
+agent-flow check '<abs-path-to-request>' && <the provider invocation>
+```
+
+The check covers request defects for both slots; `kimi-flow` still runs Kimi's environment check at its own launch. A machine without the subcommand exits 2 (or 127 without `agent-flow`), so the gate fails closed until `make install` runs.
 
 **Read the printed counts, not just `PASS`.** A rejected request is the loud failure; an under-collected one is the quiet one — a section can parse to fewer items than it visibly contains, and the providers then grade against a requirement list shorter than the one you wrote. Compare each count against the document before launching.
 
