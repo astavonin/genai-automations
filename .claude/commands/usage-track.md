@@ -11,7 +11,7 @@ This is a project-local, temporary command. It exists only while that section is
 
 ## Arguments
 
-`$ARGUMENTS` is the `/usage` panel, pasted. The panel is a TUI surface with no machine-readable form, so it cannot be collected — if it is absent, the entry is written from `ccusage` alone and says so. The user runs `/usage`, presses `d` for the day view, and pastes the "What's contributing to your usage?" block.
+None. The `/usage` panel is captured by the command itself (step 3).
 
 ## Procedure
 
@@ -34,14 +34,20 @@ It prints the entry as Markdown with two placeholders: the panel-shares line and
 
 `ccusage` runs through `npx` and is not installed. The first invocation of a session downloads it; allow up to ten minutes.
 
-**3. Fill the panel shares.** With `$ARGUMENTS` present, replace the placeholder line with a table of the contributor hints and their percentages, carrying forward the previous entry's column so the movement is visible:
+**3. Fill the panel shares.** Capture the panel:
+
+```bash
+claude -p "/usage detailed"
+```
+
+Use the `Last 24h` block (contributor hints, top skills, top subagents). Ignore `Last 7d`. If the command fails or prints no such block, treat the panel as absent. With the panel captured, replace the placeholder line with a table of the contributor hints and their percentages, carrying forward the previous entry's column so the movement is visible:
 
 | Contributor hint | <previous entry date> | <this entry date> |
 |---|---:|---:|
 
 Mark a hint that left the panel entirely as `absent` and one that is new as `—` in the older column; a hint leaving the list is a stronger signal than one shrinking. Record the panel's subagent and skill shares below the table as a plain sentence. Both panels are marked "approximate · shares overlap" over a rolling 24h, so always state that two readings cover different workloads and are not a controlled comparison.
 
-With `$ARGUMENTS` absent, delete the placeholder line and write instead, as plain italic text: _No `/usage` panel was captured for this entry._
+With the panel absent, delete the placeholder line and write instead, as plain italic text: _No `/usage` panel was captured for this entry._
 
 **4. Write the Reading.** Replace the closing placeholder with one paragraph: what moved, what held, and what would confirm it. Judge movement by `cread/out` and by the largest single session, never by daily cost alone — cost tracks how much work the day contained, and the point of the log is to separate a cheaper day from a lighter one. Name the composition when it explains a share: a research-heavy day and a review-heavy day do not produce comparable subagent tables.
 

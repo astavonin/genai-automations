@@ -98,7 +98,7 @@ def main() -> None:
         sys.exit(f"no ccusage days at or after {window_start}")
 
     print(f"### Entry {today.isoformat()}\n")
-    print("_`/usage` panel shares: paste them in, they are not machine-readable._\n")
+    print("_`/usage` panel shares: captured by the /usage-track command via `claude -p /usage detailed`._\n")
 
     print("Claude models, this window. `cread/out` is cache-read tokens per output token — "
           "the context re-read tax, and the column that normalizes for how much work a day held.\n")
