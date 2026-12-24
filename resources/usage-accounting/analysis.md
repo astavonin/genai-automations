@@ -347,3 +347,50 @@ With Kimi priced, the three-provider split for the window is:
 | Total | $5,550.67 | |
 
 The evidence is one complete post-change day, 2026-12-17, with 12-18 partial and corroborating. Confirming the shift needs the ratio to hold near 150 across a full week of mixed work, including a review-heavy day, since review fan-out is where the 90-day table puts most subagent weight.
+
+### Entry 2026-12-21
+
+`/usage` contributor shares, against the 2026-12-18 reading above. Both panels are marked "approximate · shares overlap" over a rolling 24h, so the two readings cover different workloads and are not a controlled before/after.
+
+| Contributor hint | 2026-12-18 | 2026-12-21 |
+|---|---:|---:|
+| Start fresh when you switch tasks · run `/clear` | 69% | 71% |
+| Save max effort for hard tasks | 55% | 64% |
+| Check which model `architecture-research-planner` subagents use | 36% (research subagents) | 37% |
+| Run fewer sessions at once · up to 5 at once | 11% | 22% |
+| Trim `~/projects/projctl/CLAUDE.md` · 9k tokens per request | 11% | absent |
+
+Same-day subagent shares from the panel: `architecture-research-planner` 37%, `research` 23%, `reviewer` 8%, `implement` 5%, `review-design` 2%, `review-code` 2%, `verify-docs` 2%, `ticket` 2%. Skills: `/review-design` 2%, `/review-code` 1%, `/ticket` 1%, `/research` 1%, `/verify` 1%. The hint wording changed from "research subagents" to the named `architecture-research-planner`, so that row is a relabel and not a new contributor.
+
+Claude models, this window. `cread/out` is cache-read tokens per output token — the context re-read tax, and the column that normalizes for how much work a day held.
+
+| Day | Output | Cache-write | Cache-read | Equivalent | cread/out |
+|---|---:|---:|---:|---:|---:|
+| 12-19 | 0.17M | 1.2M | 14M | $10.98 | 83 |
+| 12-21 | 2.84M | 14.4M | 418M | $189.16 | 147 |
+
+Full `cread/out` trend since 2026-12-01: 12-01 220, 12-02 284, 12-03 271, 12-04 269, 12-07 270, 12-08 356, 12-09 320, 12-10 256, 12-11 333, 12-14 313, 12-15 306, 12-16 157, 12-17 146, 12-18 140, 12-19 83, 12-21 147.
+
+Kimi, priced by hand over this window: **$3.93** against the $0 `ccusage` reports.
+
+| Day | Input | Output | Cache read | Equivalent |
+|---|---:|---:|---:|---:|
+| 12-19 | 0.08M | 0.01M | 0M | $0.27 |
+| 12-21 | 0.96M | 0.11M | 3M | $3.66 |
+
+Provider split, this window:
+
+| Provider | Equivalent | Share |
+|---|---:|---:|
+| Claude | $200.13 | 95.0% |
+| Codex | $6.63 | 3.1% |
+| Kimi | $3.93 | 1.9% |
+| Total | $210.69 | |
+
+Session concentration, bucketed by last activity:
+
+| Day | Sessions | Total | Largest single session | Median cread/out |
+|---|---:|---:|---:|---:|
+| 12-21 | 24 | $200 | $42 | 132 |
+
+_Reading:_ 2026-12-21 is a full-size day, not a light one: 2.84M output tokens against the 2.156M pre-change mean, with `cread/out` at 147 — level with 12-17 (146) and 12-18 (140), and roughly half the 220–356 band before the change. The day's equivalent work is $189.16 at $66.60 per million output tokens, in line with 12-17's $71.59, and the largest of 24 sessions is $42, so no single session dominates its own re-reads. That is the second full day at the new ratio and the first at full volume, which supports the shift holding. 12-19 (83) is a 0.17M-token day and says little. The panel is research-heavy (`architecture-research-planner` plus `research` are 60% of subagent shares) with `reviewer` at 8%, so the review-heavy day the previous entry asked for has still not occurred. The `projctl` CLAUDE.md hint dropping off the panel is unexplained by this data. Confirmation still needs a full week near 150 that includes a review-heavy day.
