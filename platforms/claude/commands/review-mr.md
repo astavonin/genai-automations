@@ -242,11 +242,9 @@ The command never posts automatically. Posting requires explicit user action.
 
 ### Step 7: Update Planning State and Push
 
-**If the MR being reviewed is linked to an active issue in `progress.md`** (look for the MR number in the Active section or `status.md`):
+**If an Active entry in `projctl planning status` carries an `mr:` line naming the MR being reviewed**, that entry's path is `<folder>`:
 
-Update `planning/progress.md` Active entry:
-- Append `- MR review written: <N> findings (Critical: N, High: N, Medium: N, Low: N)` — the **post-cut** counts, matching what the YAML now holds
-- Update `**Last Updated:**` to today's date.
+- `projctl planning record <folder> mr-review "<N> findings (Critical: N, High: N, Medium: N, Low: N)"` — the **post-cut** counts, matching what the YAML now holds, handled per `planning/SKILL.md` → `### Writer Calls`
 
 **Always** push planning to backup after writing the YAML:
 ```

@@ -39,13 +39,11 @@ planning/
 ### `progress.md` (Root Level)
 
 **Purpose:** Track current active work across all epics
-**Updated:** Daily/frequently
 **Format:** Concise, task-focused
 
 **Contains:**
 - Current active milestone/epic
 - What's in progress today
-- Blockers and dependencies
 - Next immediate steps (this week)
 - Last updated timestamp
 
@@ -56,7 +54,6 @@ planning/
 ### `<epic-slug>/overview.md`
 
 **Purpose:** High-level roadmap for the epic
-**Updated:** When milestones added/completed
 **Format:** Milestone list with context
 
 **Contains:**
@@ -74,13 +71,11 @@ planning/
 ### `milestone-XX-<name>/status.md`
 
 **Purpose:** Track milestone execution progress
-**Updated:** Weekly or when status changes
 **Format:** Task checklist
 
 **Contains:**
 - Milestone completion % (e.g., 70%)
 - Epic breakdown with status (open/closed counts)
-- Current blockers
 - Timeline status (on track / at risk / blocked)
 - Risk summary (high/medium/low)
 - Next actions (task checklist)
@@ -103,14 +98,9 @@ planning/
 - ⬜ Epic [&33](URL): Performance baselines (not started)
 - ⬜ Epic [&34](URL): Regression tests (not started)
 
-## Blockers
-
-- Epic [&32](URL) blocked: Profiling tools not available in CI
-
 ## Next Actions
 
 - [ ] Complete Epic [&31](URL): Issues [#145](URL), [#146](URL)
-- [ ] Resolve Epic [&32](URL) blocker: Install profiling tools
 - [ ] Start Epic [&33](URL): Define baseline metrics
 ```
 
@@ -173,35 +163,22 @@ mkdir -p planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/
 
 ### 3. Daily Work
 
-**Update `progress.md`:**
-- Mark tasks in progress
-- Note blockers
-- Update next steps
-- Timestamp changes
-- Run `projctl planning verify` — exit 0 or the file has stopped being readable by `projctl planning status`
+Each fact goes in as it happens: `projctl planning record <folder> <key> "<text>"` writes it into the folder's Active entry, keyed as `../SKILL.md` → "The Active section is machine-read" lists. The phase commands make these calls at each transition.
 
 ### 4. Milestone Progress
 
-**Update `milestone-XX-<name>/status.md`:**
-- When epic/issue completed
-- When blockers identified
-- Weekly status check
-- Risk changes
+`projctl planning record-status <folder> --phase "<phase>"` sets the Phase cell of the row keyed by the folder. The rest of `status.md` has no writer.
 
 ### 5. Milestone Completion
 
-**Actions:**
-1. Update milestone status.md (all issues marked merged ✅)
-2. Update goal overview.md (mark milestone ✅)
-3. Update progress.md (point to next milestone)
+`/complete` runs `projctl planning complete` once per work item: the keyed row takes `merged ✅`, and the item's line under `## Work items` in the goal `overview.md` is replaced.
+
+Every call in sections 3–5 is handled per `../SKILL.md` → `### Writer Calls`.
 
 ### 6. New Milestone
 
 **Actions:**
 1. Create `milestone-XX-<name>/` folder
-2. Create `status.md` from template
-3. Add to goal overview.md
-4. Update progress.md
 
 ---
 
@@ -223,10 +200,7 @@ mkdir -p planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/
 
 ### Progress Tracking
 
-**Update frequently:**
-- `progress.md` - daily or every work session
-- `status.md` - weekly or when status changes
-- `overview.md` - when milestones added/completed
+The phase commands write each record at its transition through the writers in `../SKILL.md` → `### Progress Updates`; nothing is written on a schedule.
 
 ---
 
@@ -243,16 +217,14 @@ mkdir -p planning/<epic-slug>/milestone-XX-<name>/issues/<NNN-name>/
 
 ## Active
 
-- `planning/video-streaming/milestone-05-streaming/issues/140-visionipc-client/` — design review ⚠️ CHANGES REQUESTED, 3 findings
+- `planning/video-streaming/milestone-05-streaming/issues/140-visionipc-client/` — design: complete — design.md written, awaiting review
+  - design review: ⚠️ CHANGES REQUESTED — 3 findings to fix
   - on-device: declined by user
-- `planning/video-streaming/milestone-05-streaming/issues/141-graceful-shutdown/` — implementing 🔨
-
-## Blockers
-
-- Epic [&32](URL) blocked: profiling tools not available in CI
+- `planning/video-streaming/milestone-05-streaming/issues/141-graceful-shutdown/` — implementation: complete — ready for /review-code
 
 ## Next
 
+- `planning/video-streaming/milestone-05-streaming/issues/140-visionipc-client/` — re-measure latency after the fix
 - [ ] Start [#142](URL): Multi-process support (Jan 16)
 - [ ] Start [#121](URL): Config parsing (Jan 16)
 ```
@@ -280,25 +252,6 @@ The milestone/epic headline and the per-issue `#N` links live in that milestone'
 - Validate configuration gracefully
 ```
 
-### Good Status Update
-
-```markdown
-## Status Update (Jan 14)
-
-**Completion:** 70% → 75% (+5%)
-
-**Completed This Week:**
-- ✅ [#140](URL): VisionIpcClient handling
-- ✅ [#141](URL): Graceful shutdown
-
-**In Progress:**
-- 🔶 [#142](URL): Multi-process support (50% done)
-
-**Next:**
-- [ ] Complete [#142](URL)
-- [ ] Start [#143](URL): Error handling
-```
-
 ---
 
 ## Anti-Patterns to Avoid
@@ -307,10 +260,6 @@ The milestone/epic headline and the per-issue `#N` links live in that milestone'
 - Too much detail upfront
 - Becomes outdated quickly
 - Focus on WHAT, not HOW
-
-❌ **Stale status files**
-- Not updating progress.md regularly
-- Letting status.md get out of sync
 
 ❌ **Too many epic files**
 - Creating epic files for simple work

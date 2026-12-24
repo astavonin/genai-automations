@@ -1,6 +1,6 @@
 ---
 name: planning
-description: Planning directory structure and progress tracking workflow. Use when organizing project work, creating planning files, or updating progress.md and status.md to follow the standard planning structure.
+description: Planning directory structure and progress tracking workflow. Use when organizing project work, creating planning files to follow the standard planning structure, or recording planning state through the projctl planning writers.
 allowed-tools: Glob, Grep, Read, Write, Edit
 compatibility: claude-code
 metadata:
@@ -41,12 +41,10 @@ planning/
 
 ### progress.md (Root Level)
 **Purpose:** Current active work tracking
-**Updated:** Daily/frequently
 
 **Contains:**
 - Current active milestone/epic
 - Tasks in progress
-- Blockers
 - Next immediate steps
 - Timestamp
 
@@ -65,9 +63,9 @@ The form, which the whole file must hold:
 
 ## Active
 
-- `planning/<goal>/milestone-XX/issues/<NNN-name>/` — <state, one line>
+- `planning/<goal>/milestone-XX/issues/<NNN-name>/` — design: complete — design.md written, awaiting review
   - on-device: run
-  - design review ✅ APPROVED — ready for implementation
+  - design review: ✅ APPROVED — ready for implementation
 
 ## Recently merged
 
@@ -78,13 +76,14 @@ The form, which the whole file must hold:
 - **Exactly one line reading `## Active`** — the heading takes no suffix. `## Active Work` and `## Active Goal: <x>` are not it.
 - **Every entry is `` - `planning/<path>` `` followed by text**, and the path resolves to a folder inside `planning/`. One entry per folder.
 - **Every other line in the section is indented under an entry**, or blank. A phase line, an `on-device:` line and a review verdict are indented continuation lines of their entry — never new top-level bullets.
+- **A line's key is the text before its first `: `** — one key per kind of fact, the same string every time: `on-device`, `verification`, `mr`, `mr-review`, `research`, `design`, `implementation`, and the review labels `design review`, `code review` and `fix review`. `projctl planning record` replaces the line carrying its key.
+- **A `## Next` bullet for work that has a folder is headed `` - `planning/<path>/` — ``** — a hyphen, a space, the folder in backticks with its trailing `/`, a space, an em dash and a space. `projctl planning complete` removes only bullets with that head; any other separator after the folder leaves the bullet unkeyed, and it stays.
 - **Nothing else lives between `## Active` and the next heading** — no `---` rule, no prose note, no table. An empty Active section is valid and is how "nothing in flight" is written; the note about why goes under another heading.
 
-Run `projctl planning verify` after any edit to `progress.md` or a `status.md`. It also checks that `design.md`, `design-review.md`, `code-review.md` and each `status.md` up the tree carry a `**Status:**` value in their first 20 lines (`**State:**` is not read), and that each `observed-failures.md` entry carries exactly one `**Status:**` of `open`, `covered`, `waived` or `out-of-scope`. Full rule list: `projctl/CLAUDE.md` → Planning Status.
+Every write to these records goes through a writer — `projctl planning record`, `record-status` or `complete` (see `### Writer Calls`) — which validates the whole tree before and after its write. The one hand edit left is `/complete`'s trim of `## Recently merged`, and `projctl planning verify` runs after it. `verify` also checks that `design.md`, `design-review.md`, `code-review.md` and each `status.md` up the tree carry a `**Status:**` value in their first 20 lines (`**State:**` is not read), and that each `observed-failures.md` entry carries exactly one `**Status:**` of `open`, `covered`, `waived` or `out-of-scope`. Full rule list: `projctl/CLAUDE.md` → Planning Status.
 
 ### overview.md
 **Purpose:** High-level roadmap for the epic
-**Updated:** When milestones added/completed
 
 **Contains:**
 - Goal description (2-3 sentences)
@@ -105,9 +104,11 @@ Run `projctl planning verify` after any edit to `progress.md` or a `status.md`. 
 
 **Style:** Scannable table; no backlog lists in progress.md
 
+**Key:** a status-table row names its work item in a cell reading exactly `` `planning/<path>/` ``, trailing `/` included. The writers set the Phase and Notes cells of that row only; a row without that cell is unkeyed, and the writers leave it unchanged and report it. A flat folder's own `status.md` carries a `**Status:**` line within its first 20 lines, which holds the phase, with an optional `**Notes:**` line directly below it; no writer creates that line.
+
 ### Canonical Phase Vocabulary
 
-Every command that updates the Phase column in `status.md` MUST use exactly these labels:
+Every `--phase` value passed to `projctl planning record-status` or `complete` MUST be exactly one of these labels:
 
 | Phase | Meaning | Set by |
 |-------|---------|--------|
@@ -122,7 +123,7 @@ Every command that updates the Phase column in `status.md` MUST use exactly thes
 | `merged ✅` | MR merged and closed | `/complete` |
 | `rejected ❌` | Review returned REJECTED — redesign required | `/review-design` or `/review-code` |
 
-Do not invent new phase labels. If a transition is not listed here, leave the Phase column unchanged and record the event in the Notes column only.
+Do not invent new phase labels. A transition not listed here passes `--notes` alone, which leaves the phase as it is.
 
 ### issues/<NNN-name>/
 **Purpose:** All artifacts for one issue in one place
@@ -171,9 +172,24 @@ Do not invent new phase labels. If a transition is not listed here, leave the Ph
 3. Design phase → `issues/<NNN-name>/design.md`
 
 ### Progress Updates
-- Active issue changes: Update `progress.md`
-- Issue phase changes: Update phase column in `status.md`
-- Then `projctl planning verify` — an edit that breaks the form costs every later reader the status report
+- A fact about in-flight work → `projctl planning record <folder> <key> "<text>"`, into its Active entry; a folder with no entry gets one
+- A phase or notes change → `projctl planning record-status <folder> --phase "<phase>" [--notes "<notes>"]`, into the nearest `status.md`
+- Finished work → `projctl planning complete <folder> "<text>" --phase "merged ✅" --notes "<notes>" --overview "<title>, merged ✅"`, run by `/complete` alone
+- A write no writer covers is not made
+
+`<folder>` is the path the site already resolved — the Active entry's path from `projctl planning status`, or its `issue_folder` input — never a folder looked up by number.
+
+### Writer Calls
+
+Every writer call quotes each value that holds a space and acts on the exit code (contract: `projctl/CLAUDE.md` → Planning Status):
+
+| Exit | What the writer did | The site |
+|---|---|---|
+| 0 | printed `written:`, `unchanged:` or `absent:` per record | continues, relaying each `absent:` line |
+| 1 | printed findings and wrote nothing | stops the step and reports the findings; a finding can sit in another folder's record, so the user fixes it and re-runs the step |
+| 2 | refused the input, a symlinked target or a concurrent change; stdout empty | stops the step and reports the call and its message; a `complete` message ending `rerun` names any file already replaced, and running the step again converges |
+
+An `absent:` line ending `no status.md from the folder up to planning/` or `<file> does not exist` means the folder's shape has no such record. Any other reason names an existing file the writer cannot address — no row keyed by the folder, a keyed row with no Phase or Notes cell, or no `**Status:**` line — and the site reports that record as left unchanged. A phase or notes value holding `|` or a line break exits 2.
 
 ## File Location Rules
 
@@ -223,11 +239,6 @@ Right:
 - 🔴 Bench board dead since 2026-10-12 (D-19) — blocked on UART cable. On-device verification runs on HIL.
 - 🔶 HIL: 0–2 boards online, selected dynamically; never address by serial. See `issues/<NNN-name>/analysis.md`.
 ```
-
-### Update Frequently
-- `progress.md` - daily or every work session
-- `status.md` - weekly or when status changes
-- `overview.md` - when milestones added/completed
 
 ## References
 

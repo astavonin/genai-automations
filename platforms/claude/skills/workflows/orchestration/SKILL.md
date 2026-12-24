@@ -106,6 +106,7 @@ For ALL managerial tasks related to GitLab/GitHub, use `projctl`:
 - Searching issues, epics, and milestones by text/state
 - Managing milestones: activate/close state, set due-date, assign issues to milestones
 - Synchronizing planning folders with Google Drive
+- Writing planning records: `projctl planning record`, `record-status` and `complete`, per `~/.claude/skills/workflows/planning/SKILL.md` → `### Progress Updates`
 - Multi-platform workflow automation
 
 ## Read `planning/` first, call the tracker second
@@ -118,7 +119,7 @@ What the local tree already holds, and what each answers:
 |---|---|
 | What am I working on, what phase is each thing in, what is it blocked on | `projctl planning status` — offline, resolves the shape on disk, and carries every `**Status:**` marker and open-failure count the files hold |
 | Same for work that is not in flight | `projctl planning status --all` |
-| Is the tree well-formed | `projctl planning verify` — run it after any write to `progress.md` or a `status.md` |
+| Is the tree well-formed | `projctl planning verify` — the writers validate their own writes, so it runs after `/complete`'s hand trim of `## Recently merged` |
 | What is epic &N about, who owns it, what is in scope | `planning/<epic-slug>/overview.md` — stated there as "doubles as a local epic cache" |
 | What was decided for issue N and why | that issue's folder: `analysis.md`, `design.md`, the review reports, the ledgers |
 | What a ticket was created from | `planning/<epic-slug>/milestone-XX-<name>/tickets/` |

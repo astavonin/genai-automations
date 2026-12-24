@@ -15,14 +15,14 @@ Push planning state to Google Drive backup after a durable artifact has been wri
 
 ## When to Use
 
-> **Superseded for most commands.** Use `planning-checkpoint` (single-outcome phase transitions) or `review-planning-update` (3-way review outcomes) instead — both include the push logic. This fragment is retained for commands with **custom column updates** that don't fit the standard pattern (currently: `/verify` — Notes-only append; `/mr` — sets MR column + Phase in one step).
+> **Superseded for most commands.** Use `planning-checkpoint` (single-outcome phase transitions) or `review-planning-update` (3-way review outcomes) instead — both include the push logic. This fragment is retained for commands whose writer calls don't fit the standard pattern (currently: `/verify` — `record` plus a notes-only `record-status`; `/mr` — `record` plus a phase-only `record-status`).
 
 Include this fragment when a command writes a durable artifact or records a state transition that does NOT fit `planning-checkpoint` or `review-planning-update`. Push must fire **before** any blocking step.
 
-Current callers (commands with custom column updates that don't fit the standard pattern):
-- `/mr` — after MR number written to progress.md and status.md (sets MR column + Phase simultaneously)
-- `/verify` — after verification passes and planning state updated (Notes-only append, no Phase change)
-- `/review-mr` — after MR review YAML written and progress.md updated
+Current callers (commands whose writer calls don't fit the standard pattern):
+- `/mr` — after its `projctl planning record` (`mr`) and `record-status --phase` calls
+- `/verify` — after verification passes and its `projctl planning record` (`verification`) and `record-status --notes` calls (no Phase change)
+- `/review-mr` — after MR review YAML written and its `projctl planning record` (`mr-review`) call
 - `/diagnose` — after the observed-failure ledger entry is written (no Phase change; the ledger must survive a machine switch to anchor the gate later)
 - `/ci-debug` — same, after Phase 5 writes the ledger
 - `/fix-mr` — after the last approved `real` + `fix` thread's ledger entry lands; a run whose approved rows are all `propose`, `by-design` or `refuted` dispatches no fix chain, writes no ledger entry, and calls this fragment not at all (no Phase change; the ledger must survive a machine switch to anchor the gate later)

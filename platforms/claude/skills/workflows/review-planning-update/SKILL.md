@@ -24,41 +24,29 @@ Three-way planning state update (APPROVED / CHANGES REQUESTED / REJECTED) follow
 
 **Convention:** code-review callers use `escalation = elevated`; design-review and fix-review callers use `escalation = standard`.
 
+Every writer call below follows `planning/SKILL.md` → `### Writer Calls`: exit 0 continues and relays each `absent:` line, exit 1 or 2 stops the step and reports the output.
+
 ## Steps
 
-### 1. Update the status file (canonical phase vocabulary)
+### 1. Status record (canonical phase vocabulary)
 
-**Skip condition.** If `caller` is `/review-article`, skip this step and Step 2, and go directly to Step 3 (push). An article's issue folder is a flat `planning/<goal>/<slug>/` shape with no `milestone-XX` component to parse and no `status.md`; its review-gate record is the `**Status:**` marker `/review-article` already writes into `article-review.md`.
+**Skip condition.** If `caller` is `/review-article`, skip this step and Step 2, and go directly to Step 3 (push). An article's review-gate record is the `**Status:**` marker `/review-article` already writes into `article-review.md`.
 
-Otherwise, parse `<goal>` and `milestone-XX` from `issue_folder` itself and derive `planning/<goal>/milestone-XX/status.md` — not from `planning/progress.md`, which cannot resolve an article's issue-folder path, so it is not a fallback path source here:
+Otherwise, `projctl planning record-status <issue_folder> --phase "<phase>"`, the phase per verdict:
 
-Note: `milestone-XX` is a pattern — substitute the actual folder name, including any name suffix (e.g., `milestone-01-foundations`).
+- `APPROVED` → `approved_phase`
+- `CHANGES REQUESTED` → `changes requested 🔄`
+- `REJECTED` → `rejected ❌`
 
-- `APPROVED` → set Phase to `approved_phase`
-- `CHANGES REQUESTED` → set Phase to `changes requested 🔄`
-- `REJECTED` → set Phase to `rejected ❌`
-
-### 2. Update `planning/progress.md`
+### 2. Active entry
 
 **Skipped together with Step 1** when `caller` is `/review-article` — see the skip condition there.
 
-Otherwise, in the **Active** section, find the entry for the reviewed issue(s) — the line `` - `planning/<path>` — <state> `` — and replace or append **one indented line beneath it**, two spaces in:
+Otherwise, `projctl planning record <issue_folder> "<review_label>" "<verdict text>"`, the text per verdict:
 
-- `APPROVED` → `  - <review_label> ✅ APPROVED — <approved_next>`
-- `CHANGES REQUESTED` → `  - <review_label> ⚠️ CHANGES REQUESTED — <N> findings to fix`
-- `REJECTED` → `  - <review_label> ❌ REJECTED — redesign required`
-
-The indentation is load-bearing: an unindented `- ` line inside `## Active` is read as a new entry, and one that is not a backticked `planning/` path is a malformed record that costs `projctl planning status` its whole report.
-
-Update `**Last Updated:**` to today's date.
-
-### 2b. Verify the record
-
-```bash
-projctl planning verify
-```
-
-Exit 0, or fix each finding printed and re-run before step 3. A malformed tree is not pushed to backup.
+- `APPROVED` → `✅ APPROVED — <approved_next>`
+- `CHANGES REQUESTED` → `⚠️ CHANGES REQUESTED — <N> findings to fix`
+- `REJECTED` → `❌ REJECTED — redesign required`
 
 ### 3. Push to backup immediately (before blocking)
 

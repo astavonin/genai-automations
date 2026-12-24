@@ -188,7 +188,7 @@ Increment the pass counter (starts at 0).
 2. Print a short summary in the conversation — 3–6 bullet points, **one line each**: chosen approach, key architectural decisions as `<what> — <why>`, significant trade-offs accepted. This is conversational output only; do not write it to any file.
 3. Ask the user if they want to `open <path>` the design file.
 
-**Planning checkpoint** (`new_phase = design 📝`, `progress_line = - design complete — design.md written, awaiting review`, `escalation = standard`; if the issue is not yet in the Active section, add a minimal entry first):
+**Planning checkpoint** (`issue_folder` = the issue folder this design was written in, `new_phase = design 📝`, `progress_key = design`, `progress_line = complete — design.md written, awaiting review`, `escalation = standard`):
 ```
 Read ~/.claude/skills/workflows/planning-checkpoint/SKILL.md
 ```

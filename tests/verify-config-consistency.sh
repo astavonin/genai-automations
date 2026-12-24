@@ -12,8 +12,8 @@
 #
 # BUT THIS FILE IS NOT UNIFORMLY ADVISORY. It also carries real gates —
 # pointer resolution (does a `Read` target exist and is it non-empty), tool
-# presence on PATH, cross-file numeric agreement, and shell-syntax checks via
-# shellcheck. Those catch live defects, and an earlier blanket "HISTORICAL"
+# presence on PATH, cross-file numeric agreement, and shellcheck-based
+# shell-syntax checks. Those catch live defects, and an earlier blanket "HISTORICAL"
 # banner here wrongly made them dismissible.
 #
 # Triage a failure by what it asserts, not by which file it is in:
@@ -82,7 +82,7 @@ fi
 # skips itself shows up as a count mismatch instead of a green run — the sibling suite
 # (verify-workflow-safety.sh) added this counter for the same reason; this suite had none,
 # which is finding T3 in planning/genai-automations/appendix-page-type.
-EXPECTED_TESTS=125
+EXPECTED_TESTS=126
 
 PASS=0
 FAIL=0
@@ -5374,8 +5374,10 @@ fi
 ST_DEF='the issue-folder leaf name where one resolves, carried verbatim and never re-derived, otherwise the subject in one to three words'
 # bounded-correction deleted fix-loop-round/SKILL.md, the subject-tag rule's second declared
 # caller; round-verdict/SKILL.md is the one that survives.
-for st_ptr in "$CLAUDE/skills/workflows/round-verdict/SKILL.md"; do
-    [ -s "$st_ptr" ] || { st_bad="${st_bad}${st_ptr#"$CLAUDE"/} is missing or empty; "; continue; }
+st_ptr="$CLAUDE/skills/workflows/round-verdict/SKILL.md"
+if [ ! -s "$st_ptr" ]; then
+    st_bad="${st_bad}${st_ptr#"$CLAUDE"/} is missing or empty; "
+else
     # The fragment cites the heading as quoted text, so strip the ATX prefix before matching.
     $GREP -qF "${ST_ANCHOR#\#\# }" "$st_ptr" \
         || st_bad="${st_bad}${st_ptr#"$CLAUDE"/} no longer points at the subject-tag rule; "
@@ -5384,7 +5386,7 @@ for st_ptr in "$CLAUDE/skills/workflows/round-verdict/SKILL.md"; do
     # the rest. A mirrored literal is the one thing this corpus does pin byte-for-byte.
     $GREP -qF "$ST_DEF" "$st_ptr" \
         || st_bad="${st_bad}${st_ptr#"$CLAUDE"/}'s in-band tag definition differs from the owner's — a command that reads only this fragment would resolve the tag differently; "
-done
+fi
 $GREP -qF "$ST_DEF" "$ST_SRC" \
     || st_bad="${st_bad}communication/SKILL.md no longer states the tag definition the fragment mirrors; "
 
@@ -5860,8 +5862,9 @@ s3=$(sed -n '/^\*\*Agents:\*\*$/,/^\*\*Skills:\*\*$/p' "$ROOT/README.md" \
 s4=$(sed -n '/^## Agents$/,/^## References$/p' "$CLAUDE/README.md" \
      | sed -n 's/^- \*\*\([a-z-]*\)\*\* (.*/\1/p' | sort)
 
-for site in 1 2 3 4; do
-    eval "got=\$s$site"
+site=0
+for got in "$s1" "$s2" "$s3" "$s4"; do
+    site=$((site + 1))
     if [ "$got" != "$disk_agents" ]; then
         roster_bad="${roster_bad}roster site $site disagrees with $CLAUDE/agents (got '$(printf '%s' "$got" | tr '\n' ' ')'); "
     fi
@@ -6004,12 +6007,7 @@ fi
 
 echo "== Planning records: the Active-entry form and the projctl checker that reads it =="
 
-# `projctl planning status` parses progress.md's Active section, and prints findings instead
-# of a report when a record is malformed — so a config that writes an unindented bullet into
-# that section costs every later reader the whole status table, silently. One migration pass
-# already cleared 30 such records across 15 repositories; all of them came from this config's
-# own write sites appending `- <text>` at column 0. Pin the form and each write site's
-# indentation, because reverting either is a one-word edit that nothing else reddens.
+# Pins the Active-entry form and each write site's `projctl planning record` call; nothing else reddens a revert.
 pr_bad=""
 PR_SKILL="$CLAUDE/skills/workflows/planning/SKILL.md"
 
@@ -6028,13 +6026,15 @@ else
     done
 fi
 
-# Every site that appends a line into the Active section. A write that lands at column 0 is
-# read as a new entry, and one that is not a backticked planning/ path is a malformed record.
+# Pinned through the folder argument, so a fragment's `record-status <issue_folder>` call cannot
+# stand in for its `record` call.
 for pr_pair in \
-    "skills/workflows/planning-checkpoint/SKILL.md:indented line beneath that entry" \
-    "skills/workflows/review-planning-update/SKILL.md:one indented line beneath it" \
-    "commands/verify.md:indented two spaces beneath" \
-    "commands/mr.md:indented two spaces beneath it"
+    "skills/workflows/planning-checkpoint/SKILL.md:projctl planning record <issue_folder>" \
+    "skills/workflows/review-planning-update/SKILL.md:projctl planning record <issue_folder>" \
+    "commands/verify.md:projctl planning record <folder> on-device" \
+    "commands/verify.md:projctl planning record <folder> verification" \
+    "commands/review-mr.md:projctl planning record <folder> mr-review" \
+    "commands/mr.md:projctl planning record <folder> mr"
 do
     pr_file="$CLAUDE/${pr_pair%%:*}"
     pr_lit="${pr_pair#*:}"
@@ -6042,14 +6042,62 @@ do
         pr_bad="${pr_bad}${pr_pair%%:*} does not resolve; "
     else
         $GREP -qF "$pr_lit" "$pr_file" \
-            || pr_bad="${pr_bad}${pr_pair%%:*} no longer states that its progress.md append is indented under the entry; "
+            || pr_bad="${pr_bad}${pr_pair%%:*} no longer writes its Active-entry line through '$pr_lit'; "
     fi
 done
 
 if [ -z "$pr_bad" ]; then
-    pass "planning/SKILL.md states the Active-entry form and names projctl planning verify, and all four progress.md write sites state that their append is indented under the entry"
+    pass "planning/SKILL.md states the Active-entry form and names projctl planning verify, and all six Active-entry record calls across five write sites are spelled through projctl planning record"
 else
-    fail "planning/SKILL.md states the Active-entry form and names projctl planning verify, and all four progress.md write sites state that their append is indented under the entry" "$pr_bad"
+    fail "planning/SKILL.md states the Active-entry form and names projctl planning verify, and all six Active-entry record calls across five write sites are spelled through projctl planning record" "$pr_bad"
+fi
+
+echo "== Planning records: no command or skill names a hand edit of a tracking record =="
+
+# A hand edit lands unvalidated, while a writer validates the whole tree first. The trim of the
+# finished list has no writer, so /complete's one trim line is carved out by file and wording.
+# hand_edit_hits <dir> — prints each hit under <dir>/commands and <dir>/skills as path:line: text.
+hand_edit_hits() {
+    (cd "$1" && find commands skills -name '*.md' -print0 | sort -z | xargs -0 perl -ne '
+        BEGIN {
+            $verb   = qr/(?:create|update|edit|append|replace|add|remove|set|mark|note|record|trim)s?\b/i;
+            $rec    = qr/progress\.md|status\.md|## Active|Active (?:entry|section)|## Recently merged|\*\*Last Updated:\*\*|(?:Phase|Notes|MR) column/;
+            $writer = qr/projctl planning (?:record-status|record-overview|record|complete)\b/;
+            $open   = qr/(?:^[\s>]*(?:(?:[-*+]|\d+\.|#+)\s+)*|(?:[.:;,]|\xe2\x86\x92)\s+)(?:\*\*)?$/;
+        }
+        while (/$verb/g) {
+            my $p = $-[0];
+            next unless substr($_, 0, $p) =~ $open;
+            my $rest = substr($_, $p);
+            (my $sentence = $rest) =~ s/\.(?:\*\*)?(?:\s.*)?$//s;
+            (my $clause = $rest) =~ s/(?:[.:;,]|\xe2\x86\x92)(?:\*\*)?(?:\s.*)?$//s;
+            next if $sentence !~ $rec || $clause =~ $writer;
+            next if $ARGV eq "commands/complete.md" && /^\d+\. \*\*Trim `## Recently merged`/;
+            print "$ARGV:$.: $_";
+            last;
+        }
+        close ARGV if eof;
+    ')
+}
+
+# An empty scan passes, so the scanner must first prove it can report: a scratch root holding one
+# known hit has to print it, and a non-zero exit from find or perl fails the assertion.
+he_probe_hits="" he_probe_rc=1
+if he_probe=$(mktemp -d) && mkdir -p "$he_probe/commands" "$he_probe/skills"; then
+    printf -- '- Update `**Last Updated:**` to today'"'"'s date.\n' >"$he_probe/commands/x.md"
+    he_probe_hits="$(hand_edit_hits "$he_probe")"
+    he_probe_rc=$?
+    rm -rf "$he_probe"
+fi
+he_hits="$(hand_edit_hits "$CLAUDE")"
+he_rc=$?
+if [ "$he_probe_rc" -ne 0 ] || [ "$he_rc" -ne 0 ] || [ -z "$he_probe_hits" ]; then
+    fail "no command or skill names a hand edit of progress.md or a status.md, the /complete finished-list trim excepted" \
+        "scanner unproven: probe exit $he_probe_rc with $([ -n "$he_probe_hits" ] && echo output || echo 'no output'), repo scan exit $he_rc"
+elif [ -z "$he_hits" ]; then
+    pass "no command or skill names a hand edit of progress.md or a status.md, the /complete finished-list trim excepted"
+else
+    fail "no command or skill names a hand edit of progress.md or a status.md, the /complete finished-list trim excepted" "$(printf '%s' "$he_hits" | cut -c1-200)"
 fi
 
 echo

@@ -1,6 +1,6 @@
 ---
 name: planning-checkpoint
-description: Shared fragment — single-outcome planning state update + push. Called by research, design, and implement after recording a phase transition. Caller specifies new_phase, progress_line, and escalation level.
+description: Shared fragment — single-outcome planning state update + push. Called by research, design, and implement after recording a phase transition. Caller specifies issue_folder, new_phase, progress_key, progress_line, and escalation level.
 allowed-tools: Bash
 compatibility: claude-code
 metadata:
@@ -15,27 +15,23 @@ Single-outcome planning state update followed by a push to backup. Called by any
 
 ## Caller Must Specify (immediately before or after the Read call)
 
-- **`new_phase`** — canonical phase label to set in the Phase column of `status.md` (from `planning/SKILL.md` vocabulary)
-- **`progress_line`** — line to append or replace *beneath* the Active entry of `progress.md`, indented two spaces under it
+- **`issue_folder`** — the resolved issue-folder path already established in the calling command's context, as in `review-planning-update`
+- **`new_phase`** — canonical phase label for the status record (from `planning/SKILL.md` vocabulary)
+- **`progress_key`** — the key of the Active-entry line: `research`, `design` or `implementation`
+- **`progress_line`** — the text written after `<progress_key>: ` in the Active entry
 - **`escalation`** — `standard` (default) or `elevated` (`elevated` adds the "check before /complete" recovery line; use only for `/review-code`)
+
+Every writer call below follows `planning/SKILL.md` → `### Writer Calls`: exit 0 continues and relays each `absent:` line, exit 1 or 2 stops the step and reports the output.
 
 ## Steps
 
-### 1. Update `planning/<goal>/milestone-XX/status.md`
+### 1. Status record
 
-Set the Phase column for the active issue(s) to `new_phase`.
+`projctl planning record-status <issue_folder> --phase "<new_phase>"`
 
-### 2. Update `planning/progress.md`
+### 2. Active entry
 
-In the **Active** section, find the entry for the active issue(s) — the line `` - `planning/<path>` — <state> ``. Replace or append `progress_line` **as an indented line beneath that entry**, two spaces in. An unindented `- ` line is a new entry, and one that is not a backticked `planning/` path is a malformed record. Update `**Last Updated:**` to today's date.
-
-### 2b. Verify the record
-
-```bash
-projctl planning verify
-```
-
-Exit 0 or the file has stopped being readable by `projctl planning status`, which `/active` depends on. On exit 1, fix each finding printed — they name the line and the fix — and re-run before step 3. Do not push a malformed tree to backup.
+`projctl planning record <issue_folder> <progress_key> "<progress_line>"`
 
 ### 3. Push to backup immediately
 

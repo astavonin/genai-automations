@@ -101,8 +101,8 @@ Two sources, in order. Stop at the first that answers:
 projctl planning status
 ```
 
-- `/verify` Step 7 writes an `on-device:` line into the Active entry on **every** run, so that line is the specific proof it executed — a bare `verified ✅` is weaker evidence. It has **three** values, and all three mean `/verify` ran: `on-device: run`, `on-device: declined by user`, and `on-device: not asked (no interactive user)`. Treat the third as *ran, outcome incomplete* — `/verify` Step 7e leaves the on-device requirement unmet, so say that rather than proposing a run that already happened.
-- `/review-code` writes `code review ✅ APPROVED`, `code review ⚠️ CHANGES REQUESTED — <N> findings to fix`, or `code review ❌ REJECTED`.
+- `/verify` Step 7 writes an `on-device:` line into the Active entry on **every** run, so that line is the specific proof it executed — a `verification:` line, written on a full pass only, is weaker evidence. It has **three** values, and all three mean `/verify` ran: `on-device: run`, `on-device: declined by user`, and `on-device: not asked (no interactive user)`. Treat the third as *ran, outcome incomplete* — `/verify` Step 7e leaves the on-device requirement unmet, so say that rather than proposing a run that already happened.
+- `/review-code` writes `code review: ✅ APPROVED — <next>`, `code review: ⚠️ CHANGES REQUESTED — <N> findings to fix`, or `code review: ❌ REJECTED — redesign required`.
 
 A milestone `status.md` row or an issue-folder `code-review.md` marker already in context answers too — read it where it is in front of you, and do not go resolving a path for either.
 
@@ -273,15 +273,10 @@ Return the MR URL to the user and ask if they want to `open <url>` in the browse
 
 Extract the MR number from the URL (e.g. `!188` from `.../merge_requests/188`).
 
-**Update `planning/progress.md`:**
-- In the **Active** section, find the entry for the linked issue(s) — the line `` - `planning/<path>` — <state> ``.
-- Add or replace the MR reference line **indented two spaces beneath it**: `  - MR !<N> open — pipeline pending, <N> reviewers assigned, awaiting review`
-- Update `**Last Updated:**` to today's date.
-- Run `projctl planning verify`; exit 0, or fix each finding and re-run before the push.
+Make two writer calls, each handled per `planning/SKILL.md` → `### Writer Calls`. `<folder>` is the linked issue's Active entry path from `projctl planning status`, run here if Step 1a did not:
 
-**Update `planning/<goal>/milestone-XX/status.md`:**
-- In the issue table, set the MR column to `!<N>` for each linked issue row.
-- Update the Phase column to `in review 👀`.
+- `projctl planning record <folder> mr "!<N> open — pipeline pending, <N> reviewers assigned, awaiting review"`
+- `projctl planning record-status <folder> --phase "in review 👀"`
 
 Then push planning to backup:
 ```

@@ -80,7 +80,7 @@ The `weight:` in YAML must equal the **weight column value**, not the raw total.
 
 **User-provided weight is not a bypass.** If the user specifies a weight (or supplies a YAML with weights filled in), still state your own independent estimate first. If your estimate differs, flag the discrepancy and let the user decide which value to use.
 
-**Correcting weight on an existing issue** (`projctl update`) is not exempt. State the revised estimate in conversation first. Then: (a) run `projctl update issue N --weight <value>`, and (b) if a `tickets.yaml` for this issue still exists in `planning/`, also update the `# weight estimate:` comment above its `weight:` field to match. If no YAML exists, note the revised breakdown in `planning/progress.md` next to the affected issue reference.
+**Correcting weight on an existing issue** (`projctl update`) is not exempt. State the revised estimate in conversation first. Then: (a) run `projctl update issue N --weight <value>`, and (b) if a `tickets.yaml` for this issue still exists in `planning/`, also update the `# weight estimate:` comment above its `weight:` field to match. If no YAML exists, the breakdown stays in the conversation and the weight in the tracker.
 
 **Phase guidance (LLM-assisted development):**
 
@@ -342,7 +342,7 @@ Show the created issue/epic/milestone URLs. Ask if the user wants to `open <url>
 2. **Ask before generating** — clarify scope if the user's intent is ambiguous
 3. **Load existing tickets first** — always verify referenced epics/milestones exist
 4. **Estimate before generating** — state ALL issue estimates as a batch in the conversation before writing any YAML or running `projctl create`/`projctl update issue N --weight`; applies to: new YAML, existing YAML amendments, user-supplied YAML (estimate before saving to disk), follow-up issues, and weight corrections
-5. **YAML comment mandatory** — every `weight:` field in any written or edited YAML must be immediately preceded by `# weight estimate: design Xh + coding Yh + review Zh = Th → N`; verify after writing; if any are missing, fix before showing to user; when no YAML exists (weight correction via `projctl update`), record the breakdown in `planning/progress.md` instead
+5. **YAML comment mandatory** — every `weight:` field in any written or edited YAML must be immediately preceded by `# weight estimate: design Xh + coding Yh + review Zh = Th → N`; verify after writing; if any are missing, fix before showing to user; when no YAML exists (weight correction via `projctl update`), the breakdown stays in the conversation
 6. **weight: 40 is forbidden** — if raw total reaches 33h+, stop and split or propose epic; never write `weight: 40`
 7. **Required sections** — every issue description must have `# Description` and `# Acceptance Criteria`
 8. **YAML file first** — always write `planning/<goal>/milestone-XX-<name>/tickets.yaml` before running any projctl command; for user-supplied YAML, insert `# weight estimate:` comments before saving to disk

@@ -84,7 +84,7 @@ Implementation complete with:
 
 After implementation is complete and build passes, update planning state:
 
-**Planning checkpoint** (`new_phase = code review ⏳`, `progress_line = - implementation complete — ready for /review-code`, `escalation = standard`):
+**Planning checkpoint** (`issue_folder` = the issue folder of the implemented design, `new_phase = code review ⏳`, `progress_key = implementation`, `progress_line = complete — ready for /review-code`, `escalation = standard`):
 ```
 Read ~/.claude/skills/workflows/planning-checkpoint/SKILL.md
 ```
