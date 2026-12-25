@@ -445,3 +445,49 @@ Session concentration, bucketed by last activity:
 | 12-24 | 25 | $222 | $69 | 198 |
 
 _Reading:_ The new ratio held for a fourth full-size day: `cread/out` was 132, 162 and 133 on 12-22 to 12-24, against 220–356 before the change and 146–148 on 12-17 to 12-21. Output ran 2.84M–3.59M tokens a day, so these are not light days, and the equivalent work of $184–$224 a day tracks that volume rather than a cheaper workload. The largest single session rose to $69 on 12-24 (from $42), with that day's median `cread/out` at 198, so one long session is pulling the re-read tax up on the day the ratio looks flat. The panel now shows the review-heavy composition the previous entry asked for: `reviewer` is 17% of subagent shares (8% before), `review-code` and `review-mr` appear, and the new "review sessions active over many hours" hint is at 32%. The `/clear` hint falling from 71% to 51% and the max-effort hint from 64% to 36% point the same way, but the panels cover different workloads. A review-heavy week at about 140 `cread/out` with no session above $40 would confirm the shift; the $69 session is the one to watch.
+
+### Entry 2026-12-25
+
+`/usage` contributor shares, against the 2026-12-24 reading above. Both panels are marked "approximate · shares overlap" over a rolling 24h, so the two readings cover different workloads and are not a controlled before/after.
+
+| Contributor hint | 2026-12-24 | 2026-12-25 |
+|---|---:|---:|
+| Start fresh when you switch tasks · run `/clear` | 51% | 54% |
+| Save max effort for hard tasks | 36% | 54% |
+| Check which model `architecture-research-planner` subagents use | 20% | 48% |
+| Run fewer sessions at once · up to 5 at once | 47% | 23% |
+| Review sessions active over many hours · 8 or more separate hours | 32% | absent |
+| Trim a project CLAUDE.md · 7k tokens per request | — | 12% |
+
+Same-day subagent shares from the panel: `architecture-research-planner` 48%, `reviewer` 6%, `coder` 4%, `research` 4%, `review-design` 3%, `verify-docs` 2%, `fix-mr` 2%, `implement` 2%. Skills: `/review-design` 2%, `/fix-mr` 2%, `/review-code` 1%, `/verify-docs` 1%. The panel covers 23 sessions and 1,475 requests.
+
+Claude models, this window. `cread/out` is cache-read tokens per output token — the context re-read tax, and the column that normalizes for how much work a day held.
+
+| Day | Output | Cache-write | Cache-read | Equivalent | cread/out |
+|---|---:|---:|---:|---:|---:|
+| 12-25 | 1.01M | 7.0M | 134M | $66.98 | 133 |
+
+Full `cread/out` trend since 2026-12-01: 12-01 220, 12-02 284, 12-03 271, 12-04 269, 12-07 270, 12-08 356, 12-09 320, 12-10 256, 12-11 333, 12-14 313, 12-15 306, 12-16 157, 12-17 146, 12-18 140, 12-19 83, 12-21 148, 12-22 132, 12-23 162, 12-24 130, 12-25 133.
+
+Kimi, priced by hand over this window: **$2.52** against the $0 `ccusage` reports.
+
+| Day | Input | Output | Cache read | Equivalent |
+|---|---:|---:|---:|---:|
+| 12-25 | 0.66M | 0.06M | 3M | $2.52 |
+
+Provider split, this window:
+
+| Provider | Equivalent | Share |
+|---|---:|---:|
+| Claude | $66.98 | 92.2% |
+| Codex | $3.17 | 4.4% |
+| Kimi | $2.52 | 3.5% |
+| Total | $72.66 | |
+
+Session concentration, bucketed by last activity:
+
+| Day | Sessions | Total | Largest single session | Median cread/out |
+|---|---:|---:|---:|---:|
+| 12-25 | 17 | $67 | $13 | 164 |
+
+_Reading:_ `cread/out` was 133 on 12-25, level with 12-22 to 12-24 (132, 162, 133) and well under the 220–356 band before the change, so the shift held for a fifth day. Output was 1.01M tokens against 2.84M–3.59M on the prior three days, so this is a lighter day: the $66.98 of equivalent work reflects less work, not a cheaper workload, and the day may be incomplete. The largest of 17 sessions is $13, down from $69 on 12-24, so the long-session pull on the re-read tax is gone, though the median `cread/out` of 164 is above the 133 aggregate. The panel is composition-shifted rather than review-heavy: `architecture-research-planner` is 48% of subagent shares (20% before) and `reviewer` 6% (17% before), which is why the "review sessions active over many hours" hint left the list and the model-choice and max-effort hints rose. Those two are workload signals, not a ratio regression. Confirmation still needs a full-volume, review-heavy day near 140 with no session above $40.
