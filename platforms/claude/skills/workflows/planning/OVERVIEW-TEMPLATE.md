@@ -41,6 +41,12 @@ Example:>
 - **milestone-01-foundation** — landed 2026-05-10
 - **milestone-02-integration** — in progress ([%<N>](<milestone-web-url>))
 - **milestone-03-hardening** — planned
+
+## Work items
+
+<Written by projctl, one line per work-item folder. Example:>
+
+- `planning/<epic-slug>/<item-slug>/` — <title>, merged ✅
 ```
 
 ## Rules
@@ -49,6 +55,7 @@ Example:>
 - **`## About` is machine-generated on first creation, hand-edited thereafter.** The initial fill uses the epic Description from GitLab (condensed to five sentences at most, and fewer when the source is shorter — `/ticket` caps an epic description at three, so a condensation of one it wrote cannot reach a floor of three; never pad to a count). Once you've refined it locally, refresh commands leave `## About` alone unless the epic description on GitLab has changed materially — in which case they append a note under the section, they don't rewrite it.
 - **`## Scope` is required.** If the epic description doesn't have an explicit scope split, populate both blocks with `- <TBD — extract from epic description>` so the gap is visible. Never delete `## Scope` even if empty.
 - **`## Milestones` is locally maintained.** Neither `projctl` nor any refresh path modifies this section.
+- **`## Work items` is written by `projctl planning complete --overview` and `projctl planning record-overview`** — one line per work-item folder, adding the section at the file's end when it is missing. No hand edit.
 - **Refresh cadence:** `/review-mr` checks `**Last synced:**` when it resolves an epic. If older than 30 days, re-fetch and update the header block + note any material change to `## About`. Otherwise skip. As other commands migrate to the epic-slug convention, they may pick up the refresh behavior.
 - **Missing `**Last synced:**`:** If the field is absent (pre-existing manually-created `overview.md` files predate this convention), treat it as `never` and run one refresh to backfill the header block — preserving all hand-authored content in `## About`, `## Scope`, and `## Milestones`. Never delete hand-authored `overview.md` content.
 

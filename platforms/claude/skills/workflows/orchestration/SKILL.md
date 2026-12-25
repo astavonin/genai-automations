@@ -40,7 +40,7 @@ planning/
 ├── progress.md                      # Active work only: current issue, last 3 merged, next steps
 ├── reviews-orphan/                  # Fix reviews for unlinked work (uncommon; hand-managed)
 ├── <epic-slug>/                     # One folder per epic (slug derived from epic title)
-│   ├── overview.md                  # Epic summary (About/Scope/Owner) + milestone roadmap
+│   ├── overview.md                  # Epic summary (About/Scope/Owner) + milestone roadmap + work items
 │   ├── reviews/                     # External MR reviews touching this epic
 │   │   └── MR<N>-review.yaml        # Final published output only; intermediates deleted post-publication
 │   └── milestone-XX-<name>/
@@ -106,7 +106,7 @@ For ALL managerial tasks related to GitLab/GitHub, use `projctl`:
 - Searching issues, epics, and milestones by text/state
 - Managing milestones: activate/close state, set due-date, assign issues to milestones
 - Synchronizing planning folders with Google Drive
-- Writing planning records: `projctl planning record`, `record-status` and `complete`, per `~/.claude/skills/workflows/planning/SKILL.md` → `### Progress Updates`
+- Writing planning records: `projctl planning record`, `record-status`, `record-overview` and `complete`, per `~/.claude/skills/workflows/planning/SKILL.md` → `### Progress Updates`
 - Multi-platform workflow automation
 
 ## Read `planning/` first, call the tracker second

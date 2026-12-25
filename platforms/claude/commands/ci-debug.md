@@ -105,6 +105,7 @@ Failures with no repository component, or where nothing assertable changed, are 
 `/ci-debug` diagnoses; it does not fix. Hand off explicitly, or the gate never runs:
 - Pass the per-root-cause Regression Test specifications to `/implement` alongside the fixes, **with the resolved issue-folder path** — re-deriving it downstream is what produces ledger misses
 - For unticketed hotfixes that will never reach `/verify`, route the result to `/review-fix` instead — that is where the gate fires for work that skips the numbered workflow phases
+- A fix outside the repository — a runner, a CI variable, an image, an upstream service — starts no pipeline; once the user reports it applied, re-run with `projctl ci run --branch <branch-name> --wait` under `run_in_background` and report the exit: 0 the new pipeline passed, 1 it failed, 2 projctl could not create or follow it
 - Do not treat a re-run that goes green as completion
 
 ## Agent Prompt Template

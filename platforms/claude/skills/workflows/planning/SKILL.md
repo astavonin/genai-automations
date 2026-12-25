@@ -90,6 +90,7 @@ Every write to these records goes through a writer — `projctl planning record`
 - Milestone list (3-5 lines per milestone)
 - Dependency chain
 - Execution phases
+- Work items — one line per work-item folder, written by `projctl`
 
 **Style:** Concise, focus on WHAT not HOW
 
@@ -174,6 +175,7 @@ Do not invent new phase labels. A transition not listed here passes `--notes` al
 ### Progress Updates
 - A fact about in-flight work → `projctl planning record <folder> <key> "<text>"`, into its Active entry; a folder with no entry gets one
 - A phase or notes change → `projctl planning record-status <folder> --phase "<phase>" [--notes "<notes>"]`, into the nearest `status.md`
+- A goal overview line outside completion → `projctl planning record-overview <folder> "<text>"`, into `planning/<goal>/overview.md` → `## Work items`
 - Finished work → `projctl planning complete <folder> "<text>" --phase "merged ✅" --notes "<notes>" --overview "<title>, merged ✅"`, run by `/complete` alone
 - A write no writer covers is not made
 
