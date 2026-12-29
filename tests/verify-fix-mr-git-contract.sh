@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # verify-fix-mr-git-contract.sh — regression tests for the git and projctl premises
-# `/fix-mr`'s Step 5 (Fix Chain) and Step 6 (Post) turn a guard or a predicate on.
+# `/fix-mr`'s Step 5 (Fix Chain) and Step 6 (Post) turn a guard or a predicate on, and for the
+# shell that puts a run onto the merge request's source branch.
 #
-# `fix-mr.md` is Markdown an agent reads, not a script a harness runs, so nothing here pins its
-# text — that is tests/verify-config-consistency.sh's job. This suite hosts the underlying git
-# and projctl behaviour the Fix Chain and Post steps' prose depends on: a scratch `git init`
-# repository with a bare remote for the git rows, and a `projctl` stand-in on PATH for the
-# predicate rows. No agent, no network, no real GitLab.
+# The integration rows extract the shell blocks fix-mr.md ships, by phrase, and run them, so a
+# block missing or shipped out of order fails its row. The other rows host the git and
+# projctl behaviour the prose depends on and read nothing from the command; its wording is
+# tests/verify-config-consistency.sh's job. The git rows use a scratch repository with a bare
+# remote, the predicate rows a `projctl` stand-in on PATH. No agent, no network, no real GitLab.
 #
 # Exit codes: 0 = all tests passed, 1 = one or more failed.
 
 set -uo pipefail
 
 GREP=/usr/bin/grep
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+FIXMR="$ROOT/platforms/claude/commands/fix-mr.md"
 
 command -v git >/dev/null 2>&1 || { echo "FAIL: git is not installed."; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "FAIL: python3 is not installed — required by the predicate rows' JSON fixture reader."; exit 1; }
@@ -20,7 +23,7 @@ python3 -c 'import yaml' >/dev/null 2>&1 || { echo "FAIL: PyYAML is not installe
 
 # Bump when adding or removing an assertion — same self-check convention as
 # verify-config-consistency.sh and verify-review-pack.sh.
-EXPECTED_TESTS=24
+EXPECTED_TESTS=27
 
 TMPDIR_ROOT=$(mktemp -d) || { echo "FAIL: mktemp -d failed"; exit 1; }
 trap 'rm -rf "$TMPDIR_ROOT"' EXIT
@@ -815,6 +818,205 @@ else
     fail "a second ledger write for the same discussion_id replaces its entry rather than duplicating it, leaving a different discussion_id's entry untouched" \
          "n_d23a=$n_d23a n_d23b=$n_d23b ledger=$(cat "$ledger")"
 fi
+
+echo "== Integration: a run reaches the source branch through the shipped blocks =="
+
+# shipped_block <marker> [<from> <to>] — the first shell block in fix-mr.md holding <marker>, between the lines opening with <from> and <to>; empty when either is missing.
+shipped_block() {
+    awk -v marker="$1" -v from="${2:-}" -v to="${3:-}" '
+      from != "" && !started { if (index($0, from) == 1) started = 1; next }
+      to != "" && index($0, to) == 1 { reached = 1; exit }
+      /^```(bash|sh|shell)/ { buf = ""; in_block = 1; next }
+      /^```$/ { if (in_block && !found && index(buf, marker)) { found = 1; block = buf } in_block = 0; next }
+      in_block { buf = buf $0 "\n" }
+      END { if (to == "" || reached) printf "%s", block }
+    ' "$FIXMR"
+}
+
+# shipped_command <prefix> <selector> — the first backticked command in fix-mr.md that opens with <prefix> and holds <selector>.
+shipped_command() {
+    $GREP -oE "\`$1 [^\`]*\`" "$FIXMR" | $GREP -m1 -F -- "$2" | tr -d '`'
+}
+
+MERGE_BASE_BLOCK=$(shipped_block 'Lens A: failed')
+# The search opens at the merge-base block's own first line, so a switch shipped above it is not found.
+SWITCH_BLOCK=$(shipped_block 'source-branch switch' "${MERGE_BASE_BLOCK%%$'\n'*}" '**3b. Pre-dispatch size bound')
+GUARD_BLOCK=$(shipped_block 'checked-out-branch guard')
+AMEND_COMMAND=$(shipped_command 'git commit' '--no-edit')
+PUSH_COMMAND=$(shipped_command 'git push' '--force-with-lease=')
+
+# run_shipped <repo> <label> <shell text> [name=value …] — fills each <name> and runs the text in <repo>. Sets RUN_RC, RUN_OUT and RUN_ERR; text that is absent or keeps a placeholder is RUN_RC 127.
+run_shipped() {
+    local repo="$1" label="$2" text="$3" pair
+    shift 3
+    RUN_RC=127 RUN_OUT="" RUN_ERR=""
+    if [ -z "$text" ]; then
+        RUN_ERR="fix-mr.md ships no $label where the run needs it"
+        return
+    fi
+    for pair in 'source_branch=source' 'target_branch=main' "$@"; do
+        text="${text//"<${pair%%=*}>"/"${pair#*=}"}"
+    done
+    if [[ "$text" =~ \<[a-z_]+\> ]]; then
+        RUN_ERR="$label keeps the placeholder ${BASH_REMATCH[0]}"
+        return
+    fi
+    RUN_OUT=$(cd "$repo" && bash -c "$text" 2>"$TMPDIR_ROOT/run-err")
+    RUN_RC=$?
+    RUN_ERR=$(cat "$TMPDIR_ROOT/run-err")
+}
+
+# new_mr <case-name> — new_repo plus a target branch "main", one pushed commit on "source", and a checked-out branch "start" holding a commit of its own.
+new_mr() {
+    local d
+    d=$(new_repo "$1")
+    {
+        git -C "$d/work" branch main
+        printf 'same\n' > "$d/work/shared.txt"
+        git -C "$d/work" add shared.txt
+        git -C "$d/work" commit -m 'shared file'
+        git -C "$d/work" branch start
+        printf 'source text\n' > "$d/work/file.txt"
+        printf 'tracked on source\n' > "$d/work/generated.txt"
+        git -C "$d/work" add file.txt generated.txt
+        git -C "$d/work" commit -m 'source change'
+        git -C "$d/work" switch start
+        printf 'start text\n' > "$d/work/file.txt"
+        git -C "$d/work" commit -am 'start change'
+        git -C "$d/work" push origin main source start
+    } >/dev/null 2>&1
+    printf '%s' "$d"
+}
+
+heads() { git -C "$1" for-each-ref --format='%(refname) %(objectname)' refs/heads; }
+
+# run_chain <dir> — a run from "start" through the push, stopping where the command stops. Prints every way the outcome differs from an amend of "source" alone.
+run_chain() {
+    local work="$1/work" origin="$1/origin" base base_sha source_tip start_sha others_before
+    source_tip=$(git -C "$origin" rev-parse refs/heads/source)
+    start_sha=$(git -C "$work" rev-parse refs/heads/start)
+    others_before=$(heads "$origin" | $GREP -v ' *refs/heads/source ')
+
+    run_shipped "$work" "merge-base block" "$MERGE_BASE_BLOCK"
+    base="$RUN_OUT"
+    [ "$RUN_RC" -eq 0 ] && [ -n "$base" ] || printf 'merge-base block: rc=%s %s; ' "$RUN_RC" "$RUN_ERR"
+    run_shipped "$work" "switch block before the lens dispatch" "$SWITCH_BLOCK" "base=$base"
+    [ "$RUN_RC" -eq 0 ] || printf 'switch block: rc=%s %s; ' "$RUN_RC" "$RUN_ERR"
+    [[ "$RUN_OUT" == *"started on start, now on source"* ]] || printf 'the switch does not report leaving start for source: "%s"; ' "$RUN_OUT"
+    git -C "$work" diff --quiet "$source_tip" \
+        || printf 'after the switch step the files on disk are not the source branch tip: file.txt reads "%s"; ' "$(cat "$work/file.txt")"
+
+    run_shipped "$work" "guard block" "$GUARD_BLOCK"
+    base_sha="$RUN_OUT"
+    if [ "$RUN_RC" -ne 0 ]; then
+        printf 'guard block: rc=%s %s; ' "$RUN_RC" "$RUN_ERR"
+    else
+        printf 'approved fix\n' >> "$work/file.txt"
+        run_shipped "$work" "amend" "$AMEND_COMMAND"
+        [ "$RUN_RC" -eq 0 ] || printf 'amend: rc=%s %s; ' "$RUN_RC" "$RUN_ERR"
+        run_shipped "$work" "push" "$PUSH_COMMAND" "base_sha=$base_sha"
+        [ "$RUN_RC" -eq 0 ] || printf 'push: rc=%s %s; ' "$RUN_RC" "$RUN_ERR"
+    fi
+
+    [ "$(git -C "$work" branch --show-current)" = source ] \
+        || printf 'the run ends on %s, not source; ' "$(git -C "$work" branch --show-current)"
+    [ "$(git -C "$origin" show refs/heads/source:file.txt | tail -n1)" = 'approved fix' ] \
+        || printf 'the fix is not on the remote source branch; '
+    [ "$(git -C "$origin" rev-parse refs/heads/source~1)" = "$(git -C "$origin" rev-parse "$source_tip~1")" ] \
+        || printf 'the remote source branch is not an amend of its old tip; '
+    [ "$(git -C "$work" rev-parse refs/heads/start)" = "$start_sha" ] || printf 'the local start branch moved; '
+    [ "$(heads "$origin" | $GREP -v ' *refs/heads/source ')" = "$others_before" ] \
+        || printf 'a remote branch other than source moved; '
+}
+
+# 24: push.default=matching with an unpushed start commit makes a push that sends more than source visible.
+d=$(new_mr started_elsewhere)
+git -C "$d/work" config push.default matching
+printf 'unpushed\n' >> "$d/work/file.txt"
+git -C "$d/work" commit -qam 'unpushed start change'
+name="a run started on another branch reads the source branch's files after the switch, and its amend and push move the source branch alone"
+bad=$(run_chain "$d")
+if [ -z "$bad" ]; then pass "$name"; else fail "$name" "$bad"; fi
+
+# refused_switch <dir> <kept file> <reason> — runs the merge-base and switch blocks, and prints every way the result differs from a refusal naming <reason> that changed nothing.
+refused_switch() {
+    local work="$1/work" kept="$2" reason="$3" branch_before heads_before index_before kept_before
+    branch_before=$(git -C "$work" branch --show-current)
+    heads_before=$(heads "$work")
+    index_before=$(git -C "$work" ls-files -s)
+    kept_before=$(cat "$work/$kept")
+    run_shipped "$work" "merge-base block" "$MERGE_BASE_BLOCK"
+    run_shipped "$work" "switch block before the lens dispatch" "$SWITCH_BLOCK" "base=$RUN_OUT"
+    [ "$RUN_RC" -ne 0 ] && [ "$RUN_RC" -ne 127 ] || printf 'rc=%s %s; ' "$RUN_RC" "$RUN_ERR"
+    [[ "$RUN_ERR" == *"$reason"* ]] || printf 'stderr does not say "%s": %s; ' "$reason" "$RUN_ERR"
+    [ "$(git -C "$work" branch --show-current)" = "$branch_before" ] || printf 'the checked-out branch changed; '
+    [ "$(heads "$work")" = "$heads_before" ] || printf 'a local branch moved; '
+    [ "$(git -C "$work" ls-files -s)" = "$index_before" ] || printf 'the index changed; '
+    [ "$(cat "$work/$kept")" = "$kept_before" ] || printf '%s changed; ' "$kept"
+}
+
+# 25: each start would otherwise switch at exit 0, so only the block's own check refuses it.
+bad=""
+d=$(new_mr refused_modified)
+printf 'operator edit\n' >> "$d/work/shared.txt"
+why=$(refused_switch "$d" shared.txt 'tracked file is modified')
+[ -z "$why" ] || bad="${bad}[modified tracked file] $why"
+
+d=$(new_mr refused_staged)
+printf 'operator edit\n' >> "$d/work/shared.txt"
+git -C "$d/work" add shared.txt
+git -C "$d/work" show HEAD:shared.txt > "$d/work/shared.txt"
+why=$(refused_switch "$d" shared.txt 'tracked file is modified')
+[ -z "$why" ] || bad="${bad}[staged change, file on disk equal to HEAD] $why"
+
+d=$(new_mr refused_behind)
+git -C "$d/work" branch -qf source source~1
+why=$(refused_switch "$d" file.txt 'is not at the remote tip')
+[ -z "$why" ] || bad="${bad}[local source branch behind] $why"
+
+d=$(new_mr refused_ignored)
+echo 'generated.txt' >> "$d/work/.git/info/exclude"
+printf 'operator data\n' > "$d/work/generated.txt"
+why=$(refused_switch "$d" generated.txt 'would be overwritten')
+[ -z "$why" ] || bad="${bad}[ignored file the source branch tracks] $why"
+
+d=$(new_mr refused_stale_ref)
+git -C "$d/work" remote set-url origin "$d/no-such-remote"
+why=$(refused_switch "$d" file.txt 'merge base')
+[ -z "$why" ] || bad="${bad}[failed fetch] $why"
+
+d=$(new_mr control_on_source)
+git -C "$d/work" switch -q source
+printf 'operator edit\n' >> "$d/work/shared.txt"
+run_shipped "$d/work" "merge-base block" "$MERGE_BASE_BLOCK"
+run_shipped "$d/work" "switch block before the lens dispatch" "$SWITCH_BLOCK" "base=$RUN_OUT"
+[ "$RUN_RC" -eq 0 ] && [ "$(git -C "$d/work" branch --show-current)" = source ] \
+    && [ "$(tail -n1 "$d/work/shared.txt")" = 'operator edit' ] \
+    || bad="${bad}[control: modified file, already on source] rc=$RUN_RC $RUN_ERR"
+
+name="the switch refuses a modified tracked file, a change held in the index alone, a source branch behind the remote, an ignored file it would overwrite and a failed fetch, changing nothing, and accepts the modified file on the source branch"
+if [ -z "$bad" ]; then pass "$name"; else fail "$name" "$bad"; fi
+
+# 26: one SHA on both branches lets a run that never switches pass 5d's re-check, a second remote makes the bare name ambiguous, and differing tips show which commit source was created from.
+d=$(new_mr one_sha)
+git init --bare -q "$d/fork"
+git -C "$d/work" push -q "$d/fork" start:refs/heads/source
+git -C "$d/work" remote add fork "$d/fork"
+git -C "$d/work" fetch -q fork
+git -C "$d/work" reset -q --hard source
+git -C "$d/work" push -q --force origin start
+git -C "$d/work" branch -qD source
+bad=""
+why=$(run_chain "$d")
+[ -z "$why" ] || bad="${bad}[one SHA, second remote carrying the name] $why"
+
+d=$(new_mr no_local_source)
+git -C "$d/work" branch -qD source
+why=$(run_chain "$d")
+[ -z "$why" ] || bad="${bad}[starting tip differs from origin's source] $why"
+
+name="with no local source branch, the run creates source from origin and amends it alone, whether the starting tip equals or differs from origin's and with a second remote carrying the name"
+if [ -z "$bad" ]; then pass "$name"; else fail "$name" "$bad"; fi
 
 echo
 total=$((PASS + FAIL))

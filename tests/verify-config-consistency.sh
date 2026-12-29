@@ -2608,7 +2608,7 @@ FIXMR="$CLAUDE/commands/fix-mr.md"
 FIXMR_FETCH_CMD_COUNT=3      # Step 3a + Step 4a + Step 5b's guard block — bump when fix-mr.md gains or loses a fetch call
 FIXMR_FORCED_REFSPEC_COUNT=5 # forced refspecs across those three lines — 2 + 2 + 1
 FIXMR_TARGET_REFSPEC_COUNT=2 # of those, the ones naming <target_branch>; Step 5b's guard fetch names only <source_branch>
-FIXMR_SHELL_BLOCK_COUNT=9    # ```bash/```sh/```shell fenced blocks in fix-mr.md — bump likewise
+FIXMR_SHELL_BLOCK_COUNT=10   # ```bash/```sh/```shell fenced blocks in fix-mr.md — bump likewise
 
 # Shared scope-limiters: confine every scan below to fix-mr.md's own fenced/inline shell text, never the whole file.
 fixmr_fenced_lines() {   # emits only lines inside a ```bash/```sh/```shell fenced block
@@ -3644,8 +3644,8 @@ else
     if [ "$n_cheap_lines" -ne 1 ]; then
         bad="found $n_cheap_lines '**Cheap to improve.**' lead-in(s) within Step 4's extracted body, want exactly 1"
     else
-        printf '%s' "$cheap_line" | $GREP -qF 'the approvable `by-design` rows alone' \
-            || bad="${bad}does not scope the judgment to the approvable by-design rows alone; "
+        printf '%s' "$cheap_line" | $GREP -qF 'the approvable `by-design`, `no claim` and `undecided` rows alone' \
+            || bad="${bad}does not scope the judgment to the approvable by-design, no claim and undecided rows alone; "
         printf '%s' "$cheap_line" | $GREP -qF 'Cheap means a single-site edit that adds no new mechanism: an added row in an existing table, a widened literal, a deleted clause.' \
             || bad="${bad}does not state the cheap half of the bar; "
         printf '%s' "$cheap_line" | $GREP -qF 'Anything needing a new check, a new field, or a second site is not cheap.' \
@@ -3688,14 +3688,14 @@ else
         n_unresolvable=$(printf '%s' "$unresolvable_line" | $GREP -oF "$unresolvable_condition" | wc -l)
         [ "$n_unresolvable" -eq 1 ] \
             || bad="${bad}the not-cheap unresolvable condition, qualified to a by-design row, occurs $n_unresolvable time(s) on the enumeration line, want exactly 1 — dropping the qualifier would reach every real + propose direction; "
-        printf '%s' "$unresolvable_line" | $GREP -qF 'which of the eight conditions fired' \
-            || bad="${bad}the unresolvable-condition enumeration does not count eight conditions; "
+        printf '%s' "$unresolvable_line" | $GREP -qF 'which of the six conditions fired' \
+            || bad="${bad}the unresolvable-condition enumeration does not count six conditions; "
     fi
 fi
 if [ -z "$bad" ]; then
-    pass "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts eight conditions including the by-design-qualified not-cheap one"
+    pass "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design, no claim and undecided rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts six conditions including the by-design-qualified not-cheap one"
 else
-    fail "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts eight conditions including the by-design-qualified not-cheap one" "$bad"
+    fail "fix-mr.md's Step 4b states the Cheap to improve judgment over the approvable by-design, no claim and undecided rows alone with its bar and presentation clause, Step 4d's by-design propose-reply composition sentence is present, and its unresolvable-condition enumeration counts six conditions including the by-design-qualified not-cheap one" "$bad"
 fi
 
 # 31: the by-design row's Thread action cell and Reply cell, each cut to its own cell within
