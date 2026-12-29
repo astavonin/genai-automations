@@ -34,7 +34,7 @@ from .prompting import (
     write_schema_file,
 )
 
-DEFAULT_CODEX_MODEL = "gpt-5.6-terra"
+DEFAULT_CODEX_MODEL = "gpt-6.3-astra"
 DEFAULT_REASONING_EFFORT = "xhigh"
 VALID_CODEX_SANDBOXES = {"read-only", "workspace-write", "danger-full-access"}
 # Re-audit on every codex-cli upgrade: a de-registered name aborts `codex exec` with exit 1.
