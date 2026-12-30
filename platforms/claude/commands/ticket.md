@@ -10,7 +10,7 @@ Generate a YAML definition for new milestones, epics, and/or issues, then create
 ## Prerequisites
 
 - `projctl` installed and configured
-- Config has `gitlab.default_group` and `labels.default` set
+- For creation on GitLab: config has `gitlab.default_group` and `labels.default` set
 
 ## Workflow
 
@@ -27,11 +27,12 @@ Do NOT guess — ask before generating YAML.
 
 ### 2. Load Context (if referencing existing tickets)
 
-If the user references an existing epic or milestone, load it first:
+If the user references an existing epic or milestone, or asks to update an issue, load it first:
 
 ```bash
 projctl load epic <epic_id>         # verify epic exists and get its title/description
 projctl load milestone <milestone_id>  # verify milestone exists
+projctl load issue <issue_id>       # for an update: issue N, and blocker M if named
 ```
 
 Then proceed to step 3 — required for every issue, even when epic ID and issue content are fully supplied.
@@ -70,6 +71,7 @@ This applies to every path that results in an issue being added or weight being 
 
 | Raw total | Weight |
 |-----------|--------|
+| 0h (no remaining work) | 0 |
 | 1–8h | 8 (minimum floor) |
 | 9–16h | 16 |
 | 17–24h | 24 |
@@ -80,7 +82,18 @@ The `weight:` in YAML must equal the **weight column value**, not the raw total.
 
 **User-provided weight is not a bypass.** If the user specifies a weight (or supplies a YAML with weights filled in), still state your own independent estimate first. If your estimate differs, flag the discrepancy and let the user decide which value to use.
 
-**Correcting weight on an existing issue** (`projctl update`) is not exempt. State the revised estimate in conversation first. Then: (a) run `projctl update issue N --weight <value>`, and (b) if a `tickets.yaml` for this issue still exists in `planning/`, also update the `# weight estimate:` comment above its `weight:` field to match. If no YAML exists, the breakdown stays in the conversation and the weight in the tracker.
+**Updating an existing issue** (`projctl update`) runs Steps 1–3 and skips Steps 4–7. Every supported update then passes Step 8's dry-run and Step 9's confirmation:
+
+| Update | Call | Trackers |
+|---|---|---|
+| Weight, 0 included | `projctl update issue N --weight <value>` | GitLab Premium |
+| Status | `projctl update issue N --status "<name>"` | GitLab Premium |
+| Milestone clear | `projctl update issue N --no-milestone` | GitLab |
+| Blocker link | `projctl update issue N --add-blocker M` or `--remove-blocker M` | GitLab, GitHub |
+
+Read the tracker with `projctl config | grep '^Platform:'`. A call, dry-run included, carries only the flags whose row lists that tracker; tell the user projctl does not make the others there. If no flag is left, make no call.
+
+A weight update states the revised estimate in conversation first; the other three state none. If a `tickets.yaml` for the issue still exists in `planning/`, update its `weight:` field and the `# weight estimate:` comment above it once the call succeeds, or without a call where the tracker takes no weight. If no YAML exists, the breakdown stays in the conversation.
 
 **Phase guidance (LLM-assisted development):**
 
@@ -94,13 +107,13 @@ The `weight:` in YAML must equal the **weight column value**, not the raw total.
 
 | Weight | Meaning | Concrete signals |
 |--------|---------|-----------------|
-| 8 | 1 day | Single file or script, known pattern, no unknowns. Minimum — every ticket has MR/review overhead |
+| 8 | 1 day | Single file or script, known pattern, no unknowns. Minimum where work remains, because of MR/review overhead |
 | 16 | 2 days | 2–4 files, at least one unknown to resolve before coding, unit tests required |
 | 24 | 3 days | Cross-component, non-trivial design question, integration or hardware testing required |
 | 32 | 4 days | Research/architecture ticket — design IS the deliverable; research + doc + review cycle |
 | 40 | **Forbidden** | NEVER write `weight: 40` — see 40h rule |
 
-**Bump rule:** If the ticket targets embedded, device, or CI-on-hardware contexts, add 8h before rounding. When in doubt whether hardware testing applies, apply the bump — it is easier to reduce later than to explain an underestimate.
+**Bump rule:** If work remains and the ticket targets embedded, device, or CI-on-hardware contexts, add 8h before rounding. When in doubt whether hardware testing applies, apply the bump — it is easier to reduce later than to explain an underestimate.
 
 **40h rule — NEVER create a 40h issue.** If the raw total is 33h or above (see rounding table), stop and do one of:
 1. **Split** into 2–4 smaller issues (each ≤ 24h), each with its own acceptance criteria
@@ -320,35 +333,37 @@ cat planning/<goal>/milestone-XX-<name>/tickets.yaml
 
 ### 8. Dry Run
 
-Always run dry-run first:
+Always run dry-run first, using only the line that matches the operation:
 ```bash
-projctl create --dry-run planning/<goal>/milestone-XX-<name>/tickets.yaml
+projctl create --dry-run planning/<goal>/milestone-XX-<name>/tickets.yaml  # new tickets
+projctl update issue N <flags> --dry-run  # existing issue
 ```
 
 Show the output. If anything looks wrong, stop and ask the user.
 
 ### 9. Create Tickets
 
-After explicit user confirmation:
+After explicit user confirmation, run only the line that matches the operation:
 ```bash
-projctl create planning/<goal>/milestone-XX-<name>/tickets.yaml
+projctl create planning/<goal>/milestone-XX-<name>/tickets.yaml  # new tickets
+projctl update issue N <flags>  # existing issue
 ```
 
-Show the created issue/epic/milestone URLs. Ask if the user wants to `open <url>` for any of them.
+Show the created issue/epic/milestone URLs, or the update's output. Ask if the user wants to `open <url>` for any of them.
 
 ## Critical Rules
 
-1. **Always use /ticket for issue creation** — never write tickets.yaml or run `projctl create` or `projctl update` (for weight) outside this command's workflow; applies to natural-language requests ("create an issue for X"), side effects during /design, and weight corrections on existing issues
+1. **Always use /ticket for issue creation** — never write tickets.yaml or run `projctl create` or `projctl update` (for weight, status, milestone or blocker) outside this command's workflow; applies to natural-language requests ("create an issue for X"), side effects during /design, and updates to existing issues
 2. **Ask before generating** — clarify scope if the user's intent is ambiguous
-3. **Load existing tickets first** — always verify referenced epics/milestones exist
+3. **Load existing tickets first** — always verify referenced epics/milestones, and the issues an update names, exist
 4. **Estimate before generating** — state ALL issue estimates as a batch in the conversation before writing any YAML or running `projctl create`/`projctl update issue N --weight`; applies to: new YAML, existing YAML amendments, user-supplied YAML (estimate before saving to disk), follow-up issues, and weight corrections
 5. **YAML comment mandatory** — every `weight:` field in any written or edited YAML must be immediately preceded by `# weight estimate: design Xh + coding Yh + review Zh = Th → N`; verify after writing; if any are missing, fix before showing to user; when no YAML exists (weight correction via `projctl update`), the breakdown stays in the conversation
 6. **weight: 40 is forbidden** — if raw total reaches 33h+, stop and split or propose epic; never write `weight: 40`
 7. **Required sections** — every issue description must have `# Description` and `# Acceptance Criteria`
-8. **YAML file first** — always write `planning/<goal>/milestone-XX-<name>/tickets.yaml` before running any projctl command; for user-supplied YAML, insert `# weight estimate:` comments before saving to disk
-9. **Dry run before create** — always run `--dry-run` and show output; wait for confirmation
+8. **YAML file first** — always write `planning/<goal>/milestone-XX-<name>/tickets.yaml` before running `projctl create`; for user-supplied YAML, insert `# weight estimate:` comments before saving to disk
+9. **Dry run before create or update** — always run `--dry-run` and show output; wait for confirmation
 10. **Label allowlist** — before writing any `labels:` field (issue-level or epic-level), run the `label-allowlist` shared fragment (`~/.claude/skills/workflows/label-allowlist/SKILL.md`), and re-invoke it at Step 7 before displaying the YAML. Every entry must match byte-for-byte (case, spaces, punctuation) a label name in `planning/.label-allowlist.txt`. If no listed label fits, omit the `labels:` key entirely — do not write `labels: []`. Never fabricate, extrapolate from prior tickets, or copy from a stale draft. Whether `projctl create` rejects unknown labels at submit or not, this pre-flight is the primary gate — do not rely on the tool as a backstop. Note: this pre-flight verifies only what the workflow writes into `labels:`; labels merged in by projctl from `labels.default` in config are NOT verified here (see the fragment's Residual failure paths).
-11. **User confirmation required** — do NOT run `projctl create` without explicit approval after dry-run review
+11. **User confirmation required** — do NOT run `projctl create` or `projctl update` without explicit approval after dry-run review
 12. **Review the draft before showing it** — Step 6 runs on every ticket: one reviewer against the five named criteria. T4, T5 and T3's sentence count are decidable by reading and are included directly; T1, T2 and T3's redundancy half go to §5's two-adjudicator quorum. T2–T5 findings are applied to the YAML file itself; **a T1 finding is never applied** — scope is the user's, so it is surfaced as a question at Step 7d. That sub-step also reports a run where the reviewer found nothing, or where T1 had no scope statement to grade against; silence and a skipped review are indistinguishable otherwise
 
 ## Examples
